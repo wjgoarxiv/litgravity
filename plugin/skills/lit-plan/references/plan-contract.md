@@ -47,7 +47,7 @@ Detail earns its place when it removes executor judgment, protects a boundary or
 3. Bootstrap: facts to re-read, dirty-worktree constraints, stale-state risks, the resume ledger path, bounded cleanup rules, and which approvals are withheld (commit, push, publish, version bump).
 4. Context and current evidence, and Decisions.
 5. Verification strategy and the Goal block.
-6. Execution strategy: waves and a dependency matrix, only where several rows can run independently or have non-obvious prerequisites.
+6. Execution strategy: waves, and who runs each row. A plan the main session runs alone, one row after another, keeps the line `Orchestration: single lane`. A plan with any row that carries a `TASK:` brief, or with two rows that run together, replaces that line with the dependency matrix and an `## Orchestration` section before `## Todos` (see "Orchestration: who runs each row" below); `check-plan.mjs --check` enforces both.
 7. Todos, each with the labeled block below.
 8. The final verification wave.
 9. Commit strategy, success criteria, DoneClaim, risks and open questions.
@@ -117,6 +117,30 @@ End with a verification wave, folded into fewer rows for a simple plan when sepa
 When a plan calls for child agents, write each assignment as an executable work order that opens with `TASK:` and names `DELIVERABLE`, `SCOPE`, `VERIFY`, the exact files, the test, the QA channel, the artifact path and the cleanup receipt. Plan independent lanes so they run in parallel, and document where serialization is required. A lane reports by message when it finishes; silence means no news yet, and a lane that sends nothing, only an acknowledgement, or `BLOCKED:` gets one targeted follow-up through `send_message` and then a smaller fallback assignment. Reviewer fallbacks stay reviewer roles.
 
 Name `lit-executor` for implementation lanes, `lit-verifier` and `quality-reviewer` for review lanes and `qa-runner` for scenario runs, always as the `TypeName` of `invoke_subagent`: a child started without a type is general-purpose with every tool, so the plan uses one only where authority is not at stake. Parallel lanes get disjoint write ownership, and isolated worktrees are used when their isolation and integration are part of the approved method. If the approved slice limits mutations to one directory, the plan keeps every lane inside it, so the executor is never forced to choose between the plan and the user's file boundary.
+
+## Orchestration: who runs each row
+
+Before work starts the plan says what each row waits for, who runs it, where, and how its result comes back, so lanes can run side by side and nobody waits on a helper that went quiet. A shared wave label alone changes nothing: the main session may still run a wave's rows one after another.
+
+**The dependency matrix**, one line per row, anywhere outside a code fence:
+
+```text
+| Row | Needs first | Same lane as | Runs with | Who else must act |
+```
+
+`Needs first` lists rows that must be ticked before this one starts. `Same lane as` names the one thing the row occupies: a checkout, a real host, a signed-in account. Rows on the same lane never run together, so neither lists the other under `Runs with`: one writer per checkout, one run per host. `Who else must act` holds a yes only the user can give, a screen only they can see, or `none`.
+
+**The `## Orchestration` section** has seven parts, each under its own `###` heading and none empty:
+
+- `### Executors`: the table `| Row | Executor | Why | Fallback |`, one line per row or row range. agy has five executors: `main session`; `invoke_subagent <id>` with an id from the plugin's `agents/` folder (`lit-executor`, `qa-runner`, `lit-verifier` and the rest); a `run_workflow` fan-out; `lit-team`; and `the user`. Anything else (a terminal pane, a tool this session cannot call) is not an executor, and the check fails on it. Every row not run by the main session names a `Fallback`, usually `main session`.
+- `### Isolation`: which rows share a checkout and which get their own worktree. A second writer on one repository always gets its own worktree, and every lane its own scratch folder.
+- `### Concurrency`: how many rows run together and the key they queue on (repository or host).
+- `### Hand-back`: the file each lane writes its result to. A lane replies with that path; a chat reply alone is no hand-back, because a long reply is cut short.
+- `### Watchdog`: how long a lane may stay silent, then one `send_message` wake-up, then the main session takes the row over and notes it in the plan. The user never waits on one lane.
+- `### Courier rows`: `none`, or the table `| Row | Question | Where to ask | Answer file | Meanwhile | If no answer |` for work agy cannot reach (another machine, a screen only the user is signed in to). The user carries the exact `Question` out and the answer back into `Answer file`; `Meanwhile` lists the rows that go on without it and `If no answer` the default the plan falls back to. Question, answer file and fallback are required. start-work treats a courier row as a waiting row: it carries `BLOCKED: waiting on <answer file>` until the file exists.
+- `### Guard notes`: what an active start-work run forbids lanes (no commit, push or environment dump; plain shell commands only), each lane's first step (compare its checkout with `origin/main`), and every row that needs the user's yes.
+
+`check-plan.mjs --check` fails, naming the part, when a row has a `TASK:` brief and the matrix or the section is missing, when the plan still says `Orchestration: single lane`, when one of the seven parts is missing or empty, when two rows on one lane run together, when a delegated row has no fallback, when a courier row lacks its question, answer file or fallback, and when an executor is not one of agy's five. A plan writes these down and launches nothing itself.
 
 ## DoneClaim
 

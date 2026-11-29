@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, runHook, basePayload, turn, PLUGIN } from './helpers.mjs';
 import { shellReadOnly } from '../plugin/hooks/lib/policy.mjs';
 import { addedNegationCluster, addedHedgeCluster } from '../plugin/hooks/lib/prose.mjs';
@@ -66,6 +67,21 @@ test('lit-plan: lit-plan\'s own structural checker may run, any other node scrip
   for (const c of [`node "${checker}" --write plans/todo.md`, `node "${checker}" --check plans/a.md plans/b.md`, `node "${checker}"`, 'node scripts/other.mjs --check x', `node "${join(ws.dir, 'check-plan.mjs')}" --check x`, `node "${checker}" --check plans/a.md; rm x`]) {
     assert.ok(denied(pre(ws, env, 'run_command', { CommandLine: c })), c);
   }
+});
+
+test('A5 lit-plan: the checker a planning turn may run fails a delegating plan with no ## Orchestration and names the part', () => {
+  const { env, ws } = planning();
+  const checker = join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'check-plan.mjs');
+  assert.deepEqual(pre(ws, env, 'run_command', { CommandLine: `node "${checker}" --check plans/todo.md` }).json, PASS);
+  const skeleton = spawnSync(process.execPath, [checker, '--skeleton', 'todo'], { encoding: 'utf8' }).stdout;
+  const row2 = '- [ ] 2. y\n  - What to do: y\n  - Files: `y`\n  - References: y\n  - Tests: y\n  - Acceptance: y\n  - QA scenario: none: data only\n  - Depends on: 1\n  - Commit: no\n  - TASK: port the parser. DELIVERABLE: a patch. SCOPE: src/. VERIFY: npm test.\n\n';
+  const plan = skeleton.replace(/<fill[^>]*>/g, 'x').replace('Status: x', 'Status: approved').replace(/^Orchestration: single lane\n/m, '').replace('## Final verification wave', `${row2}## Final verification wave`);
+  mkdirSync(join(ws.dir, 'plans'), { recursive: true });
+  writeFileSync(join(ws.dir, 'plans', 'todo.md'), plan);
+  const r = spawnSync(process.execPath, [checker, '--check', 'plans/todo.md'], { cwd: ws.dir, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /FAIL row 2 hands work to a lane \(a TASK: brief\): missing the dependency matrix/);
+  assert.match(r.stderr, /FAIL row 2 hands work to a lane \(a TASK: brief\): missing section: ## Orchestration with ### Executors/);
 });
 
 test('lit-plan: only read-only LitGravity agents may be started; side-effect tools wait', () => {

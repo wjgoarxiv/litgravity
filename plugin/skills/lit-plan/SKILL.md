@@ -122,11 +122,12 @@ The plan carries a `Goal` block (one outcome sentence, two to six criteria, each
 
 Copy the skeleton in `templates/plan.md` into `write_file` as `plans/<slug>.md` (a revision uses the host's edit tool and keeps ticked rows ticked). Keep the template's section names and row grammar, because `start-work`, the Stop hook, the resume logic and the checker all read them. Fill the human summary last, after the detailed plan exists, so it summarizes the real plan.
 
-`references/plan-contract.md` is the full contract: objective-achievable default, full scope, adaptive depth, the plan structure, the machine-checkable row grammar, success criteria, the per-task loop, QA scenario requirements, the final verification wave and delegation inside a plan. Read it before the first plan of a conversation. The short form:
+`references/plan-contract.md` is the full contract: defaults, depth, structure, row grammar, success criteria, the task loop, QA scenarios, the verification wave, delegation, orchestration. Read it before the first plan of a conversation. The short form:
 
 - one bounded objective and explicit non-goals; minimum-first, and full scope of what the user asked for;
 - Bootstrap that PINs mutable facts, dirty-worktree boundaries, withheld approvals and resume points;
 - ordered rows at column zero as `- [ ] N. <title>` with eight labeled lines each, and final-verifier rows `- [ ] F1.` to `- [ ] F4.`;
+- `Orchestration: single lane`, or, with a `TASK:` brief, the matrix and the seven-part `## Orchestration`;
 - exact test commands with a working directory, one real-surface probe, and one Manual-QA channel per user-facing criterion;
 - cleanup receipts, reviewer gates for risky work, commit, push and publish guardrails, and a DoneClaim.
 
@@ -138,7 +139,7 @@ The planning turn may run one plain read-only command per call (`ls`, `cat`, `he
 node "<skill-folder>/scripts/check-plan.mjs" --check plans/<slug>.md
 ```
 
-It prints `PLAN_STRUCTURE_PASS` when the sections, row grammar, labels and numbering hold, and one `FAIL` line per problem otherwise. `--complete` is the post-execution audit that also requires every box ticked. Without `run_command`, read the file back and probe with `rg`: `rg -c "^- .[ ]. [0-9]"` counts open rows, `rg -n "^ +- .[ xX]. [0-9F]"` (indented rows) and `rg -n -F "fill:"` (placeholders) must print nothing.
+It prints `PLAN_STRUCTURE_PASS` when sections, rows, labels, numbering and orchestration hold, and one `FAIL` line per problem otherwise. `--complete` is the post-execution audit that also requires every box ticked. Without `run_command`, read it back and use `rg`: `rg -c "^- .[ ]. [0-9]"` counts open rows, `rg -n "^ +- .[ xX]. [0-9F]"` (indented rows) and `rg -n -F "fill:"` (placeholders) must print nothing.
 
 Then run the decision-complete checklist:
 

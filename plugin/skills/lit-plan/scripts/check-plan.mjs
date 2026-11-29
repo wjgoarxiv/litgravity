@@ -8,7 +8,7 @@
 // Node built-ins only. Reads one file, refuses symlinks and files over 256 KiB, and writes only to stdout and stderr,
 // which is why a planning turn may run it. Exit 0 = pass, 1 = findings, 2 = usage.
 
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -82,6 +82,126 @@ export function uncoveredPaths(text, root) {
   return found;
 }
 
+// Orchestration: who runs each row. A plan whose rows all run in the main session, one after another, says
+// `Orchestration: single lane` or nothing. A row with a `TASK:` brief, a matrix that runs rows together, or an
+// `## Orchestration` section asks for both the dependency matrix and the seven-part section, checked below.
+const SINGLE_LANE = /^Orchestration:\s*single lane\s*$/iu;
+const TASK_BRIEF = /^\s*(?:[-*]\s+)?TASK:/mu;
+export const ORCHESTRATION_PARTS = ['Executors', 'Isolation', 'Concurrency', 'Hand-back', 'Watchdog', 'Courier rows', 'Guard notes'];
+export const MATRIX_HEAD = ['Row', 'Needs first', 'Same lane as', 'Runs with', 'Who else must act'];
+const EXECUTORS_HEAD = ['Row', 'Executor', 'Why', 'Fallback'];
+const COURIER_HEAD = ['Row', 'Question', 'Where to ask', 'Answer file', 'Meanwhile', 'If no answer'];
+const EXECUTORS = 'main session, invoke_subagent <an id from agents/>, run_workflow, lit-team, the user';
+const AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'agents');
+
+const cellsOf = (line) => (/^\s*\|.*\|\s*$/u.test(line) ? line.trim().slice(1, -1).split('|').map((c) => c.trim()) : null);
+const bare = (cell) => String(cell ?? '').replace(/`/gu, '').trim();
+const blank = (cell) => /^(?:|[-–—]|none)$/iu.test(bare(cell));
+const rowList = (cell) => [...bare(cell).matchAll(/(\d+)\s*[-–]\s*(\d+)|\d+/gu)]
+  .flatMap((m) => (m[2] ? Array.from({ length: Math.max(0, m[2] - m[1]) + 1 }, (_, k) => Number(m[1]) + k) : [Number(m[0])]));
+
+// The data rows of the first table whose header starts with `head`, or null when there is none.
+function table(lines, head) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const h = cellsOf(lines[i].line);
+    if (!h || h.length < head.length || head.some((x, k) => bare(h[k]).toLowerCase() !== x.toLowerCase())) continue;
+    const out = [];
+    for (const { line } of lines.slice(i + 1)) {
+      const c = cellsOf(line);
+      if (!c) break;
+      if (!c.every((x) => /^:?-{3,}:?$/u.test(x))) out.push(c);
+    }
+    return out;
+  }
+  return null;
+}
+
+function agentIds() {
+  try {
+    return readdirSync(AGENTS_DIR).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
+  } catch {
+    return null;
+  }
+}
+
+// main, user, lit-team, run_workflow or subagent; null for anything agy has no way to run.
+function executorKind(cell, ids) {
+  const e = bare(cell).toLowerCase();
+  if (e === 'main session') return 'main';
+  if (/^(?:the )?user$/u.test(e)) return 'user';
+  if (e === 'lit-team') return 'lit-team';
+  if (/^run_workflow\b/u.test(e)) return 'run_workflow';
+  const sub = /^(?:invoke_subagent|subagent)\b[\s:(]*(?:litgravity:)?([a-z0-9][a-z0-9-]*)/u.exec(e);
+  return sub && (!ids || ids.includes(sub[1])) ? 'subagent' : null;
+}
+
+function orchestrationProblems(lines, briefed) {
+  const problems = [];
+  const start = lines.findIndex(({ line }) => line.trimEnd() === '## Orchestration');
+  const end = start < 0 ? -1 : lines.findIndex((v, i) => i > start && /^## /u.test(v.line));
+  const section = start < 0 ? null : lines.slice(start + 1, end < 0 ? undefined : end);
+  const matrix = table(lines, MATRIX_HEAD);
+  const together = Boolean(matrix?.some((c) => !blank(c[3])));
+  if (!briefed.length && !together && !section) return problems;
+
+  const why = briefed.length ? `row ${briefed.join(', ')} hands work to a lane (a TASK: brief)`
+    : together ? 'the dependency matrix runs rows together' : 'the plan has ## Orchestration';
+  if (lines.some(({ line }) => SINGLE_LANE.test(line))) problems.push(`${why}, so the plan cannot say "Orchestration: single lane": delete that line`);
+  if (!matrix) problems.push(`${why}: missing the dependency matrix | ${MATRIX_HEAD.join(' | ')} |`);
+  if (!section) problems.push(`${why}: missing section: ## Orchestration with ### ${ORCHESTRATION_PARTS.join(', ### ')}`);
+
+  if (matrix) {
+    const lanes = new Map();
+    for (const c of matrix) for (const r of rowList(c[0])) lanes.set(r, { lane: blank(c[2]) ? null : bare(c[2]).toLowerCase(), with: rowList(c[3]) });
+    const seen = new Set();
+    for (const [a, row] of lanes) {
+      for (const b of row.with) {
+        const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+        if (!row.lane || lanes.get(b)?.lane !== row.lane || seen.has(key)) continue;
+        seen.add(key);
+        problems.push(`dependency matrix: rows ${Math.min(a, b)} and ${Math.max(a, b)} share the lane "${row.lane}" and cannot run together: one writer per checkout, one run per host`);
+      }
+    }
+  }
+  if (!section) return problems;
+
+  const part = (name) => {
+    const at = section.findIndex(({ line }) => line.trimEnd() === `### ${name}`);
+    if (at < 0) return null;
+    const next = section.findIndex((v, i) => i > at && /^#{2,3} /u.test(v.line));
+    return section.slice(at + 1, next < 0 ? undefined : next);
+  };
+  for (const name of ORCHESTRATION_PARTS) {
+    const body = part(name);
+    if (!body) problems.push(`## Orchestration is missing ### ${name}`);
+    else if (!body.some(({ line }) => line.trim())) problems.push(`## Orchestration: ### ${name} is empty`);
+  }
+
+  const executors = part('Executors');
+  if (executors?.some(({ line }) => line.trim())) {
+    const rows = table(executors, EXECUTORS_HEAD);
+    if (!rows) problems.push(`### Executors needs the table | ${EXECUTORS_HEAD.join(' | ')} |`);
+    const ids = agentIds();
+    for (const c of rows ?? []) {
+      const kind = executorKind(c[1], ids);
+      if (!kind) problems.push(`### Executors row ${bare(c[0])}: "${bare(c[1])}" is not an executor agy has (${EXECUTORS})`);
+      else if (kind !== 'main' && blank(c[3])) problems.push(`### Executors row ${bare(c[0])}: a delegated row needs a Fallback, usually main session`);
+    }
+  }
+
+  const courier = part('Courier rows');
+  const said = courier?.filter(({ line }) => line.trim()) ?? [];
+  if (said.length && !(said.length === 1 && blank(said[0].line))) {
+    const rows = table(courier, COURIER_HEAD);
+    if (!rows) problems.push(`### Courier rows: write none or the table | ${COURIER_HEAD.join(' | ')} |`);
+    for (const c of rows ?? []) {
+      const missing = [['Question', 1], ['Answer file', 3], ['If no answer', 5]].filter(([, k]) => blank(c[k])).map(([n]) => n);
+      if (missing.length) problems.push(`### Courier rows row ${bare(c[0])}: missing ${missing.join(', ')}`);
+    }
+  }
+  return problems;
+}
+
 export function checkPlan(text, { complete = false, root = null } = {}) {
   const problems = [];
   const lines = visibleLines(text);
@@ -120,13 +240,16 @@ export function checkPlan(text, { complete = false, root = null } = {}) {
   }
 
   const rows = lines.filter(({ line }) => WORK_ROW.test(line) || FINAL_ROW.test(line));
+  const briefed = [];
   rows.forEach(({ line }, at) => {
     if (!WORK_ROW.test(line)) return;
     const body = rowBlock(lines, at, rows);
     for (const label of ROW_LABELS) {
       if (!new RegExp(`(^|[^A-Za-z])${label}\\s*:`, 'iu').test(body)) problems.push(`${line.trim()} - missing "${label}:"`);
     }
+    if (TASK_BRIEF.test(body)) briefed.push(Number(WORK_ROW.exec(line)[1]));
   });
+  problems.push(...orchestrationProblems(lines, briefed));
 
   if (root) {
     for (const path of uncoveredPaths(text, root)) {

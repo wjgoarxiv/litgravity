@@ -66,10 +66,42 @@ Scope roots: <absolute path> (<actions: read, write, execute>) -->
 ### Waves
 > Rows without a dependency form wave 1. Aim for 5-8 rows per wave on large work; a short plan has fewer.
 
-### Dependency matrix
-| Row | Depends on | Blocks | Can run with |
+### Who runs each row
+Orchestration: single lane
+<!-- Keep the line above when the main session runs every row itself, one after another. As soon as a row has a TASK:
+brief (invoke_subagent, run_workflow, lit-team or the user runs it) or two rows run together, delete that line and copy
+the two blocks below out of the fence: the dependency matrix here, `## Orchestration` right before `## Todos`. -->
+
+```markdown
+| Row | Needs first | Same lane as | Runs with | Who else must act |
+| --- | --- | --- | --- | --- |
+| 1 | - | <the checkout, host or signed-in account the row occupies> | <rows on other lanes> | <a yes or a screen only the user has, or none> |
+
+## Orchestration
+
+### Executors
+| Row | Executor | Why | Fallback |
 | --- | --- | --- | --- |
-| 1 | - | <rows> | <rows> |
+| 1 | <main session, invoke_subagent <agent id>, run_workflow, lit-team or the user> | <one line> | <main session> |
+
+### Isolation
+<which rows share a checkout, which get their own worktree; one scratch folder per lane>
+
+### Concurrency
+<how many rows run together, and the key they queue on: repository or host>
+
+### Hand-back
+<the file each lane writes its result to; the lane replies with that path>
+
+### Watchdog
+<how long a lane may stay silent, the one send_message wake-up, then the main session takes the row over>
+
+### Courier rows
+<none, or | Row | Question | Where to ask | Answer file | Meanwhile | If no answer |>
+
+### Guard notes
+<what a start-work run forbids lanes, each lane's first step, every row that needs the user's yes>
+```
 
 ## Todos
 > A row holds its implementation and its test together. Rows start at column zero as `- [ ] N. <title>`; start-work cannot see an indented row.

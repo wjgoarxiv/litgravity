@@ -61,6 +61,76 @@ test('lit-plan: a todo that names an absolute path outside the project needs a c
   assert.deepEqual(uncoveredPaths(prose, '/work/proj'), [], 'only todo rows are read; URLs and slash routes are no paths');
 });
 
+// A5 fixtures: the filled template plus a second row with a TASK: brief, the dependency matrix and the seven parts.
+const ROW2 = '- [ ] 2. y\n  - What to do: y\n  - Files: `y`\n  - References: y\n  - Tests: y\n  - Acceptance: y\n  - QA scenario: none: data only\n  - Depends on: 1\n  - Commit: no\n  - TASK: port the parser. DELIVERABLE: a patch. SCOPE: src/. VERIFY: npm test.\n\n';
+const MATRIX = '| Row | Needs first | Same lane as | Runs with | Who else must act |\n| --- | --- | --- | --- | --- |\n| 1 | - | main checkout | - | none |\n| 2 | 1 | worktree wt-2 | - | none |\n\n';
+const PARTS = {
+  Executors: '| Row | Executor | Why | Fallback |\n| --- | --- | --- | --- |\n| 1 | main session | small edit | - |\n| 2 | invoke_subagent lit-executor | runs beside row 1 | main session |',
+  Isolation: 'Row 2 works in its own worktree; every lane has its own scratch folder.',
+  Concurrency: 'At most two rows at a time, queued per repository.',
+  'Hand-back': 'Each lane writes .litgravity/evidence/demo/task-<N>.md and replies with that path.',
+  Watchdog: 'Ten minutes of silence, then one send_message, then the main session takes the row over.',
+  'Courier rows': 'none',
+  'Guard notes': 'Lanes do not commit; each lane first compares its checkout with origin/main.',
+};
+function delegating(parts = PARTS, { matrix = MATRIX, row2 = ROW2 } = {}) {
+  const section = `## Orchestration\n\n${Object.entries(parts).map(([k, v]) => `### ${k}\n${v}\n`).join('\n')}\n`;
+  return fill(skeleton()).replace(/^Orchestration: single lane\n/m, '').replace('## Execution strategy\n', `## Execution strategy\n\n${matrix}`)
+    .replace('## Todos\n', `${section}## Todos\n`).replace('## Final verification wave', `${row2}## Final verification wave`);
+}
+const without = (name) => Object.fromEntries(Object.entries(PARTS).filter(([k]) => k !== name));
+const found = (text, re) => checkPlan(text).problems.some((p) => re.test(p));
+
+test('A5 lit-plan: a delegating plan needs the dependency matrix and ## Orchestration, and names the missing part', () => {
+  assert.deepEqual(checkPlan(delegating()).problems, [], 'matrix and all seven parts');
+  const bare = fill(skeleton()).replace('## Final verification wave', `${ROW2}## Final verification wave`).replace(/^Orchestration: single lane\n/m, '');
+  assert.ok(found(bare, /row 2 hands work to a lane.*missing the dependency matrix/), checkPlan(bare).problems.join('\n'));
+  assert.ok(found(bare, /missing section: ## Orchestration/));
+  assert.ok(found(delegating(PARTS, { matrix: '' }), /missing the dependency matrix/));
+  assert.ok(!found(delegating(PARTS, { matrix: '' }), /missing section: ## Orchestration/));
+  assert.ok(found(`${bare}`.replace('## Execution strategy\n', '## Execution strategy\n\nOrchestration: single lane\n'), /cannot say "Orchestration: single lane"/));
+});
+
+test('A5 lit-plan: one lane passes with `Orchestration: single lane`, and an old plan with no delegation still passes', () => {
+  const single = fill(skeleton());
+  assert.match(single, /^Orchestration: single lane$/m, 'the template holds the line');
+  assert.deepEqual(checkPlan(single).problems, []);
+  const old = single.replace(/^Orchestration: single lane\n/m, '').replace('## Execution strategy\n', '## Execution strategy\n\n| Row | Depends on | Blocks | Can run with |\n| --- | --- | --- | --- |\n| 1 | - | - | - |\n\n');
+  assert.deepEqual(checkPlan(old).problems, []);
+});
+
+test('A5 lit-plan: each of the seven parts is required and named when missing', () => {
+  for (const name of ['Executors', 'Isolation', 'Concurrency', 'Hand-back', 'Watchdog', 'Courier rows', 'Guard notes']) {
+    assert.ok(found(delegating(without(name)), new RegExp(`missing ### ${name}$`)), name);
+  }
+  assert.ok(found(delegating({ ...PARTS, Watchdog: '' }), /### Watchdog is empty/));
+});
+
+test('A5 lit-plan: rows on one lane never run together; delegated rows need a fallback; courier rows need question, answer file and fallback', () => {
+  const clash = MATRIX.replace('| 1 | - | main checkout | - | none |', '| 1 | - | main checkout | 2 | none |').replace('| 2 | 1 | worktree wt-2 | - | none |', '| 2 | - | `main checkout` | 1 | none |');
+  assert.ok(found(delegating(PARTS, { matrix: clash }), /rows 1 and 2 share the lane "main checkout" and cannot run together/));
+  const apart = clash.replace('| 2 | - | `main checkout` | 1 | none |', '| 2 | - | worktree wt-2 | 1 | none |');
+  assert.deepEqual(checkPlan(delegating(PARTS, { matrix: apart })).problems, []);
+
+  const noFallback = { ...PARTS, Executors: PARTS.Executors.replace('| runs beside row 1 | main session |', '| runs beside row 1 | - |') };
+  assert.ok(found(delegating(noFallback), /Executors row 2: a delegated row needs a Fallback/));
+
+  const courier = (cells) => ({ ...PARTS, 'Courier rows': `| Row | Question | Where to ask | Answer file | Meanwhile | If no answer |\n| --- | --- | --- | --- | --- | --- |\n| 2 | ${cells} |` });
+  assert.deepEqual(checkPlan(delegating(courier('Which region? | the dashboard | plans/answers/region.md | 1 | eu-west'))).problems, []);
+  assert.ok(found(delegating(courier(' - | the dashboard | plans/answers/region.md | 1 | eu-west')), /Courier rows row 2: missing Question$/));
+  assert.ok(found(delegating(courier('Which region? | the dashboard | - | 1 | -')), /Courier rows row 2: missing Answer file, If no answer/));
+});
+
+test('A5 lit-plan: an executor agy lacks fails; agy\'s own executors pass', () => {
+  const as = (who, fallback = 'main session') => delegating({ ...PARTS, Executors: `| Row | Executor | Why | Fallback |\n| --- | --- | --- | --- |\n| 1 | main session | x | - |\n| 2 | ${who} | x | ${fallback} |` });
+  for (const who of ['invoke_subagent lit-executor', '`invoke_subagent` (litgravity:qa-runner)', 'run_workflow fan-out of three', 'lit-team', 'the user']) {
+    assert.deepEqual(checkPlan(as(who)).problems, [], who);
+  }
+  for (const who of ['terminal pane', 'Workflow', 'invoke_subagent no-such-agent', 'tmux lane']) {
+    assert.ok(found(as(who), /is not an executor agy has \(main session, invoke_subagent/), who);
+  }
+});
+
 test('lit-plan: CLI --check finds an uncovered outside path against the plan folder\'s project', () => {
   const dir = mkdtempSync(join(tmpdir(), 'litgravity-plan-'));
   mkdirSync(join(dir, 'plans'));
