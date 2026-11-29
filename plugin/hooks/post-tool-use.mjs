@@ -1,9 +1,9 @@
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { run, activeRoute, appendLedger, readSession, writeSession, toolName, toolArgs, workspaceOf, safeId, PLUGIN_ROOT } from './lib/common.mjs';
-import { stampConsent } from './lib/goal.mjs';
-import { targetPaths } from './lib/policy.mjs';
-import { clip } from './lib/redact.mjs';
+import { FALSIFY_TIMEOUT_MS, stampConsent } from './lib/goal.mjs';
+import { goalProposeCall, targetPaths } from './lib/policy.mjs';
+import { clip, maskSecrets } from './lib/redact.mjs';
 import { recordLane } from './lib/lanes.mjs';
 import { markLive } from './lib/liveness.mjs';
 import { READ_ONLY_DISCIPLINES, applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
@@ -11,6 +11,9 @@ import { ROUTE_LOOKS } from '../hud/looks.mjs';
 import { plannedRead } from './lib/skill-plan.mjs';
 
 const GOAL_FILE = /\.litgravity\/goals\/([A-Za-z0-9._-]+\.json)/;
+// PostToolUse carries no start time, so "asked by this call" is read as "asked within the longest a goal-propose run
+// takes": its falsifier limit plus a margin.
+const STAMP_MAX_AGE_MS = FALSIFY_TIMEOUT_MS + 30_000;
 
 // The model can load a skill that has a status-line look on its own, without a route word: it reads this plugin's
 // SKILL.md of that skill, or runs the lit-adhd collector. That starts the route as its route word would, so the line
@@ -60,10 +63,10 @@ run((payload) => {
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
   if (toolName(payload)) recordPlannedRead(payload, toolName(payload), toolArgs(payload));
-  // The goal question goal-propose just wrote belongs to this conversation; only it can answer `yes`.
-  const line = toolArgs(payload).CommandLine;
-  if (typeof line === 'string' && line.includes('goal-propose.mjs')) {
-    try { stampConsent(workspaceOf(payload), safeId(payload.conversationId)); } catch { /* the stamp never blocks */ }
+  // The goal question goal-propose just wrote belongs to this conversation; only it can answer `yes`. Only a run of
+  // this plugin's goal-propose that did not fail stamps, and only a question young enough to be that run's own.
+  if (!payload.error && goalProposeCall(toolArgs(payload).CommandLine, PLUGIN_ROOT)) {
+    try { stampConsent(workspaceOf(payload), safeId(payload.conversationId), Date.now(), { maxAgeMs: STAMP_MAX_AGE_MS }); } catch { /* the stamp never blocks */ }
   }
   const state = activeRoute(payload);
   if (!state || state.corrupt) return {};
@@ -73,7 +76,7 @@ run((payload) => {
   const paths = targetPaths(args);
   const entry = { kind: 'tool', tool };
   if (paths.length) entry.path = paths[0];
-  if (typeof args.CommandLine === 'string') entry.command = clip(args.CommandLine);
+  if (typeof args.CommandLine === 'string') entry.command = clip(maskSecrets(args.CommandLine).text);
   if (payload.error) entry.error = clip(payload.error, 160);
   appendLedger(payload, entry);
 
@@ -82,7 +85,8 @@ run((payload) => {
     const goalPath = `.litgravity/goals/${goal[1]}`;
     if (state.goalPath !== goalPath) writeSession(payload, { ...state, goalPath });
   }
-  if (/invoke_subagent|define_subagent/i.test(tool)) {
+  // Lanes open only for invoke_subagent (PreToolUse), so only its return ends one.
+  if (/invoke_subagent/i.test(tool)) {
     try { recordLane(workspaceOf(payload), payload.conversationId, payload); } catch { /* lane tracking never blocks */ }
   }
   return {};

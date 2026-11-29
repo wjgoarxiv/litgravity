@@ -139,6 +139,15 @@ function planChecker(args, pluginRoot) {
   return Boolean(target) && !target.startsWith('-');
 }
 
+// A command whose program is node and whose script is this plugin's goal-propose.mjs; a command that only names the
+// script (`rg goal-propose.mjs`, `cat …/goal-propose.mjs`) is not one.
+export function goalProposeCall(command, pluginRoot) {
+  if (typeof command !== 'string' || !pluginRoot) return false;
+  const argv = words(command.trim());
+  if (!/^(?:.*[/\\])?node(?:\.exe)?$/iu.test(argv[0] ?? '') || !argv[1]) return false;
+  return realPath(argv[1]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs'));
+}
+
 export function shellReadOnly(command, { pluginRoot } = {}) {
   if (typeof command !== 'string' || !command.trim() || SHELL_META.test(command)) return false;
   const argv = words(command.trim());

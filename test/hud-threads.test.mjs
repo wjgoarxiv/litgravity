@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { renderStatus, visibleWidth } from '../plugin/hud/render.mjs';
 import { livePath } from '../plugin/hooks/lib/liveness.mjs';
 import { applyStackEvent, emptyStack, writeStack } from '../plugin/hooks/lib/workflow-stack.mjs';
-import { openLane, readLanes, recordLane, writeLanes } from '../plugin/hooks/lib/lanes.mjs';
+import { laneFilePath, openLane, readLanes, recordLane, writeLanes } from '../plugin/hooks/lib/lanes.mjs';
 import { sandbox, runHook, ONE_ROW } from './helpers.mjs';
 
 const now = () => new Date('2026-10-26T12:00:00Z');
@@ -321,6 +321,45 @@ test('R3 through the hooks: an allowed invoke_subagent is a running lane until i
   assert.deepEqual(readLanes(dir, 'conv-hook', env).map((l) => [l.name, l.status]), [['reviewer', 'active']]);
   runHook('post-tool-use', call, env);
   assert.deepEqual(readLanes(dir, 'conv-hook', env).map((l) => [l.name, l.status]), [['reviewer', 'done']]);
+});
+
+test('N1 a return with an id ends the oldest id-less lane of its TypeName when no lane has that id', () => {
+  const { env } = sandbox();
+  const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-n1-'));
+  openLane(cwd, 'conv-n1', spawnCall('lit-executor'), env);
+  openLane(cwd, 'conv-n1', spawnCall('lit-executor', { call: { id: 'call-k' } }), env);
+  openLane(cwd, 'conv-n1', spawnCall('lit-executor'), env);
+  recordLane(cwd, 'conv-n1', spawnCall('lit-executor', { call: { id: 'call-z' } }), env);
+  assert.deepEqual(readLanes(cwd, 'conv-n1', env).map((l) => [l.id ?? null, l.status]), [[null, 'done'], ['call-k', 'active'], [null, 'active']],
+    'the id-less lane opened first ends; the lane with another id stays');
+  recordLane(cwd, 'conv-n1', spawnCall('reviewer', { call: { id: 'call-y' } }), env);
+  assert.equal(readLanes(cwd, 'conv-n1', env).filter((l) => l.status === 'active').length, 2, 'another TypeName ends nothing');
+});
+
+test('N2 through the hooks: a define_subagent return ends no invoke_subagent lane', () => {
+  const { env } = sandbox();
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-lanes-n2-')));
+  setupRoute(env, dir, 'conv-n2', 'start-work');
+  const call = (name) => ({ conversationId: 'conv-n2', workspacePaths: [dir], toolCall: { name, args: { TypeName: 'reviewer', Prompt: 'check' } } });
+  runHook('pre-tool-use', call('invoke_subagent'), env);
+  runHook('post-tool-use', call('define_subagent'), env);
+  assert.deepEqual(readLanes(dir, 'conv-n2', env).map((l) => [l.name, l.status]), [['reviewer', 'active']]);
+});
+
+test('readLanes fails closed: an oversize or unparsable lane file reads as one running lane until it goes stale', () => {
+  const { env } = sandbox();
+  for (const [label, body] of [['garbled', '{not json'], ['oversize', `[${' '.repeat(300 * 1024)}]`], ['not a list', '{"a":1}']]) {
+    const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-bad-'));
+    const path = laneFilePath(cwd, 'conv-bad', env);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, body);
+    const lanes = readLanes(cwd, 'conv-bad', env);
+    assert.equal(lanes.filter((l) => l.status === 'active').length, 1, `${label}: one running lane`);
+    const stale = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    utimesSync(path, stale, stale);
+    assert.deepEqual(readLanes(cwd, 'conv-bad', env), [], `${label}: a stale file reads as none`);
+  }
+  assert.deepEqual(readLanes(mkdtempSync(join(tmpdir(), 'litgravity-lanes-none-')), 'conv-none', env), [], 'no file is no lanes');
 });
 
 test('B10 R2 finished lanes give way first and no active lane is ever dropped from the file', () => {

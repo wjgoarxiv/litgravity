@@ -176,6 +176,25 @@ test('PostToolUse writes one ledger line per call while a route is active and no
   assert.ok(!existsSync(join(ws2.dir, '.litgravity')));
 });
 
+test('M1 the PostToolUse tool line of a park masks the secrets the park line masks', () => {
+  const { env, ws } = planning();
+  const park = (step) => `node ${join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs')} --kind park --command "${step}"`;
+  const steps = [
+    ['curl -u alice:hunter2 https://api.example.com', 'hunter2'],
+    ['gh api --token sesame42 /user', 'sesame42'],
+    ['git clone https://bob:opensesame@git.example.com/r.git', 'opensesame'],
+    ['curl -H Authorization: Basic opaquevalue9 https://api.example.com', 'opaquevalue9'],
+    ['curl -H Authorization: Bearer short1 https://api.example.com', 'short1'],
+  ];
+  for (const [step] of steps) runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'run_command', args: { CommandLine: park(step) } }, stepIdx: 5 }), env);
+  const ledger = readFileSync(join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl'), 'utf8');
+  const tools = ledger.trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.kind === 'tool');
+  assert.equal(tools.length, steps.length);
+  for (const [, value] of steps) assert.ok(!ledger.includes(value), `the tool line keeps no ${value}`);
+  assert.match(tools[0].command, /-u alice:\[secret\] https:\/\/api\.example\.com/);
+  assert.match(tools[2].command, /https:\/\/bob:\[secret\]@git\.example\.com/);
+});
+
 test('redact strips key shapes', () => {
   assert.equal(redact('token ghp_abcdefghijklmnopqrstuvwxyz0123 end'), 'token [redacted] end');
   assert.equal(redact('NPM_TOKEN=abc123'), '[redacted]');

@@ -25,6 +25,9 @@
 - `update` skips a `litgravity` on PATH that is some other program and reads the next one; on Windows it prints no CLI line.
 - A parked `git diff`, `log`, `show` or `blame` with `--ext-diff` or `--textconv` is no longer answered "only reads", since those run a program from the repository's config.
 - A parked step that carried a secret (a token flag, `-u user:pass`, an `Authorization:` header, URL credentials, a secret query parameter, a token shape) is stored, listed and logged with `[secret]` in its place, and held, so it never replays.
+- The ledger's tool line for that park call masks the same secrets, so `-u alice:…`, `--token …`, URL credentials and `Authorization:` values no longer reach `.litgravity/ledger/` unmasked.
+- A child lane opened without a call id now ends when its return carries one, and a `define_subagent` return no longer ends an `invoke_subagent` lane. A lane file that cannot be read keeps the run open until it is an hour old, instead of reading as no lanes.
+- The goal question is stamped only by a successful `node …/goal-propose.mjs` run on a question it just wrote; a command that merely names the script stamps nothing. A repeated call re-shows a run's goal question only in the conversation that asked it.
 - `lit plan review` opens a plan review only with nothing or a plan file after it; `lit plan review process for onboarding PRs` is a planning request again. The plan review's note now says to change no project file, since its report goes under `.litgravity/evidence/`.
 - A skill plan drops an English clause only when the negation names a deliverable (`no slide deck`, `don't make slides`); `lit don't forget to add a latency chart` plans the chart again.
 

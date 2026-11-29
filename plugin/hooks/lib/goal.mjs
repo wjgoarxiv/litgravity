@@ -298,12 +298,14 @@ const answerLoopConsent = (workspace, consent, answer, conversationId, now, turn
 
 /**
  * goal-propose runs as a shell step, so it cannot know its conversation; the PostToolUse of that step stamps it on the
- * fresh, live question it just wrote. A question already stamped keeps its asker.
+ * fresh, live question it just wrote. A question already stamped keeps its asker, and one asked more than `maxAgeMs`
+ * ago was not written by that step.
  */
-export const stampConsent = (workspace, conversationId, now = Date.now()) => {
+export const stampConsent = (workspace, conversationId, now = Date.now(), { maxAgeMs = Infinity } = {}) => {
   if (typeof conversationId !== 'string' || !conversationId) return false;
   const consent = readGoalRecord(workspace, 'consent');
   if (!consentIsLive(consent, now) || typeof consent.conversationId === 'string') return false;
+  if (now - Date.parse(consent.askedAt) > maxAgeMs) return false;
   writeGoalRecord(workspace, 'consent', { ...consent, conversationId });
   return true;
 };

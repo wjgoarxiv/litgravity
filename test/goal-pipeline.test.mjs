@@ -151,6 +151,30 @@ test('R5 through the hooks: the PostToolUse of the goal-propose step stamps its 
   assert.match(injected(turn(ws, env, 'yes', 0)), /LIT IGNITED · start-work/);
 });
 
+test('R9 the stamp lands only for a run of goal-propose itself, without error, on a question it just wrote', () => {
+  const { env } = sandbox();
+  const script = join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs');
+  const post = (ws, CommandLine, extra = {}) => runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'run_command', args: { CommandLine } }, ...extra }), env);
+  const stamped = (ws) => readGoalRecord(ws.dir, 'consent').conversationId;
+  const mention = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: mention.dir, plan: 'plans/p.md', run: exit(1) });
+  post(mention, `rg goal-propose.mjs ${PLUGIN}`);
+  post(mention, `cat ${script}`);
+  assert.equal(stamped(mention), undefined, 'a command that only names the script stamps nothing');
+  const failed = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: failed.dir, plan: 'plans/p.md', run: exit(1) });
+  post(failed, `node ${script} plans/p.md`, { error: 'exit status 1' });
+  assert.equal(stamped(failed), undefined, 'a failed run stamps nothing');
+  const older = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: older.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 10 * 60_000 });
+  post(older, `node ${script} plans/p.md`);
+  assert.equal(stamped(older), undefined, 'a question asked before this call is not claimed');
+  const fresh = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: fresh.dir, plan: 'plans/p.md', run: exit(1) });
+  post(fresh, `node "${script}" plans/p.md`);
+  assert.equal(stamped(fresh), 'conv-test-0001');
+});
+
 test('PreInvocation: `yes` starts start-work on the plan through the hook and arms the goal; `no` starts nothing', () => {
   const { env } = sandbox();
   const ws = project(PLAN('- [ ] 1. x'));

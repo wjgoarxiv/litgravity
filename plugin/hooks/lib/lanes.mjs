@@ -1,8 +1,8 @@
 // Lane state: tracks child agents spawned via invoke_subagent, read by the status line.
 // State is a small JSON file next to the stack file. Each invoke_subagent call that PreToolUse lets through opens one
 // lane, and its PostToolUse (the tool's return, result or error) ends it. When the payload carries a call id (the
-// field is unconfirmed on the host, so several spellings are read), the return ends the lane with that id; with no id
-// it ends the oldest active lane of that TypeName. The file keeps every active lane plus finished ones up to 10, and
+// field is unconfirmed on the host, so several spellings are read), the return ends the lane with that id, or else the
+// oldest active id-less lane of that TypeName; with no id it ends the oldest active lane of that TypeName. The file keeps every active lane plus finished ones up to 10, and
 // stale lanes (>1h) are dropped.
 
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, writeFileSync } from 'node:fs';
@@ -19,21 +19,30 @@ export const laneFilePath = (cwd, conversationId, env = process.env) => {
   return base.replace(/\.json$/, '.lanes.json');
 };
 
+// A lane file that is there but cannot be read (oversize, not JSON, not a list) fails closed: it reads as one running
+// lane dated by the file's mtime, so the run stays open until the file goes stale; the next write replaces it.
+const unreadable = (mtimeMs, now) => (now - mtimeMs <= STALE_MS ? [{ name: 'unreadable lane file', status: 'active', steps: 0, at: new Date(mtimeMs).toISOString(), unreadable: true }] : []);
+
 export const readLanes = (cwd, conversationId, env = process.env, now = Date.now()) => {
   let fd;
+  let mtimeMs = null;
   try {
     const path = laneFilePath(cwd, conversationId, env);
-    if (!path || !lstatSync(path).isFile()) return [];
+    if (!path) return [];
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (!stat) return [];
+    mtimeMs = stat.mtimeMs;
+    if (!stat.isFile()) return unreadable(mtimeMs, now);
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     const { size } = fstatSync(fd);
-    if (size > MAX_FILE_BYTES) return [];
+    if (size > MAX_FILE_BYTES) return unreadable(mtimeMs, now);
     const buffer = Buffer.alloc(size);
     readSync(fd, buffer, 0, size, 0);
     const parsed = JSON.parse(buffer.toString('utf8'));
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) return unreadable(mtimeMs, now);
     return capped(parsed.filter((l) => l && now - Date.parse(l.at) <= STALE_MS));
   } catch {
-    return [];
+    return mtimeMs === null ? [] : unreadable(mtimeMs, now);
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
@@ -83,7 +92,9 @@ export const recordLane = (cwd, conversationId, payload, env = process.env) => {
   const id = callIdOf(payload);
   const name = laneNameOf(payload);
   const lanes = readLanes(cwd, conversationId, env);
-  const existing = id ? lanes.findIndex((l) => l.id === id && l.status === 'active') : lanes.findIndex((l) => l.name === name && l.status === 'active');
+  const byId = id ? lanes.findIndex((l) => l.id === id && l.status === 'active') : -1;
+  // A return whose id matches no lane may close a lane opened without one (the id field is unconfirmed on the host).
+  const existing = byId !== -1 ? byId : lanes.findIndex((l) => l.name === name && l.status === 'active' && (!id || !l.id));
   if (existing === -1) return lanes;
   lanes[existing].status = 'done';
   lanes[existing].at = new Date().toISOString();

@@ -136,6 +136,18 @@ test('PreInvocation: a repeated call for the same turn repeats the question and 
   assert.ok(readGoalRecord(ws.dir, 'consent'), 'the asking turn does not drop its own question');
 });
 
+test('PreInvocation: a repeated call re-shows only the question its own conversation asked', () => {
+  const { env } = sandbox();
+  const ws = project();
+  const first = injected(turn(ws, env, 'lit fix the parser bug', 0));
+  const line = /Set goal for this lit-loop: .*\(yes \/ no\)/.exec(first)[0];
+  const other = { dir: ws.dir, transcript: join(ws.dir, 'other.jsonl') };
+  injected(turn(other, env, 'lit fix the parser bug', 0, { conversationId: 'conv-test-0002' }));
+  const again = injected(turn(other, env, 'lit fix the parser bug', 0, { conversationId: 'conv-test-0002' })) ?? '';
+  assert.ok(!again.includes(line), 'the same turn id in another conversation does not bring back the first question');
+  assert.ok(injected(turn(ws, env, 'lit fix the parser bug', 0)).includes(line), 'the asking conversation still sees it');
+});
+
 test('PreInvocation: litwork and lit-hijack ask too; litgoal, lit-plan, a bare lit and a continue do not', () => {
   const { env } = sandbox();
   for (const [prompt, route] of [['lit work fix the parser', 'litwork'], ['lit hijack port the ranker', 'lit-hijack']]) {
