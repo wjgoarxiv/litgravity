@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
-import { charterCheck, classify, isOutward, lex, stepContext } from './steps.mjs';
+import { charterCheck, classify, isOutward, isPlainRead, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
 
 const GROUP_RUN = join(PLUGIN_ROOT, 'hooks', 'lib', 'group-run.mjs');
@@ -274,6 +274,7 @@ export function ingestParks(payload, run, nextRow) {
     try { c = classify(e.command, ctx); } catch { c = { tier: 'refused', reason: 'the step reader failed on it' }; }
     const key = stepKey(e.command, realCwd ?? cwd);
     if (c.tier === 'refused') { notes.push(`refused and not stored (${c.reason}): ${codeSpan(e.command.length > 200 ? `${e.command.slice(0, 200)}…` : e.command)}`); continue; }
+    if (realCwd && isPlainRead(e.command, ctx)) { notes.push(`not parked: ${codeSpan(e.command)} only reads; run it yourself and read its output, do not park it`); continue; }
     if (run.denied.includes(key)) { notes.push(`refused for this run by \`lit deny\`: ${codeSpan(e.command)}`); continue; }
     if (c.tier === 'split') { notes.push(`not parked: ${c.reason}`); continue; }
     const charter = charterOk && realCwd ? charterCheck(e.command, ctx, charterOk) : null;

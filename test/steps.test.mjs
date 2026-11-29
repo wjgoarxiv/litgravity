@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classify, isOutward, charterAllows, charterCheck } from '../plugin/hooks/lib/steps.mjs';
+import { classify, isOutward, isPlainRead, charterAllows, charterCheck } from '../plugin/hooks/lib/steps.mjs';
 
 // The S-SEC table of plans/2026-11-27-autopilot-port/scenarios.md through LitGravity's step classifier. The hooks
 // run it on every parked step and again on every replay, so a tier here is what `lit approve` may later run.
@@ -293,6 +293,27 @@ test('S-A4-05 the charter allows git add of named files and a plain commit on it
   }
   assert.equal(charterAllows('git commit -m x', c, { branch: 'main', repo: '.' }), false, 'another branch');
   assert.equal(charterAllows('git commit -m x', c, { branch: 'feat/qa', repo: P.outside }), false, 'another repo');
+});
+
+test('B7 git -C <dir> grep|log|show|diff|status reads as local; outside the workspace or with a writing verb it stays outward', () => {
+  const c = P.ctx();
+  for (const cmd of ['git -C src grep -n a', 'git -C src log --oneline', `git -C ${join(P.ws, 'src')} show HEAD`, 'git -C src diff', 'git -C src status', 'git --no-pager -C src log', 'git -C src --no-pager grep a', 'git grep -n a -- src']) {
+    assert.equal(isOutward(cmd, c), false, cmd);
+  }
+  for (const cmd of [`git -C ${P.outside} log`, 'git -C src push', 'git -C src fetch', "git -C '' log", 'git -C src grep x -O vim', 'git -C src grep -Ovim x', 'git -C']) {
+    assert.equal(isOutward(cmd, c), true, cmd);
+  }
+});
+
+test('B7 git grep is a reader only in its plain form: flags first, the pattern before any --, no -O, -f or --no-index', () => {
+  const c = P.ctx();
+  for (const cmd of ['git grep hello', 'git grep -n hello -- src', "git grep -nE '^(a|b)$' -- src", 'git grep -C 2 hello src/a.mjs', 'git grep -n -e a -e b HEAD -- src', 'git grep -c a -- src/a.mjs | head -3', 'git -C src grep -i a', 'cat src/a.mjs | head -3', 'rg -n a src']) {
+    assert.equal(isPlainRead(cmd, c), true, cmd);
+  }
+  for (const cmd of ['git grep -- K .env', 'git grep -n -- K src', 'git grep x -O vim', 'git grep pat -n src', 'git grep -nOvim x', 'git grep --open-files-in-pager=id x', 'git grep --open x',
+    'git grep --no-index x /etc', 'git grep -f /etc/hosts', 'git grep --untracked x', 'git grep "$(id)"', 'git grep x > out', `cat ${P.outside}/x`, 'cat sshlink/id_rsa', 'git push', 'git log; rm x', 'touch x']) {
+    assert.equal(isPlainRead(cmd, c), false, cmd);
+  }
 });
 
 // B4: a charter on a repository outside the workspace. `skills` is the chartered repo (branch run-branch), `other` a

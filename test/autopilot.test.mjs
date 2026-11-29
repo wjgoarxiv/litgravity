@@ -148,6 +148,28 @@ test('S-A1-09 S-SEC-22/23/24 an outward parked step keeps a finished, green run 
   }
 });
 
+test('B7 a plain read that reaches park intake is answered "run it, do not park" and is not stored', () => {
+  const { env, ws } = setup(OPEN, OK);
+  mkdirSync(join(ws.dir, 'src'), { recursive: true });
+  for (const cmd of ['git grep -n two -- plans', 'git -C plans log --oneline', 'cat plans/p.md | head -3', 'rg -n two plans']) park(ws, cmd);
+  const text = reason(say(stop(ws, env)));
+  for (const cmd of ['git grep -n two -- plans', 'git -C plans log --oneline', 'cat plans/p.md | head -3', 'rg -n two plans']) {
+    assert.ok(text.includes(`not parked: ${codeSpan(cmd)} only reads; run it yourself and read its output, do not park it`), `${cmd}\n${text}`);
+  }
+  assert.deepEqual(readRunFile(ws, env).parked, []);
+});
+
+test('B7 a finished run whose only set-aside steps are plain reads closes; push, tag, publish and network calls keep it open', () => {
+  for (const [cmd, closes] of [['git -C plans grep -n one', true], ['git -C plans show HEAD', true], ['git grep -c one -- plans', true],
+    ['git -C plans push origin main', false], ['git tag v1', false], ['npm publish', false], ['curl https://example.com', false], ['git grep x -O vim', false]]) {
+    const { env, ws } = setup(TICKED, OK);
+    park(ws, cmd);
+    const r = reason(say(stop(ws, env)));
+    assert.equal(/is complete: every row is ticked/.test(r), closes, `${cmd}\n${r}`);
+    assert.equal(readRunFile(ws, env).completed, closes, cmd);
+  }
+});
+
 test('a parked read-only git remote form does not keep a finished, green run open; git remote show does', () => {
   for (const [cmd, closes] of [['git remote -v', true], ['git remote get-url origin', true], ['git remote show origin', false], ['git fetch origin', false]]) {
     const { env, ws } = setup(TICKED, OK);

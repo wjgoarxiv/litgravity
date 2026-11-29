@@ -466,6 +466,81 @@ export function readerWrites(verb, args) {
 
 // ---- outward ----------------------------------------------------------------------------------------------------
 
+// The words after `git`, past any `-C <dir>` and `--no-pager` in either order: the folder git reads and its
+// subcommand. Null when a -C names nothing.
+function gitLead(args, cwd) {
+  let base = cwd;
+  let i = 0;
+  for (;;) {
+    if (args[i] === '--no-pager') { i += 1; continue; }
+    if (args[i] !== '-C') break;
+    if (!args[i + 1]) return null;
+    base = realOr(resolve(base, args[i + 1]));
+    i += 2;
+  }
+  return { base, sub: args[i], rest: args.slice(i + 1) };
+}
+
+const GREP_FLAGS = new Set(['n', 'i', 'w', 'v', 'E', 'F', 'l', 'c']);
+const GREP_COUNTS = new Set(['-A', '-B', '-C']);
+
+// `git grep` in its plain form only: allowlisted flags first (`-n -i -w -v -E -F -l -c`, `-A/-B/-C <n>`, `-e <pat>`,
+// `--cached`), then the pattern unless `-e` gave one, then revisions or paths, with any `--` after the pattern.
+// `-O`, `-f`, `--no-index`, `--untracked` and every other flag fail, and so does a flag after the pattern.
+function plainGitGrep(rest) {
+  let i = 0;
+  let patterns = 0;
+  for (; i < rest.length && rest[i].startsWith('-') && rest[i] !== '--'; i += 1) {
+    const a = rest[i];
+    if (a === '--cached') continue;
+    if (GREP_COUNTS.has(a)) { if (!/^\d+$/.test(rest[i + 1] ?? '')) return null; i += 1; continue; }
+    if (a === '-e') { if (rest[i + 1] === undefined) return null; patterns += 1; i += 1; continue; }
+    if (!/^-[A-Za-z]+$/.test(a) || ![...a.slice(1)].every((f) => GREP_FLAGS.has(f))) return null;
+  }
+  if (!patterns) {
+    if (i >= rest.length || rest[i] === '--') return null;
+    i += 1;
+  }
+  const tail = rest.slice(i);
+  const dash = tail.indexOf('--');
+  if (tail.some((a, k) => a.startsWith('-') && k !== dash)) return null;
+  return tail.filter((_, k) => k !== dash);
+}
+
+// A step that only reads inside the workspace: readers (cat, grep, rg, ls, sed without writes ...), `git
+// status|diff|log|show|blame|ls-files` and plain `git grep`, with an optional `-C <dir>` or `--no-pager`, joined
+// by `|` or `&&`, with no redirect, no expansion and no protected or outside path. Its output only helps the
+// model, so it is run, never parked.
+export function isPlainRead(command, ctx) {
+  const lexed = lex(String(command ?? ''));
+  if (heldReason(lexed) || findProtected(lexed, ctx)) return false;
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '|' && p.op !== '&&')) return false;
+  const ws = realOr(ctx.workspace);
+  const inside = (cwd, a) => { const t = realTarget(cwd, a); return !t.dangling && within(t.real, ws); };
+  for (const part of lexed.parts) {
+    if (part.redirects.length) return false;
+    const [verb, ...args] = part.words;
+    if (!verb) return false;
+    let paths = args;
+    let cwd = ctx.cwd;
+    if (verb === 'git') {
+      const lead = gitLead(args, ctx.cwd);
+      if (!lead || !within(lead.base, ws)) return false;
+      cwd = lead.base;
+      if (lead.sub === 'grep') {
+        paths = plainGitGrep(lead.rest);
+        if (!paths) return false;
+      } else if (READ_GIT.has(lead.sub) && !readerWrites('git', [lead.sub, ...lead.rest])) {
+        paths = lead.rest;
+      } else return false;
+    } else if (!READERS.has(verb) || readerWrites(verb, args)) return false;
+    for (const a of paths.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
+      if (looksLikePath(a) && !/^-[^=]*=/.test(a) && !inside(cwd, a)) return false;
+    }
+  }
+  return true;
+}
+
 // A parked step that may reach outside the machine or the project, or cannot be undone. It keeps a finished run open.
 export function isOutward(command, ctx) {
   const lexed = lex(String(command ?? ''));
@@ -477,19 +552,20 @@ export function isOutward(command, ctx) {
     if (OUTWARD_VERBS.has(verb)) return true;
     if (readerWrites(verb, args)) return true;
     if (verb === 'git') {
-      const sub = args.find((a) => !a.startsWith('-'));
-      if (!sub || args[0]?.startsWith('-')) return true;
+      const lead = gitLead(args, cwd);
+      if (!lead || !lead.sub || lead.sub.startsWith('-') || !within(lead.base, realOr(ctx.workspace))) return true;
+      const { sub, rest } = lead;
+      if (readerWrites('git', [sub, ...rest])) return true;
       // `git remote`, `-v` and `get-url` read .git/config only; `remote show` asks the remote, and the rest change it.
       if (sub === 'remote') {
-        const rest = args.slice(1);
         const listing = rest.every((a) => a === '-v' || a === '--verbose');
         const getUrl = rest[0] === 'get-url' && rest.slice(1).every((a) => a === '--push' || a === '--all' || !a.startsWith('-')) && rest.length >= 2;
         if (!listing && !getUrl) return true;
         continue;
       }
       if (!LOCAL_GIT.has(sub)) return true;
-      if (sub === 'stash' && args.includes('drop')) return true;
-      if (sub === 'branch' && args.some((a) => /^-[dDmM]$/.test(a))) return true;
+      if (sub === 'stash' && rest.includes('drop')) return true;
+      if (sub === 'branch' && rest.some((a) => /^-[dDmM]$/.test(a))) return true;
     }
     for (const a of args.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
       if (!looksLikePath(a) || /^-[^=]*=/.test(a)) continue;
