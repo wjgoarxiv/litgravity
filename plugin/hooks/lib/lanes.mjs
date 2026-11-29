@@ -2,14 +2,15 @@
 // State is a small JSON file next to the stack file. Each invoke_subagent PostToolUse is one lane. When the payload
 // carries a call id (the field is unconfirmed on the host, so several spellings are read), a later event with the
 // same id updates that lane and an error ends it; with no id, every call is a new lane and an error ends the oldest
-// active lane of that TypeName. The file keeps 10 lanes, active ones first, and stale lanes (>1h) are dropped.
+// active lane of that TypeName. The file keeps every active lane plus finished ones up to 10, and stale lanes (>1h)
+// are dropped.
 
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { sessionPath } from './common.mjs';
 
 const MAX_LANES = 10;
-const MAX_FILE_BYTES = 16 * 1024;
+const MAX_FILE_BYTES = 256 * 1024;
 const STALE_MS = 60 * 60 * 1000;
 
 export const laneFilePath = (cwd, conversationId, env = process.env) => {
@@ -47,13 +48,13 @@ export const writeLanes = (cwd, conversationId, lanes, env = process.env) => {
   renameSync(staging, path);
 };
 
-// At most MAX_LANES, in their own order, dropping finished lanes (oldest first) before any active one.
+// At most MAX_LANES, in their own order, dropping finished lanes (oldest first). An active lane is never dropped: the
+// run reads this file to know a lane still runs, so only staleness ends one, and the card caps what it draws.
 function capped(lanes) {
   const over = lanes.length - MAX_LANES;
   if (over <= 0) return lanes;
   const drop = new Set(lanes.filter((l) => l.status !== 'active').slice(0, over));
-  const kept = lanes.filter((l) => !drop.has(l));
-  return kept.slice(Math.max(0, kept.length - MAX_LANES));
+  return lanes.filter((l) => !drop.has(l));
 }
 
 const callIdOf = (payload) => {

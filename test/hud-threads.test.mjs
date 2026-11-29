@@ -307,16 +307,20 @@ test('B10 two active lanes of one TypeName are two lanes, keyed by the call id w
   assert.deepEqual(lanes.map((l) => [l.id, l.status]), [['call-a', 'active'], ['call-b', 'done']], 'the error ends only its own lane');
 });
 
-test('B10 finished lanes are dropped before the cap of 10, so an 11th active lane is kept', () => {
+test('B10 R2 finished lanes give way first and no active lane is ever dropped from the file', () => {
   const { env } = sandbox();
   const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-cap-'));
   const at = new Date().toISOString();
   const old = Array.from({ length: 4 }, (_, i) => ({ name: `old${i}`, status: 'done', steps: 0, at }));
   const running = Array.from({ length: 6 }, (_, i) => ({ name: `run${i}`, status: 'active', steps: 0, at }));
   writeLanes(cwd, 'conv-cap', [...old, ...running], env);
-  for (let i = 6; i < 11; i += 1) recordLane(cwd, 'conv-cap', spawnCall(`run${i}`), env);
+  for (let i = 6; i < 14; i += 1) recordLane(cwd, 'conv-cap', spawnCall(`run${i}`), env);
   const lanes = readLanes(cwd, 'conv-cap', env);
-  assert.equal(lanes.length, 10);
-  assert.equal(lanes.filter((l) => l.status === 'active').length, 10, 'every finished lane gave its slot to an active one');
-  assert.ok(lanes.some((l) => l.name === 'run10'), 'the 11th active lane is kept');
+  assert.equal(lanes.filter((l) => l.status !== 'active').length, 0, 'every finished lane gave its slot to an active one');
+  assert.deepEqual(lanes.map((l) => l.name), Array.from({ length: 14 }, (_, i) => `run${i}`), 'all 14 active lanes stay, the oldest included');
+  const mixed = mkdtempSync(join(tmpdir(), 'litgravity-lanes-mix-'));
+  writeLanes(mixed, 'conv-mix', [...Array.from({ length: 12 }, (_, i) => ({ name: `d${i}`, status: 'done', steps: 0, at })), { name: 'live', status: 'active', steps: 0, at }], env);
+  const kept = readLanes(mixed, 'conv-mix', env);
+  assert.equal(kept.length, 10, 'finished lanes still fill only up to 10');
+  assert.ok(kept.some((l) => l.name === 'live'));
 });
