@@ -39,10 +39,10 @@ A new state (a ticked row, a new parked step, a lane gone quiet) gives a fresh b
 
 ## Parking
 
-agy's PreToolUse cannot abstain: `{}` is a denial, and `allow` may lift the user's own approval prompt. So LitGravity does not stand in front of `run_command`, and parking is your job. Before a step outside the run's grants (push, publish, tag, reset, a version bump, a network call, a delete or write outside the workspace, a command you cannot read), write a park line from the workspace root instead of running it:
+agy's PreToolUse cannot abstain: `{}` is a denial, and `allow` may lift the user's own approval prompt. So LitGravity does not stand in front of `run_command`, and parking is your job. Before a step outside the run's grants (push, publish, tag, reset, a version bump, a network call, a delete or write outside the workspace, a command you cannot read), write a park line instead of running it. `--workspace` names the workspace root, whose ledger the hooks read, so the line reaches the run from any folder (the continuation note fills it in); without it the script uses the nearest folder at or above the current one that already holds this conversation's ledger:
 
 ```bash
-node "<skill-folder>/scripts/ledger-append.mjs" --conversation <id> --kind park --command "git push origin feat/x" --cwd "$PWD"
+node "<skill-folder>/scripts/ledger-append.mjs" --conversation <id> --kind park --command "git push origin feat/x" --cwd "$PWD" --workspace "<workspace root>"
 ```
 
 Then continue with the next row. At the next turn end the hooks sort the step:

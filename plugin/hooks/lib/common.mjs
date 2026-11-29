@@ -62,14 +62,15 @@ export const injectSystem = (text) => ({ injectSteps: [{ systemMessage: { system
 export const holdStop = (reason) => ({ decision: 'continue', reason });
 export const deny = (reason) => ({ decision: 'deny', reason });
 
+// The first workspace agy names, or null. A hook runs with the plugin folder as its cwd, so there is no fallback to
+// process.cwd(): without a workspace a hook records nothing and keys no state.
 export function workspaceOf(payload) {
-  const first = Array.isArray(payload.workspacePaths) ? payload.workspacePaths.find((p) => typeof p === 'string' && p) : null;
-  return first ?? process.cwd();
+  const first = Array.isArray(payload?.workspacePaths) ? payload.workspacePaths.find((p) => typeof p === 'string' && p) : null;
+  return first ?? null;
 }
 
 export function workspacesOf(payload) {
-  const all = Array.isArray(payload.workspacePaths) ? payload.workspacePaths.filter((p) => typeof p === 'string' && p) : [];
-  return all.length ? all : [process.cwd()];
+  return Array.isArray(payload?.workspacePaths) ? payload.workspacePaths.filter((p) => typeof p === 'string' && p) : [];
 }
 
 export function safeId(id) {
@@ -87,7 +88,9 @@ function isLink(p) {
 // State lives in real directories only: a `.litgravity` (or subdirectory) that is a link, for example one shipped in a
 // cloned repository, would send the hook's writes somewhere else, so the write is skipped.
 export function realStateDir(payload, sub) {
-  const top = join(workspaceOf(payload), '.litgravity');
+  const ws = workspaceOf(payload);
+  if (!ws) return null;
+  const top = join(ws, '.litgravity');
   for (const dir of [top, join(top, sub)]) {
     try {
       if (lstatSync(dir).isSymbolicLink() || !lstatSync(dir).isDirectory()) return null;
@@ -107,7 +110,7 @@ export function stateRoot(env = process.env) {
 
 export function sessionPath(cwd, conversationId, env = process.env) {
   const id = safeId(conversationId);
-  if (!id) return null;
+  if (!id || typeof cwd !== 'string' || !cwd) return null;
   let real;
   try { real = realpathSync(cwd); } catch { real = resolve(cwd); }
   const ws = createHash('sha256').update(real).digest('hex').slice(0, 16);

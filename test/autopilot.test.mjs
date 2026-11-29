@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed } from '../plugin/hooks/lib/autopilot.mjs';
 import { compileCondition, proposeGoal, readGoalRecord } from '../plugin/hooks/lib/goal.mjs';
@@ -355,6 +356,41 @@ test('S-A3-13 S-A5-03 the continuation text teaches BLOCKED, IMPOSSIBLE, parking
   assert.match(text, /indented `BLOCKED: <what is needed>` line[\s\S]*`IMPOSSIBLE: <reason>`[\s\S]*move on instead of ending the turn to ask/);
   assert.match(text, /--kind park --command/);
   assert.match(text, /starts with `WAITING-ON-USER:` and ends/);
+});
+
+const LEDGER_APPEND = join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs');
+const append = (cwd, ...args) => spawnSync(process.execPath, [LEDGER_APPEND, '--conversation', CONV, ...args], { cwd, encoding: 'utf8' });
+const parkedIn = (dir) => { try { return readFileSync(join(dir, '.litgravity', 'ledger', `${CONV}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'park'); } catch { return []; } };
+
+test('B1 a park line typed from a nested folder lands in the workspace ledger the hook reads, and the run inboxes it', () => {
+  const { env, ws } = setup(OPEN, OK);
+  const nested = join(ws.dir, 'packages', 'app');
+  mkdirSync(nested, { recursive: true });
+  const r = append(nested, '--kind', 'park', '--command', 'git push origin feat/x');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(parkedIn(nested).length, 0, 'no stray ledger in the nested folder');
+  const [line] = parkedIn(ws.dir);
+  assert.equal(line?.command, 'git push origin feat/x');
+  assert.equal(line.cwd, realpathSync(nested), 'the cwd stays the folder it was typed in');
+  say(stop(ws, env));
+  assert.deepEqual(readRunFile(ws, env).parked.map((p) => p.command), ['git push origin feat/x']);
+});
+
+test('B1 an explicit --workspace wins over the folder the script runs in', () => {
+  const { ws } = setup(OPEN, OK);
+  const other = workspace();
+  mkdirSync(join(other.dir, '.litgravity', 'ledger'), { recursive: true });
+  const r = append(other.dir, '--kind', 'park', '--command', 'npm publish', '--workspace', ws.dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(parkedIn(other.dir).length, 0);
+  assert.equal(parkedIn(ws.dir).at(-1)?.command, 'npm publish');
+  assert.equal(append(other.dir, '--kind', 'park', '--command', 'x', '--workspace', join(other.dir, 'missing')).status, 2, 'a missing workspace is a usage error');
+});
+
+test('B1 the continuation note names --workspace <root> on its park line', () => {
+  const { env, ws } = setup(OPEN, OK);
+  const text = reason(say(stop(ws, env)));
+  assert.ok(text.includes(`--workspace "${ws.dir}"`), text);
 });
 
 test('S-A3-14/15 a replay that reaches its budget is killed, its later parts never run, and output is labelled', () => {

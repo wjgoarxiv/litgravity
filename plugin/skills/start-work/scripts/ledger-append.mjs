@@ -2,17 +2,17 @@
 // Appends one well-formed line to the conversation ledger, so shell quoting cannot corrupt the JSON.
 // Dependency-free Node ESM. Touches nothing else.
 //
-//   node ledger-append.mjs --conversation <id> --kind note|evidence|decision --text "<text>" [--path <path>]
-//   node ledger-append.mjs --conversation <id> --kind park --command "<shell step>" [--cwd <dir>] [--text "<why>"]
+//   node ledger-append.mjs --conversation <id> --kind note|evidence|decision --text "<text>" [--path <path>] [--workspace <root>]
+//   node ledger-append.mjs --conversation <id> --kind park --command "<shell step>" [--cwd <dir>] [--text "<why>"] [--workspace <root>]
 //
-// The line is {"ts","kind","text","path"?} appended to .litgravity/ledger/<id>.jsonl under the current directory, so
-// run it from the workspace root. A park line sets a step aside instead of running it:
+// The line is {"ts","kind","text","path"?} appended to .litgravity/ledger/<id>.jsonl in the workspace root: the
+// --workspace folder, else the nearest folder at or above this one that holds the ledger. A park line sets a step aside instead of running it:
 // {"ts","kind":"park","command","cwd","text"?}, with cwd made absolute; the Stop hook sorts it into the run's inbox at
 // the next turn end. Refuses a symlinked .litgravity or ledger folder. Exit 0 prints the file written, exit 2 is a
 // usage error.
 
-import { appendFileSync, lstatSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 const KINDS = new Set(['note', 'evidence', 'decision', 'park']);
 const flags = new Map();
@@ -51,7 +51,29 @@ const entry = kind === 'park'
   : { ts: new Date().toISOString(), kind, text };
 if (flags.has('path')) entry.path = flags.get('path');
 
-const state = join(process.cwd(), '.litgravity');
+// The ledger the hooks read sits in the workspace root. `--workspace <root>` names it; without it the nearest folder at
+// or above the current one that already holds this conversation's ledger wins, then the nearest with a `.litgravity`
+// folder, then the current folder. A park line typed from a nested folder so reaches the run.
+function workspaceRoot() {
+  if (flags.has('workspace')) {
+    const root = resolve(flags.get('workspace'));
+    if (!existsSync(root) || !statSync(root).isDirectory()) {
+      process.stderr.write(`--workspace is not a folder: ${root}\n`);
+      process.exit(2);
+    }
+    return root;
+  }
+  const chain = [];
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    chain.push(dir);
+    if (dirname(dir) === dir) break;
+  }
+  return chain.find((d) => existsSync(join(d, '.litgravity', 'ledger', `${conversation}.jsonl`)))
+    ?? chain.find((d) => existsSync(join(d, '.litgravity')))
+    ?? process.cwd();
+}
+
+const state = join(workspaceRoot(), '.litgravity');
 const dir = join(state, 'ledger');
 for (const folder of [state, dir]) {
   try {

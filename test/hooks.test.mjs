@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN, sandbox, workspace, turn, injected, runHook, basePayload } from './helpers.mjs';
@@ -9,6 +9,33 @@ import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 const HOOKS = JSON.parse(readFileSync(join(PLUGIN, 'hooks.json'), 'utf8'));
 const FLAT = ['SessionStart', 'PreInvocation', 'PostInvocation', 'Stop'];
 const GROUPED = ['PreToolUse', 'PostToolUse'];
+
+// N-GV3: a payload without workspacePaths records nothing. The hooks run with the plugin folder as their cwd, so a
+// fallback to process.cwd() would key route state to the plugin folder and write .litgravity/ into it.
+test('N-GV3 a payload without workspacePaths writes no state under the plugin folder, and every hook still answers', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  const copy = join(env.HOME, 'plugin-copy');
+  cpSync(PLUGIN, copy, { recursive: true });
+  writeFileSync(ws.transcript, `${JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', content: '<USER_REQUEST>\nlit plan a tiny todo app\n</USER_REQUEST>' })}\n`);
+  const bare = { conversationId: 'conv-test-0001', transcriptPath: ws.transcript, modelName: 'gemini-3.8-flash-medium' };
+  const calls = [
+    ['session-start', bare],
+    ['pre-invocation', { ...bare, invocationNum: 0, initialNumSteps: 0 }],
+    ['pre-tool-use', { ...bare, toolCall: { name: 'write_to_file', args: { TargetFile: join(copy, 'x.js') } }, stepIdx: 1 }],
+    ['post-tool-use', { ...bare, toolCall: { name: 'read_file', args: { AbsolutePath: join(copy, 'skills', 'lit-crucible', 'SKILL.md') } }, stepIdx: 2 }],
+    ['stop', { ...bare, executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true }],
+  ];
+  for (const [name, payload] of calls) {
+    const r = runHook(name, payload, env, { plugin: copy });
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+    assert.equal(typeof r.json, 'object', `${name}: ${r.stdout}`);
+    if (name === 'pre-tool-use') assert.equal(r.json.decision, 'allow', 'PreToolUse never answers {}');
+  }
+  assert.ok(!existsSync(join(copy, '.litgravity')), 'no .litgravity/ in the plugin folder');
+  assert.ok(!existsSync(sessionPath(copy, 'conv-test-0001', env)), 'no route state keyed to the plugin folder');
+  assert.ok(!existsSync(join(env.XDG_STATE_HOME, 'litgravity', 'sessions')), 'no route state at all');
+});
 
 // Proven on agy 1.4.3 (task 2): a nested {matcher, hooks} group under a flat event makes the loader skip the whole file
 // while /hooks still lists it, so the shape is asserted here and again by `agy plugin validate`.

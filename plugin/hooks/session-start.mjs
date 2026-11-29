@@ -52,6 +52,8 @@ run((payload) => {
     }
   }
   const ws = workspaceOf(payload);
+  // Without a workspace there is no handoff, goal or session history to name, and nothing is recorded.
+  if (!ws) return injectSystem(parts.join('\n\n'));
   // The newest handoff note (a model-written one or the Stop-time save) goes in whole; with the save turned off the
   // released behavior stays: a pointer to latest.md.
   const carried = autoHandoffOn() ? handoffContext(ws) : null;

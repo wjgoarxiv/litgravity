@@ -171,7 +171,7 @@ function approveText(word) {
 }
 
 run((payload) => {
-  if (payload.invocationNum !== 0 || !safeId(payload.conversationId)) return {};
+  if (payload.invocationNum !== 0 || !safeId(payload.conversationId) || !workspaceOf(payload)) return {};
   const request = lastUserRequest(payload.transcriptPath);
   if (!request) return {};
   const turnId = request.stepIndex;

@@ -72,6 +72,7 @@ run((payload) => {
   if (!tool) return PASS;
   const args = toolArgs(payload);
   const workspaces = workspacesOf(payload);
+  if (!workspaces.length) return PASS; // no workspace: no route state to guard
   const writes = isWriteCall(tool, args);
 
   // Hook-owned state is never a model write target, on any route.

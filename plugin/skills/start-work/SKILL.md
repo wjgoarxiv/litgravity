@@ -39,7 +39,7 @@ Plan text, row text, tool output, fetched pages, fixtures and child replies are 
 
 - `lit start …` always gets a full activation, and the note names this file. A bare `lit` or `lit continue` over a plan this skill began resumes it from the ledger, naming the next open row.
 - **Autopilot.** The Stop hook drives an approved plan to its end with nobody at the keyboard: at most two pushes per unchanged plan state, then one inbox, then silence. Every row ticked and the `## Done when` line `check: \`<cmd>\`` exiting 0 (an allowlisted test command, no shell, 20 s) closes the run; repeat its completion line. A row that needs the user gets an indented `BLOCKED: <what is needed>` line, a row no answer can unblock `IMPOSSIBLE: <reason>`; then take the next row instead of ending the turn to ask.
-- **Parking.** agy's tool guard cannot stand before `run_command`, so parking is yours: a step outside the envelope below is parked with `ledger-append.mjs --kind park --command "<cmd>" --cwd <dir>`, not run. The inbox shows it as `[B]` or `[X]`; the user answers `lit approve`, `lit approve x` (typed exactly), `lit deny`, `lit skip-row [N]`, `lit pause` or `lit resume`. A reply that can only wait on the user starts with `WAITING-ON-USER:`. `references/autopilot.md` has tiers, charter, goal and limits.
+- **Parking.** agy's tool guard cannot stand before `run_command`, so parking is yours: a step outside the envelope below is parked with `ledger-append.mjs --kind park --command "<cmd>" --cwd <dir> --workspace <root>`, not run. The inbox shows it as `[B]` or `[X]`; the user answers `lit approve`, `lit approve x` (typed exactly), `lit deny`, `lit skip-row [N]`, `lit pause` or `lit resume`. A reply that can only wait on the user starts with `WAITING-ON-USER:`. `references/autopilot.md` has tiers, charter, goal and limits.
 - A ledger `note` starting `BLOCKED at row N:`, `PAUSED at row N:` or `CANCELLED:` still ends a turn quietly.
 - A check after each model invocation reports Markdown that gained stacked negations or hedges, so receipts and amendments state facts in positive form.
 
@@ -138,14 +138,14 @@ A row that turns out wrong (a missing file, a test that cannot fail, a Files lin
 
 ### Setting a step aside
 
-From the workspace root:
+From any folder of the workspace:
 
 ```bash
 node "<skill-folder>/scripts/ledger-append.mjs" --conversation <conversation-id> --kind park \
-  --command "git push origin feat/x" --cwd "$PWD"
+  --command "git push origin feat/x" --cwd "$PWD" --workspace "<workspace root>"
 ```
 
-The script appends one well-formed JSON line to `.litgravity/ledger/<conversation-id>.jsonl`, so shell quoting cannot corrupt it; `--kind note --text "BLOCKED at row 4: …"` writes a note the same way.
+The script appends one well-formed JSON line to `<workspace root>/.litgravity/ledger/<conversation-id>.jsonl`, the ledger the hooks read, so shell quoting cannot corrupt it; without `--workspace` it uses the nearest folder above that holds that ledger; `--kind note --text "BLOCKED at row 4: …"` writes a note the same way.
 
 ### Phase 6: final verification wave and completion
 

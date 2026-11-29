@@ -44,6 +44,7 @@ function settle(payload, out) {
 // lit-plan gate holds a turn at most once, so a model that cannot write the plan still ends; start-work and litgoal
 // holds are bounded by continuation.mjs. Only a normal end of turn is held: errors, cancellations and limits end.
 run((payload) => {
+  if (!workspaceOf(payload)) return {};
   const finish = (r) => {
     // agy has no compaction hook, so the note a fresh conversation resumes from is saved at every turn end, held or not.
     saveAutoHandoff(payload);

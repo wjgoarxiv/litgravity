@@ -20,7 +20,7 @@ const LOOK_SKILLS = new Map(Object.keys(ROUTE_LOOKS).flatMap((id) => ROOTS.map((
 const ADHD_COLLECTOR = ROOTS.map((r) => join(r, 'skills', 'lit-adhd', 'scripts', 'rewind.mjs'));
 
 function loadedSkill(payload, args) {
-  const workspace = workspaceOf(payload) ?? process.cwd();
+  const workspace = workspaceOf(payload);
   const hit = targetPaths(args).map((p) => LOOK_SKILLS.get(resolve(workspace, p))).find(Boolean);
   if (hit) return hit;
   return typeof args.CommandLine === 'string' && ADHD_COLLECTOR.some((c) => args.CommandLine.includes(c)) ? 'lit-adhd' : null;
@@ -54,6 +54,7 @@ function recordPlannedRead(payload, tool, args) {
 // While a route is active every tool call leaves one ledger line, and a call that touches a goal record binds that
 // record to this conversation, which is what lets the Stop hook hold the turn on its open criteria.
 run((payload) => {
+  if (!workspaceOf(payload)) return {};
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
   if (toolName(payload)) recordPlannedRead(payload, toolName(payload), toolArgs(payload));
