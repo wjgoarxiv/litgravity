@@ -84,7 +84,7 @@ When lit-plan asks its approval question, the plan's `Run charter:` and `Scope r
 
 ## Native goal
 
-agy's `/goal` lives in the interactive TUI and no hook can type it. Without `goal: native` lit-plan's approval question offers only to start the plan, and the Stop driver alone carries the run to its check. With `goal: native` the question also offers the goal line to paste, and its condition always ends itself: `Every row in plans/<slug>.md is ticked and \`<cmd>\` exits 0 [lit:<id>], or the latest reply starts with WAITING-ON-USER:, or after 30 turns`. LitGravity's own advisory check of that goal runs at each turn end as before.
+agy's `/goal` lives in the interactive TUI and no hook can type it. Without `goal: native` lit-plan's approval question is `Approve plan and start work? (yes / yes goal / no)` with the goal it would set on the next line: `yes` starts the plan and the Stop driver alone carries the run to its check; `yes goal` starts it, arms LitGravity's goal and gives the goal line to paste. Nobody edits the plan to get a goal. With `goal: native` the one `yes` starts the plan and arms the goal. Either way the condition always ends itself: `Every row in plans/<slug>.md is ticked and \`<cmd>\` exits 0 [lit:<id>], or the latest reply starts with WAITING-ON-USER:, or after 30 turns`. LitGravity's own advisory check of that goal runs at each turn end as before.
 
 ## Limits (agy 1.5.x)
 

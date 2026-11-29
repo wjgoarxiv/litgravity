@@ -12,7 +12,7 @@ import { saveSnapshot } from './lib/boundary.mjs';
 import { applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { isGoPrompt, takeNextStep } from './lib/rewind/next-step.mjs';
 import { buildSkillPlan, skillPlanContext, skillPlanIds } from './lib/skill-plan.mjs';
-import { answerConsent, cancelOwnedGoal, offerLoopGoal, readGoalRecord, STATUS } from './lib/goal.mjs';
+import { answerConsent, cancelOwnedGoal, consentAnswer, offerLoopGoal, readGoalRecord, STATUS } from './lib/goal.mjs';
 
 // agy has no UserPromptSubmit event. PreInvocation fires before every model call; invocationNum 0 is the first call of a
 // user turn, and its transcript already holds the prompt. The router reads that prompt, applies the D1 re-entry rule
@@ -220,19 +220,21 @@ run((payload) => {
   }
 
   // The approval question lit-plan asked: an exact `yes` to a live consent record starts the plan and arms its goal;
-  // `edit` asks again; `no` does nothing. Any other prompt is not an answer and falls through.
+  // `yes goal` to a start question that offers a goal starts the plan and arms that goal; `edit` asks again; `no` does
+  // nothing. Any other prompt is not an answer and falls through.
   const answered = answerConsent(workspace, request.text, safeId(payload.conversationId), Date.now(), {
     startWork: (plan, asked) => startPlanRun(payload, workspace, turnId, plan, asked),
     turnId,
   });
   if (answered) {
-    appendLedger(payload, { kind: 'decision', decision: 'goal', answer: request.text.trim().toLowerCase(), started: answered.start, ...(answered.loop ? { loop: true } : {}) });
+    const word = consentAnswer(request.text);
+    appendLedger(payload, { kind: 'decision', decision: 'goal', answer: word, started: answered.start, ...(answered.loop ? { loop: true } : {}) });
     const note = `LitGravity goal: tell the user this line once, verbatim, and nothing else about the goal:\n${answered.line}`;
     // A run's goal answer starts no plan: the lit-loop work this conversation holds goes on.
     if (answered.loop) return inject(`${note}\nThen go on with the work you hold; start no start-work run and begin no new route.`);
     if (!answered.start) return inject(`${note}\nStart nothing.`);
     const start = activation({ route: 'start-work', keyword: 'start', bare: false, resume: false, restart: false, direct: false, empty: false }, payload.conversationId, 'ignite');
-    return inject(`${start}\nThe user approved ${answered.start} with \`yes\`: this is the typed approval for start-work, and the plan to execute is ${answered.start}.\n${note}`);
+    return inject(`${start}\nThe user approved ${answered.start} with \`${word}\`: this is the typed approval for start-work, and the plan to execute is ${answered.start}.\n${note}`);
   }
   // `lit cancel` clears a goal LitGravity owns; a goal set by hand in agy is out of reach and stays. It also ends a
   // start-work run whose state cannot be read, keeping the bad file beside it.

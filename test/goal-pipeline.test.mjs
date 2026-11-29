@@ -144,6 +144,77 @@ test('PreInvocation: `yes` starts start-work on the plan through the hook and ar
   assert.match(injected(turn(workspace(), env, 'yes', 0)), /^LitGravity skills \(read one only if it fits/, 'a yes with no question is an ordinary prompt: only the catalog line');
 });
 
+// A plan without `goal: native` whose check can be a goal: the start question offers it as a second answer.
+const OFFERED = (rows, charter = '') => `# Plan\n\n${charter}## Todos\n${rows}\n\n## Done when\n- check: \`node --test test/a.test.mjs\`\n`;
+
+test('A6 the start question offers the goal as `yes goal`: yes starts alone, yes goal starts and arms, nothing else answers', () => {
+  assert.equal(consentAnswer(' Yes  Goal '), 'yes goal');
+  assert.equal(consentAnswer('yes goals'), null);
+  // (a) the question and, on the next line, the goal it would set; the record keeps that goal beside the start.
+  const ws = project(OFFERED('- [ ] 1. x'));
+  const asked = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: exit(1) });
+  assert.equal(asked.startOnly, true);
+  assert.match(asked.offer, /^Every row in plans\/p\.md is ticked and `node --test test\/a\.test\.mjs` exits 0 \[lit:[0-9a-f]{8}\], or the latest reply starts with WAITING-ON-USER:, or after 30 turns$/u);
+  assert.equal(asked.line, `Approve plan and start work? (yes / yes goal / no)\nGoal on offer with yes goal: /goal ${asked.offer}`);
+  const rec = readGoalRecord(ws.dir, 'consent');
+  assert.equal(rec.condition, null, 'still a start question');
+  assert.equal(rec.offer, asked.offer);
+  let started = 0;
+  const counting = { startWork: () => { started += 1; return { ok: true }; } };
+  // (b) yes starts the plan with no goal, as today.
+  assert.deepEqual(answerConsent(ws.dir, 'yes', 'c1', Date.now(), counting), { line: STATUS.started('plans/p.md'), start: 'plans/p.md' });
+  assert.equal(readGoalRecord(ws.dir, 'owner'), null);
+  // (c) yes goal starts the plan and arms the offered goal; the line carries the /goal line to paste.
+  const armed = project(OFFERED('- [ ] 1. x'));
+  const offer = proposeGoal({ workspace: armed.dir, plan: 'plans/p.md', run: exit(1) }).offer;
+  assert.deepEqual(answerConsent(armed.dir, 'yes goal', 'c1', Date.now(), counting), { line: STATUS.set(offer), start: 'plans/p.md' });
+  assert.match(STATUS.set(offer), /Paste: \/goal Every row in plans\/p\.md/u);
+  assert.equal(started, 2);
+  assert.equal(readGoalRecord(armed.dir, 'owner').condition, offer);
+  assert.equal(readGoalRecord(armed.dir, 'consent'), null, 'the question is used up');
+  // A tampered offer arms nothing.
+  const tampered = project(OFFERED('- [ ] 1. x'));
+  proposeGoal({ workspace: tampered.dir, plan: 'plans/p.md', run: exit(1) });
+  writeGoalRecord(tampered.dir, 'consent', { ...readGoalRecord(tampered.dir, 'consent'), offer: 'Every row is ticked' });
+  assert.equal(answerConsent(tampered.dir, 'yes goal', 'c1', Date.now(), counting), null, 'the hash binds yes goal to the offered goal');
+  // (d) a goal that cannot be built keeps (yes / no) with its reason, and (f) yes goal is no answer to it.
+  const unbuilt = project('# Plan\n\n- [ ] 1. x\n');
+  const plain = proposeGoal({ workspace: unbuilt.dir, plan: 'plans/p.md', run: exit(1) });
+  assert.equal(plain.line, STATUS.askStart('the plan has no `## Done when` block'));
+  assert.equal(plain.offer, undefined);
+  assert.equal(answerConsent(unbuilt.dir, 'yes goal', 'c1', Date.now(), counting), null);
+  assert.ok(readGoalRecord(unbuilt.dir, 'consent'), 'a non-answer leaves the question waiting');
+  // (e) a plan with goal: native keeps (yes / edit / no), and yes goal is no answer there either.
+  const native = project(PLAN('- [ ] 1. x'));
+  assert.match(proposeGoal({ workspace: native.dir, plan: 'plans/p.md', run: exit(1) }).line, /\? \(yes \/ edit \/ no\)$/u);
+  assert.equal(answerConsent(native.dir, 'yes goal', 'c1', Date.now(), counting), null);
+  // (f) no live question: nothing.
+  assert.equal(answerConsent(workspace().dir, 'yes goal', 'c1', Date.now(), counting), null);
+  const stale = project(OFFERED('- [ ] 1. x'));
+  proposeGoal({ workspace: stale.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 31 * 60_000 });
+  assert.equal(answerConsent(stale.dir, 'yes goal', 'c1', Date.now(), counting), null, 'an expired question arms nothing');
+  assert.equal(started, 2, 'no non-answer started anything');
+});
+
+test('A6 PreInvocation: `yes goal` starts start-work and arms the goal; an edited charter before it grants nothing', () => {
+  const { env } = sandbox();
+  const ws = project(OFFERED('- [ ] 1. x'));
+  const { offer } = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: exit(1) });
+  const text = injected(turn(ws, env, 'yes goal', 0));
+  assert.match(text, /LIT IGNITED · start-work/u);
+  assert.match(text, /The user approved plans\/p\.md with `yes goal`: this is the typed approval for start-work/u);
+  assert.ok(text.includes(`Paste: /goal ${offer}`), text);
+  assert.equal(readGoalRecord(ws.dir, 'owner').condition, offer);
+  assert.match(injected(turn(workspace(), env, 'yes goal', 0)), /^LitGravity skills \(read one only if it fits/u, 'no question: an ordinary prompt');
+  // (g) a charter edited between the question and `yes goal` voids the charter, as for `yes`.
+  const chartered = project(OFFERED('- [ ] 1. x', 'Run charter: commit on feat/qa in .\n\n'));
+  proposeGoal({ workspace: chartered.dir, plan: 'plans/p.md', run: exit(1) });
+  writeFileSync(join(chartered.dir, 'plans', 'p.md'), OFFERED('- [ ] 1. x', 'Run charter: commit on feat/qa in ../other\n\n'));
+  injected(turn(chartered, env, 'yes goal', 0));
+  const stop = runHook('stop', basePayload(chartered, { executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), env);
+  assert.match(stop.json?.reason ?? '', /`Run charter:` line changed after the approval question, so it grants nothing for this run/u);
+});
+
 test('turn end: the advisory check clears only a met goal LitGravity owns and holds the turn once to say so', () => {
   const ws = project(PLAN('- [ ] 1. x'));
   proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: exit(1) });

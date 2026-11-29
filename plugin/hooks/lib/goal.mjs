@@ -1,11 +1,12 @@
 // The plan's finish line as one checkable condition. lit-plan writes a `## Done when` block with one `check:` command;
 // a plan that also carries `goal: native` gets it compiled into `Every row in plans/<f>.md is ticked and \`<cmd>\`
 // exits 0 [lit:<id>], or the latest reply starts with WAITING-ON-USER:, or after 30 turns` (a plan without that line is
-// asked only to start; the start-work driver closes it on the same check), lints it,
-// proves it is false today (the falsifier dry run) and keeps the three small records under `.litgravity/goal/`:
+// asked only to start, with the same goal on offer as the second answer `yes goal`; the start-work driver closes it on
+// the same check), lints it, proves it is false today (the falsifier dry run) and keeps the three small records under
+// `.litgravity/goal/`:
 //
-//   consent.json  goal-propose asked the user, with the condition, its hash and the plan       (asked)
-//   owner.json    the user typed exactly `yes` to that question; LitGravity owns this goal     (armed)
+//   consent.json  goal-propose asked the user, with the condition (or the offer), its hash and the plan (asked)
+//   owner.json    the user typed exactly `yes` (or `yes goal` to an offer); LitGravity owns this goal (armed)
 //   status.json   the last fixed status line (set, skipped, met-and-cleared, cancelled, swept)
 //
 // agy 1.5.10 has its own `/goal` command in the interactive TUI, but a hook can only inject steps or decide a tool
@@ -155,15 +156,18 @@ export const falsifyLoop = ({ cwd, check, timeoutMs = FALSIFY_TIMEOUT_MS, run = 
   return { ok: true, exit: result.status };
 };
 
-/** `yes`, `edit` and `no` (exactly, any case) are answers; anything else is no answer at all. */
+/** `yes`, `yes goal`, `edit` and `no` (exactly, any case) are answers; anything else is no answer at all. */
 export const consentAnswer = (prompt) => {
-  const text = String(prompt ?? '').trim().toLowerCase();
-  return ['yes', 'edit', 'no'].includes(text) ? text : null;
+  const text = String(prompt ?? '').trim().toLowerCase().replace(/\s+/gu, ' ');
+  return ['yes', 'yes goal', 'edit', 'no'].includes(text) ? text : null;
 };
+
+// A start question binds its plan and, when it offers one, the goal `yes goal` would arm.
+const startSubject = (plan, offer) => (typeof offer === 'string' ? `start ${plan}\u0000${offer}` : `start ${plan}`);
 
 /** The consent record is fresh and is the one the user is answering. */
 const consentSubject = (consent) => (typeof consent?.condition === 'string' ? consent.condition
-  : typeof consent?.plan === 'string' && consent.condition === null ? `start ${consent.plan}` : null);
+  : typeof consent?.plan === 'string' && consent.condition === null ? startSubject(consent.plan, consent.offer) : null);
 export const consentIsLive = (consent, now = Date.now()) => Boolean(consent && consentSubject(consent) !== null
   && consent.hash === conditionHash(consentSubject(consent)) && Number.isFinite(Date.parse(consent.askedAt))
   && now - Date.parse(consent.askedAt) <= CONSENT_TTL_MS);
@@ -173,6 +177,7 @@ export const STATUS = Object.freeze({
   askLoop: (condition) => `Set goal for this lit-loop: /goal ${condition}? ${answerChoices('loop')}`,
   ask: (condition) => `Approve plan, start work and set goal: /goal ${condition}? ${answerChoices('plan')}`,
   askStart: (reason) => `No goal for this plan: ${reason}.\nApprove plan and start work? ${answerChoices('start')}`,
+  askStartGoal: (condition) => `Approve plan and start work? ${answerChoices('start', condition)}\nGoal on offer with yes goal: /goal ${condition}`,
   started: (plan) => `Plan approved: start-work runs ${plan} now. No goal is set.`,
   startRefused: (reason) => `Plan not started and no goal set: ${reason}.`,
   set: (condition) => `Goal armed by LitGravity: ${condition}. agy's own goal is not confirmed (a hook cannot type it). Paste: /goal ${condition}`,
@@ -220,10 +225,12 @@ export const dropGoalRecord = (workspace, name) => {
 const setStatus = (workspace, kind, line, now) => writeGoalRecord(workspace, 'status', { kind, line, at: new Date(now).toISOString() });
 
 /**
- * The prompt hook's half: a typed `yes` / `edit` / `no` while a live consent record waits. An exact `yes` bound to the
- * asked hash approves the plan, starts its start-work run through `startWork(plan)` (the hook's own start path, the same
- * one `lit start <plan>` takes) and, when the record carries a goal, arms it. A refused start arms nothing. Returns
- * `{ line, start }` (`start` is the plan the hook started, or null) or null when the prompt answers no live question.
+ * The prompt hook's half: a typed `yes` / `yes goal` / `edit` / `no` while a live consent record waits. An exact `yes`
+ * bound to the asked hash approves the plan, starts its start-work run through `startWork(plan)` (the hook's own start
+ * path, the same one `lit start <plan>` takes) and, when the record carries a goal, arms it. `yes goal` answers only a
+ * start question that offers a goal: it starts the plan the same way and arms the offered goal. A refused start arms
+ * nothing. Returns `{ line, start }` (`start` is the plan the hook started, or null) or null when the prompt answers no
+ * live question.
  */
 export const answerConsent = (workspace, prompt, conversationId, now = Date.now(), { startWork = () => ({ ok: false, reason: 'no start path' }), turnId = null } = {}) => {
   const answer = consentAnswer(prompt);
@@ -232,6 +239,8 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
   if (!answer) return null;
   if (!consentIsLive(consent, now) || consent.route !== 'lit-plan' || GOAL_NEVER.has(consent.route)) return null;
   const withGoal = typeof consent.condition === 'string';
+  const offered = !withGoal && typeof consent.offer === 'string';
+  if (answer === 'yes goal' && !offered) return null;
   if (answer === 'edit') return { line: withGoal ? STATUS.edit(consent.condition) : STATUS.editStart(), start: null };
   dropGoalRecord(workspace, 'consent');
   if (answer === 'no') {
@@ -244,18 +253,20 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
     setStatus(workspace, 'start-refused', line, now);
     return { line, start: null };
   }
-  if (!withGoal) {
+  const goal = withGoal ? consent.condition : answer === 'yes goal' ? consent.offer : null;
+  if (goal === null) {
     setStatus(workspace, 'started', STATUS.started(consent.plan), now);
     return { line: STATUS.started(consent.plan), start: consent.plan };
   }
+  const hash = conditionHash(goal);
   const owner = readGoalRecord(workspace, 'owner');
-  if (owner && owner.hash !== consent.hash) {
+  if (owner && owner.hash !== hash) {
     setStatus(workspace, 'other-active', STATUS.otherActive(owner.condition), now);
     return { line: STATUS.otherActive(owner.condition), start: consent.plan };
   }
-  writeGoalRecord(workspace, 'owner', { condition: consent.condition, hash: consent.hash, plan: consent.plan, check: consent.check, conversationId, armedAt: new Date(now).toISOString(), native: 'paste' });
-  setStatus(workspace, 'set', STATUS.set(consent.condition), now);
-  return { line: STATUS.set(consent.condition), start: consent.plan };
+  writeGoalRecord(workspace, 'owner', { condition: goal, hash, plan: consent.plan, check: consent.check, conversationId, armedAt: new Date(now).toISOString(), native: 'paste' });
+  setStatus(workspace, 'set', STATUS.set(goal), now);
+  return { line: STATUS.set(goal), start: consent.plan };
 };
 
 // A run's question is answered by the very next prompt or not at all: yes arms the goal (no start-work, the run goes
@@ -324,7 +335,12 @@ export const sweepGoal = (workspace, now = Date.now()) => {
   return STATUS.swept(owner.condition);
 };
 
-/** goal-propose: compile, lint and falsify a plan's condition; on success write the consent record. */
+/**
+ * goal-propose: compile, lint and falsify a plan's condition, with or without `goal: native`, and write the consent
+ * record. With `goal: native` a good condition is the plan question `(yes / edit / no)`; without it the question is a
+ * start question whose good condition is on offer as `yes goal`; a condition that cannot be built leaves the start
+ * question `(yes / no)` with its reason.
+ */
 export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now(), timeoutMs = FALSIFY_TIMEOUT_MS }) => {
   if (typeof plan !== 'string' || !/^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(plan) || plan.includes('..')) return { ok: false, line: STATUS.skipped('the plan path must be plans/<name>.md') };
   let planText;
@@ -336,8 +352,6 @@ export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now()
     writeGoalRecord(workspace, 'consent', { condition: null, hash: conditionHash(`start ${plan}`), plan, reason, route: 'lit-plan', askedAt: new Date(now).toISOString(), charterHash: charter });
     return { ok: false, startOnly: true, reason, line: STATUS.askStart(reason), guide: answerGuide('start') };
   };
-  // agy's own goal is opt-in: without `goal: native` the start-work driver alone carries the run to its check.
-  if (!goalNative(planText)) return startOnly('the plan has no `goal: native` line, so the run closes on its own `## Done when` check');
   const done = parseDoneWhen(planText);
   if (!done.ok) return startOnly(done.reason);
   const built = compileCondition({ plan, check: done.check });
@@ -346,6 +360,12 @@ export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now()
   if (!lint.ok) return startOnly(lint.reasons.join('; '));
   const dry = falsify({ cwd: workspace, plan, planText, check: done.check, timeoutMs, run });
   if (!dry.ok) return startOnly(dry.reason);
+  // Without `goal: native` the plan is asked only to start, and the goal is the second answer: a plain `yes` arms
+  // nothing and the start-work driver alone carries the run to its check.
+  if (!goalNative(planText)) {
+    writeGoalRecord(workspace, 'consent', { condition: null, offer: built.condition, hash: conditionHash(startSubject(plan, built.condition)), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter });
+    return { ok: false, startOnly: true, offer: built.condition, line: STATUS.askStartGoal(built.condition), guide: answerGuide('start', built.condition) };
+  }
   writeGoalRecord(workspace, 'consent', { condition: built.condition, hash: conditionHash(built.condition), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter });
   return { ok: true, condition: built.condition, line: STATUS.ask(built.condition), guide: answerGuide('plan', built.condition) };
 };
