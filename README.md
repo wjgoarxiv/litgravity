@@ -76,7 +76,7 @@ it ends     "Plan saved. Run `lit start plans/todo-app.md` when you are happy wi
 |---|---|
 | `lit` | Runs the default loop, or picks up a plan you started with `lit start` |
 | `lit` while its route is already active | A short "continues" note |
-| `lit plan`, `lit review`, `lit research`, `lit debug`, `lit handoff`, `lit adhd`, `lit brainstorm`, `lit team`, `lit korean` | Picks that route |
+| `lit plan`, `lit review`, `lit research`, `lit debug`, `lit handoff`, `lit adhd`, `lit brainstorm`, `lit team`, `lit humanize` | Picks that route |
 | `lit +x +y <task>` | Runs the skills you name, the first one leading |
 | `lit <other route>` | Switches |
 | Any skill id as that word (`lit debugging`, `lit structural-search`) | Runs that skill; `/litgravity:<skill-id>` does the same as a slash command |
