@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.22 — 2026-11-30
 
 - The status card's sunset now moves with the clock in 200 ms steps (glints on the sea, a twinkling star, the sun's slits sinking) while agy redraws the line, and rests when it does not; the sun stays put and words keep their cells.
 - lit-plan's approval question is now `Approve plan and start work? (yes / yes goal / no)`, with the goal on the next line: `yes` starts the plan with no goal, `yes goal` also arms it. A `goal: native` plan keeps `(yes / edit / no)`.
