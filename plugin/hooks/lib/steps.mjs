@@ -560,36 +560,86 @@ export function currentBranch(cwd) {
 }
 
 const COMMIT_FLAGS = new Set(['-a', '-q', '--quiet', '--all']);
+const NO = Object.freeze({ allow: false });
 
-// True only for `git add <named files>` and `git commit -m/-F/-a/-q` parts, on the charter's branch in its repo.
-export function charterAllows(command, ctx, charter) {
-  if (!charter || !charter.branch || !charter.repo) return false;
+// `git [-C <dir>]... <sub> <rest>`, with the folder git works in; null when a -C names nothing. -C is the one global
+// option a charter step may carry.
+function gitBase(words, cwd) {
+  if (words[0] !== 'git') return null;
+  let base = cwd;
+  let i = 1;
+  while (words[i] === '-C') {
+    if (!words[i + 1]) return null;
+    base = realOr(resolve(base, words[i + 1]));
+    i += 2;
+  }
+  return { base, sub: words[i], rest: words.slice(i + 1) };
+}
+
+// A commit message file: refused when it is a secret, a link to one or inside .git; allowed in the repository or the
+// run's scratch folder (the conversation's artifact folder); anything else holds the commit and names the real file.
+function messageFile(file, base, repo, ctx) {
+  if (!file) return NO;
+  const abs = resolve(base, file);
+  const why = protectedReason(abs, ctx, { writing: true });
+  if (why) return { allow: false, refused: true, reason: `${file} is ${why}` };
+  const real = realOr(abs);
+  if (within(real, repo) || (ctx.scratch && within(real, realOr(ctx.scratch)))) return null;
+  return { allow: false, reason: `commit message file is outside the repository and this run's scratch folder: ${real}` };
+}
+
+// The charter's verdict on a step: `{allow: true}` only for `git add <named files>` and `git commit -m/-F/-a/-q`
+// parts (with an optional `-C <dir>`, after an optional `cd <dir>`) whose folder is in the chartered repository, on
+// its branch, with at least one commit. `refused` marks a secret message file; `reason` alone holds the step.
+export function charterCheck(command, ctx, charter) {
+  if (!charter || !charter.branch || !charter.repo) return NO;
   const lexed = lex(String(command ?? ''));
-  if (heldReason(lexed)) return false;
-  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return false;
+  if (heldReason(lexed)) return NO;
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return NO;
+  const repo = realOr(isAbsolute(charter.repo) ? charter.repo : resolve(ctx.workspace, charter.repo));
+  let cwd = ctx.cwd;
   let commits = 0;
   for (const part of lexed.parts) {
-    const [verb, sub, ...rest] = part.words;
-    if (verb !== 'git' || part.redirects.length) return false;
-    if (sub === 'add') {
-      if (partTier(part, ctx.cwd, ctx).tier !== 'B') return false;
+    if (part.redirects.length) return NO;
+    const words = part.words;
+    if (words[0] === 'cd') {
+      if (words.length !== 2) return NO;
+      const to = realOr(resolve(cwd, words[1]));
+      if (!within(to, repo) || !isDir(to)) return NO;
+      cwd = to;
       continue;
     }
-    if (sub !== 'commit') return false;
-    for (let i = 0; i < rest.length; i += 1) {
-      const a = rest[i];
-      if (a === '-m' || a === '-F' || a === '-am') { if (rest[i + 1] === undefined) return false; i += 1; continue; }
+    const g = gitBase(words, cwd);
+    if (!g || !within(g.base, repo)) return NO;
+    const head = currentBranch(g.base);
+    if (!head || head.branch !== charter.branch || fold(head.root) !== fold(repo)) return NO;
+    if (g.sub === 'add') {
+      const files = g.rest.filter((a) => a !== '--');
+      if (!files.length) return NO;
+      for (const a of files) {
+        if (a === '.' || a.startsWith('-') || a.startsWith(':') || a.split(/[\\/]/).some((c) => fold(c) === '.git')) return NO;
+        const t = realTarget(g.base, a);
+        if (t.dangling || !t.exists || !within(t.real, repo) || gitPath(t.real, repo) || isDir(t.real) || protectedReason(t.real, ctx)) return NO;
+      }
+      continue;
+    }
+    if (g.sub !== 'commit') return NO;
+    for (let i = 0; i < g.rest.length; i += 1) {
+      const a = g.rest[i];
+      let file;
+      if (a === '-m' || a === '-am') { if (g.rest[i + 1] === undefined) return NO; i += 1; continue; }
       if (COMMIT_FLAGS.has(a)) continue;
-      return false;
+      if (a === '-F' || a === '--file') { file = g.rest[i + 1]; i += 1; } else if (a.startsWith('--file=')) file = a.slice('--file='.length);
+      else return NO;
+      const verdict = messageFile(file, g.base, repo, ctx);
+      if (verdict) return verdict;
     }
     commits += 1;
   }
-  if (!commits) return false;
-  const head = currentBranch(ctx.cwd);
-  if (!head || head.branch !== charter.branch) return false;
-  const repo = realOr(isAbsolute(charter.repo) ? charter.repo : resolve(ctx.workspace, charter.repo));
-  return fold(head.root) === fold(repo);
+  return commits ? { allow: true } : NO;
 }
+
+export const charterAllows = (command, ctx, charter) => charterCheck(command, ctx, charter).allow;
 
 // ---- classify ---------------------------------------------------------------------------------------------------
 

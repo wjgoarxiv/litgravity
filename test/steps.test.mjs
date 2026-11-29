@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classify, isOutward, charterAllows } from '../plugin/hooks/lib/steps.mjs';
+import { classify, isOutward, charterAllows, charterCheck } from '../plugin/hooks/lib/steps.mjs';
 
 // The S-SEC table of plans/2026-11-27-autopilot-port/scenarios.md through LitGravity's step classifier. The hooks
 // run it on every parked step and again on every replay, so a tier here is what `lit approve` may later run.
@@ -293,6 +293,63 @@ test('S-A4-05 the charter allows git add of named files and a plain commit on it
   }
   assert.equal(charterAllows('git commit -m x', c, { branch: 'main', repo: '.' }), false, 'another branch');
   assert.equal(charterAllows('git commit -m x', c, { branch: 'feat/qa', repo: P.outside }), false, 'another repo');
+});
+
+// B4: a charter on a repository outside the workspace. `skills` is the chartered repo (branch run-branch), `other` a
+// second repo on the same branch, `brain` the conversation's artifact folder (the run's scratch).
+function chartered() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-charter-')));
+  const ws = join(root, 'proj');
+  const skills = join(root, 'skills');
+  const other = join(root, 'other');
+  const brain = join(root, 'brain', 'conv');
+  for (const d of [join(ws, '.git'), join(ws, 'plans'), join(skills, '.git'), join(skills, 'src'), join(other, '.git'), brain]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(ws, '.git', 'HEAD'), 'ref: refs/heads/feat/qa\n');
+  writeFileSync(join(ws, 'plans', 'p.md'), '# p\n');
+  for (const d of [skills, other]) writeFileSync(join(d, '.git', 'HEAD'), 'ref: refs/heads/run-branch\n');
+  writeFileSync(join(skills, '.git', 'config'), '[core]\n');
+  writeFileSync(join(skills, 'a.txt'), 'a\n');
+  writeFileSync(join(skills, 'msg.txt'), 'step\n');
+  writeFileSync(join(skills, '.env'), 'X=1\n');
+  symlinkSync(join(skills, '.env'), join(skills, 'msg-link.txt'));
+  writeFileSync(join(brain, 'msg.txt'), 'step\n');
+  writeFileSync(join(other, 'a.txt'), 'a\n');
+  const ctx = (cwd = ws) => ({ workspace: ws, cwd, env: { ...process.env, HOME: join(root, 'home') }, stateDir: join(root, 'state'), scratch: brain });
+  return { ws, skills, other, brain, ctx, ch: { branch: 'run-branch', repo: skills } };
+}
+
+test('B4 a charter on a repo outside the workspace allows git -C <repo> add and commit, and cd <repo> && add && commit', () => {
+  const { skills, ctx, ch } = chartered();
+  for (const ok of [`git -C ${skills} commit -m step`, `git -C ${skills} add a.txt && git -C ${skills} commit -m "row 1"`, `git -C ${skills} commit -am step`,
+    `git -C ${skills} commit -q -F msg.txt`, `cd ${skills} && git add a.txt && git commit -m step`, `cd ${skills} && git add src/../a.txt && git commit -F msg.txt`]) {
+    assert.equal(charterAllows(ok, ctx(), ch), true, ok);
+  }
+  assert.equal(charterAllows('git add a.txt && git commit -m step', ctx(skills), ch), true, 'typed from the repo itself');
+});
+
+test('B4 another branch, another repo, amend, push, tag, whole-tree adds and files outside the repo all fail', () => {
+  const { ws, skills, other, ctx, ch } = chartered();
+  for (const bad of [`git -C ${other} commit -m x`, `cd ${other} && git commit -m x`, `git -C ${skills} commit --amend -m x`, `git -C ${skills} push`, `git -C ${skills} tag v1`,
+    `git -C ${skills} commit -m x && git -C ${skills} push`, `git -C ${skills} add .`, `git -C ${skills} add ':/'`, `git -C ${skills} add -A`, `git -C ${skills} add src`, "git -C '' commit -m x",
+    `git -C ${skills} add ../proj/plans/p.md`, `git -C ${skills} add a.txt && git -C ${other} commit -m x`, `git -C ${skills} -c a=b commit -m x`, 'git commit -m x']) {
+    assert.equal(charterAllows(bad, ctx(), ch), false, bad);
+  }
+  assert.equal(charterAllows(`git -C ${skills} commit -m x`, ctx(), { branch: 'main', repo: skills }), false, 'another branch');
+  assert.equal(charterAllows('git commit -m x', ctx(ws), { branch: 'feat/qa', repo: '.' }), true, 'the workspace charter still works');
+});
+
+test('B4 a -F message file lies in the repo or the run scratch; a secret is refused; any other file holds the commit and is named', () => {
+  const { ws, skills, brain, ctx, ch } = chartered();
+  assert.deepEqual(charterCheck(`git -C ${skills} commit -F ${join(brain, 'msg.txt')}`, ctx(), ch), { allow: true });
+  assert.deepEqual(charterCheck(`git -C ${skills} commit --file=msg.txt`, ctx(), ch), { allow: true });
+  const stray = charterCheck(`git -C ${skills} commit -F ${join(ws, 'plans', 'p.md')}`, ctx(), ch);
+  assert.equal(stray.allow, false);
+  assert.match(stray.reason, new RegExp(`commit message file is outside the repository and this run's scratch folder: ${join(ws, 'plans', 'p.md').replace(/[/.]/g, '\\$&')}$`));
+  for (const secret of [`git -C ${skills} commit -F .env`, `git -C ${skills} commit -F msg-link.txt`, `git -C ${skills} commit -F .git/config`]) {
+    const r = charterCheck(secret, ctx(), ch);
+    assert.equal(r.allow, false, secret);
+    assert.equal(r.refused, true, secret);
+  }
 });
 
 test('S-A4-05 a linked worktree .git file is read for the branch', () => {

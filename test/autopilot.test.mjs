@@ -442,6 +442,47 @@ test('S-A3-16 S-A6-01 no message tells anyone to type lit cancel or to answer th
 
 // ---- A4 run charter -----------------------------------------------------------------------------------------
 
+// B4: a charter on a repository outside the workspace, reached through the run (ingest at Stop, replay at approve x).
+function outsideCharter({ blocked = true } = {}) {
+  const skills = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-skills-')));
+  mkdirSync(join(skills, '.git'), { recursive: true });
+  writeFileSync(join(skills, '.git', 'HEAD'), 'ref: refs/heads/run-branch\n');
+  writeFileSync(join(skills, 'a.txt'), 'a\n');
+  writeFileSync(join(skills, 'mark.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('marker.txt', 'x');\n");
+  const plan = `> Status: approved\n\nRun charter: commit on run-branch in ${skills}\nScope roots: ${skills} (read, write, execute)\n\n- [x] 1. one\n- [ ] 2. two\n${blocked ? '  BLOCKED: waiting\n' : '- [ ] 3. three\n'}`;
+  return { skills, ...setup(plan, { 'mark.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync('marker.txt', 'x');\n" }) };
+}
+
+test('B4 a parked git -C <chartered repo> add && commit is let through; a stray -F file parks as held and names the file', () => {
+  const { env, ws, skills } = outsideCharter({ blocked: false });
+  park(ws, `git -C ${skills} add a.txt && git -C ${skills} commit -m "row 2"`);
+  park(ws, `cd ${skills} && git add a.txt && git commit -m "row 2b"`);
+  const stray = join(realpathSync(ws.dir), 'plans', 'p.md');
+  park(ws, `git -C ${skills} commit -F ${stray}`);
+  const text = reason(say(stop(ws, env)));
+  assert.match(text, /not parked: the Run charter allows `git -C \S+ add a\.txt && git -C \S+ commit -m "row 2"` on run-branch; run it yourself/);
+  assert.match(text, /not parked: the Run charter allows `cd \S+ && git add a\.txt && git commit -m "row 2b"` on run-branch/);
+  const held = readRunFile(ws, env).parked.find((s) => s.command.includes('-F'));
+  assert.equal(held?.held, `commit message file is outside the repository and this run's scratch folder: ${stray}`);
+});
+
+test('B4 replay accepts a step whose folder is the chartered repo root, and no other folder outside the workspace', () => {
+  const { env, ws, skills } = outsideCharter();
+  const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-elsewhere-')));
+  writeFileSync(join(elsewhere, 'mark.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('marker.txt', 'x');\n");
+  mkdirSync(join(skills, 'sub'));
+  writeFileSync(join(skills, 'sub', 'mark.mjs'), "import { writeFileSync } from 'node:fs';\nwriteFileSync('marker.txt', 'x');\n");
+  park(ws, 'node mark.mjs', skills);
+  park(ws, 'node mark.mjs', elsewhere);
+  park(ws, 'node mark.mjs', join(skills, 'sub'));
+  say(stop(ws, env));
+  const out = injected(say(turn(ws, env, 'lit approve x', 10)));
+  assert.ok(existsSync(join(skills, 'marker.txt')), out);
+  assert.ok(!existsSync(join(elsewhere, 'marker.txt')), 'another outside folder never replays');
+  assert.ok(!existsSync(join(skills, 'sub', 'marker.txt')), 'only the repo root itself, not a folder below it');
+  assert.match(out, /its folder left the workspace/);
+});
+
 test('S-A4-01/02 a charter outside fences is read; inside a fence it grants nothing', () => {
   assert.deepEqual(parseCharter('x\nRun charter: commit on feat/qa in .\n'), { branch: 'feat/qa', repo: '.' });
   assert.equal(parseCharter('```\nRun charter: commit on feat/qa in .\n```\n'), null);

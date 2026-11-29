@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
-import { charterAllows, classify, isOutward, lex, stepContext } from './steps.mjs';
+import { charterCheck, classify, isOutward, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
 
 const GROUP_RUN = join(PLUGIN_ROOT, 'hooks', 'lib', 'group-run.mjs');
@@ -236,7 +236,10 @@ export function newRun(payload, plan, text, askedHash = null) {
   };
 }
 
-const ctxFor = (payload, cwd, run, extra = {}) => stepContext(workspaceOf(payload), cwd, { stateDir: join(stateRoot(), 'sessions'), ...extra, run });
+// `scratch` is the conversation's artifact folder agy names in the payload: a commit message file may sit there.
+const ctxFor = (payload, cwd, run, extra = {}) => stepContext(workspaceOf(payload), cwd, {
+  stateDir: join(stateRoot(), 'sessions'), scratch: typeof payload.artifactDirectoryPath === 'string' && payload.artifactDirectoryPath ? payload.artifactDirectoryPath : null, ...extra, run,
+});
 
 // ---- parking (from the ledger) ----------------------------------------------------------------------------------
 
@@ -273,7 +276,9 @@ export function ingestParks(payload, run, nextRow) {
     if (c.tier === 'refused') { notes.push(`refused and not stored (${c.reason}): ${codeSpan(e.command.length > 200 ? `${e.command.slice(0, 200)}…` : e.command)}`); continue; }
     if (run.denied.includes(key)) { notes.push(`refused for this run by \`lit deny\`: ${codeSpan(e.command)}`); continue; }
     if (c.tier === 'split') { notes.push(`not parked: ${c.reason}`); continue; }
-    if (charterOk && realCwd && charterAllows(e.command, ctx, charterOk)) { notes.push(`not parked: the Run charter allows ${codeSpan(e.command)} on ${charterOk.branch}; run it yourself`); continue; }
+    const charter = charterOk && realCwd ? charterCheck(e.command, ctx, charterOk) : null;
+    if (charter?.allow) { notes.push(`not parked: the Run charter allows ${codeSpan(e.command)} on ${charterOk.branch}; run it yourself`); continue; }
+    if (charter?.refused) { notes.push(`refused and not stored (${charter.reason}): ${codeSpan(e.command)}`); continue; }
     const same = run.parked.find((s) => s.key === key);
     if (same) {
       same.asked += 1;
@@ -285,7 +290,7 @@ export function ingestParks(payload, run, nextRow) {
     if (count >= (tier === 'B' ? MAX_B : MAX_X)) { notes.push(`not stored, the ${tier} list is full (${tier === 'B' ? MAX_B : MAX_X}): ${codeSpan(e.command)}`); continue; }
     const step = {
       id: run.nextId, key, command: e.command, cwd: realCwd ?? cwd, realCwd, tier, row: nextRow ?? null, asked: 1,
-      held: c.tier === 'held' ? c.reason : (realCwd ? null : 'its folder does not exist'),
+      held: c.tier === 'held' ? c.reason : (realCwd ? charter?.reason ?? null : 'its folder does not exist'),
       outward: c.tier !== 'B' && (c.tier === 'held' || isOutward(e.command, ctx)),
     };
     run.nextId += 1;
@@ -509,7 +514,10 @@ function recheck(payload, run, step, wantTier) {
   if (!statSync(real).isDirectory()) return 'its folder is not a folder any more';
   if (step.realCwd && real !== step.realCwd) return 'its folder now resolves somewhere else';
   const ws = (() => { try { return realpathSync(workspaceOf(payload)); } catch { return workspaceOf(payload); } })();
-  if (real !== ws && !real.startsWith(`${ws}/`)) return 'its folder left the workspace';
+  // Outside the workspace only the root of the repository a valid Run charter names is a replay folder.
+  const charter = run.charter && charterHash(readText(join(workspaceOf(payload), run.plan))) === run.charterHash ? run.charter : null;
+  const charterRoot = charter ? (() => { const r = isAbsolute(charter.repo) ? charter.repo : resolve(ws, charter.repo); try { return realpathSync(r); } catch { return r; } })() : null;
+  if (real !== ws && !real.startsWith(`${ws}/`) && real !== charterRoot) return 'its folder left the workspace';
   const c = classify(step.command, ctxFor(payload, real, run));
   if (c.tier === 'refused' || c.tier === 'held' || c.tier === 'split') return `it now reads as ${c.tier}: ${c.reason}`;
   if (wantTier === 'B' && c.tier !== 'B') return `it is no longer local and undoable (${c.reason})`;
