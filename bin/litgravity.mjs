@@ -96,10 +96,13 @@ async function main() {
     return 0;
   }
   switch (command) {
-    case 'install':
+    case 'install': {
+      const cards = openCards({ env, flags });
+      return install({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, banner, cards, tty });
+    }
     case 'update': {
       const cards = openCards({ env, flags });
-      return (command === 'update' ? update : install)({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, banner, cards, tty });
+      return update({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, banner, cards, tty });
     }
     case 'uninstall': {
       const cards = openCards({ env, flags });
