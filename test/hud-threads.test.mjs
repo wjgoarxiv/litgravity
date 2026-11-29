@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { renderStatus, visibleWidth } from '../plugin/hud/render.mjs';
 import { livePath } from '../plugin/hooks/lib/liveness.mjs';
 import { applyStackEvent, emptyStack, writeStack } from '../plugin/hooks/lib/workflow-stack.mjs';
-import { writeLanes } from '../plugin/hooks/lib/lanes.mjs';
+import { readLanes, recordLane, writeLanes } from '../plugin/hooks/lib/lanes.mjs';
 import { sandbox, ONE_ROW } from './helpers.mjs';
 
 const now = () => new Date('2026-10-26T12:00:00Z');
@@ -284,4 +284,39 @@ test('rainbow paint: at 60 to 160 columns and across 40 buckets the line measure
       assert.ok(visibleWidth(flat) <= width, `wider than ${width}`);
     }
   }
+});
+
+// B10: lanes are counted once each and never dropped on write.
+const spawnCall = (name, { call = {}, top = {} } = {}) => ({ toolCall: { name: 'invoke_subagent', args: { TypeName: name }, ...call }, ...top });
+
+test('B10 two active lanes of one TypeName are two lanes, keyed by the call id when the payload has one', () => {
+  const { env } = sandbox();
+  const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-two-'));
+  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  assert.equal(readLanes(cwd, 'conv-two', env).filter((l) => l.status === 'active').length, 2, 'no id: one lane per call');
+  const ided = mkdtempSync(join(tmpdir(), 'litgravity-lanes-id-'));
+  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
+  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-b' } }), env);
+  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
+  let lanes = readLanes(ided, 'conv-id', env);
+  assert.equal(lanes.filter((l) => l.status === 'active').length, 2, 'the same id is the same lane');
+  assert.equal(lanes.find((l) => l.id === 'call-a').steps, 1);
+  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-b' }, top: { error: 'boom' } }), env);
+  lanes = readLanes(ided, 'conv-id', env);
+  assert.deepEqual(lanes.map((l) => [l.id, l.status]), [['call-a', 'active'], ['call-b', 'done']], 'the error ends only its own lane');
+});
+
+test('B10 finished lanes are dropped before the cap of 10, so an 11th active lane is kept', () => {
+  const { env } = sandbox();
+  const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-cap-'));
+  const at = new Date().toISOString();
+  const old = Array.from({ length: 4 }, (_, i) => ({ name: `old${i}`, status: 'done', steps: 0, at }));
+  const running = Array.from({ length: 6 }, (_, i) => ({ name: `run${i}`, status: 'active', steps: 0, at }));
+  writeLanes(cwd, 'conv-cap', [...old, ...running], env);
+  for (let i = 6; i < 11; i += 1) recordLane(cwd, 'conv-cap', spawnCall(`run${i}`), env);
+  const lanes = readLanes(cwd, 'conv-cap', env);
+  assert.equal(lanes.length, 10);
+  assert.equal(lanes.filter((l) => l.status === 'active').length, 10, 'every finished lane gave its slot to an active one');
+  assert.ok(lanes.some((l) => l.name === 'run10'), 'the 11th active lane is kept');
 });

@@ -66,7 +66,7 @@ test('the card says what was recorded, and nothing when nothing was', () => {
   assert.match(said('done'), /PIN ✓ .*RECORD ✓[^]*✦ DONE ✦/);
   assert.match(said('plan'), /plan 1\/3 .*next ▸ 2\. Add the shout flag/);
   assert.match(said('side'), /● lit-brainstorm +interview.*running[^]*‖ lit-loop +.*paused/);
-  assert.match(said('review'), /review 2\/5[^]*✓ goal +passed[^]*✗ security +failed/);
+  assert.match(said('review'), /review 2\/5[^]*✗ security +failed[^]*✓ goal +passed/, 'a failed lane is listed first');
   assert.match(said('team'), /reported 1\/4[^]*✗ D +blocked/);
   assert.match(said('error'), /✗ error · agy reported an error/);
   assert.match(said('ready'), /no lit route in this conversation yet/);
@@ -157,6 +157,27 @@ test('whole stage words come before the tool: its name is shortened first', () =
     for (const word of ['PIN', 'RED', 'GREEN', 'VERIFY', 'REVIEW', 'RECORD']) assert.ok(row.includes(word), `${width}: ${row}`);
     assert.match(row, width === 80 ? /› run_com… · 0:04/ : /› run_command · 0:04/);
   }
+});
+
+test('B10 the card lists lanes in trouble first, then running, then the rest, in every window', () => {
+  for (const rows of [40, 24]) {
+    const text = strip(scene('team').draw(100, { rows }));
+    const order = ['D', 'B', 'A', 'C'].map((id) => text.search(new RegExp(`[├└]─ \\S+ ${id} `)));
+    const seen = order.filter((i) => i >= 0);
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), `${rows} rows: blocked, then running, then the rest\n${text}`);
+    assert.ok(order[0] >= 0 && order[1] >= 0, text);
+  }
+});
+
+test('B10 two lanes of one type are two rows, and a waiting run says waiting on you', () => {
+  const two = strip(scene('lanes').draw(100, { rows: 40 }));
+  assert.match(two, /┬ 3 lanes/);
+  const s = scene('turn');
+  s.lanes('lit-executor', 'lit-executor');
+  const text = strip(s.draw(100, { rows: 40 }));
+  assert.match(text, /┬ 2 lanes in parallel/, text);
+  assert.equal(text.match(/[├└]─ ● lit-executor/g)?.length, 2, text);
+  assert.match(text, /lit-loop .*waiting on you/, text);
 });
 
 test('a short window hides skills before lanes, and never a lane in trouble', () => {

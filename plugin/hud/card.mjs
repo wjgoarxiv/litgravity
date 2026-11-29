@@ -142,7 +142,7 @@ function rosterRows(model, limit, { round }) {
     const known = Number.isInteger(r.total) && r.total > 0;
     if (known) out.push(...eighthCells(r.done / r.total, 5, tone, round), s(' '), ...count(r.done, r.total), s(' '));
     else if (rosterGauge) out.push(live ? s('─────', C.faint) : s('     '), s('     '));
-    out.push(s(r.state, tone));
+    out.push(s(r.state === 'waiting' ? 'waiting on you' : r.state, tone));
     if (r.note) out.push(s(` · ${r.note}`, C.dim));
     return out;
   };
@@ -151,10 +151,10 @@ function rosterRows(model, limit, { round }) {
   if (lanes.length) {
     rows.push([s('┬ ', C.dim), bold(String(lanes.length)), s(` ${model.lanesWord}`, C.dim)]);
     const room = Math.max(1, limit - rows.length);
-    // With no room for all, a lane in trouble is never the hidden one.
+    // Lanes in trouble come first, then running ones, then the rest, so a hidden lane is never one in trouble.
     const loud = (l) => (['failed', 'blocked', 'waiting'].includes(l.state) ? 0 : l.state === 'running' ? 1 : 2);
-    const picked = lanes.length > room ? new Set([...lanes].sort((a, b) => loud(a) - loud(b)).slice(0, room - 1)) : new Set(lanes);
-    const shown = lanes.filter((l) => picked.has(l));
+    const sorted = [...lanes].sort((a, b) => loud(a) - loud(b));
+    const shown = lanes.length > room ? sorted.slice(0, room - 1) : sorted;
     shown.forEach((l, i) => rows.push(line(l, [s(i === shown.length - 1 && shown.length === lanes.length ? '└─ ' : '├─ ', C.dim), s(`${MARK[l.state] ?? '●'} `, l.color ?? TONE[l.state] ?? C.dim)], 3)));
     if (shown.length < lanes.length) rows.push([s('└─ ', C.dim), s(`+${lanes.length - shown.length} more`, C.dim)]);
   }
