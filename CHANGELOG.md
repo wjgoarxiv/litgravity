@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- lit-plan's approval question is now `Approve plan and start work? (yes / yes goal / no)`, with the goal on the next line: `yes` starts the plan with no goal, `yes goal` also arms it. A `goal: native` plan keeps `(yes / edit / no)`.
+- `lit <task>` plans lit-loop first, and every skill the task's words match joins it; only more than 8 companions or a note over 3,000 bytes is cut, and each cut is named. Workflow routes keep their own lead.
+- A planned skill must be read or skipped with `SKIP <id>: <reason>` before the turn ends; Stop holds the turn once and names it. For a moved skill only a read of the installed copy counts.
+- The context gauge moves at every percent, in the text row, its ASCII form and the card edge; width, glyphs and colours are unchanged.
+- lit-plan writes a dependency matrix and an `## Orchestration` section for plans that delegate rows, and the plan check fails a plan that leaves a part out.
+- `review-plan plans/<slug>.md`, `lit review plan`, `lit plan review` and `/litgravity:review-plan` give a plan a read-only review, which now also audits orchestration; `litgravity list` shows the route.
+- A park line typed from a nested folder lands in the workspace root ledger (`--workspace <dir>` wins), and a hook payload without a workspace writes no state.
+- A run charter commits in a repository outside the workspace too (`git -C <repo>` or `cd <repo> && …`), on its branch only.
+- Plain reads such as `git -C <dir> log` are answered "run it" instead of being parked, and never keep a finished run open.
+- Held steps stay out of the `[B]` and `[X]` lists and caps, and `lit approve x` opens with how many of the listed steps it ran.
+- The inbox numbers its steps, shows a folder only when it is not the workspace root, and puts one answer per line; a finished run's closing line is one sentence.
+- Two lanes of the same type count as two on the card, and an 11th running lane is kept.
+- `update` asks the registry every time, names the version it found, does not reinstall an older copy of itself, and ends with one line on whether the CLI on PATH and the plugin match; doctor's mismatch row says which side is older.
+- Moved-skill stubs look at the workspace `.agents/skills` copy before `~/.gemini/config/skills`, the order agy loads them.
 - A parked read is answered "only reads; run it yourself" only when every operand resolves inside the workspace and away from secrets, so a bare-name link such as `notes -> ~/.config/gh/hosts.yml` stays parked.
 - A run with more than ten child lanes no longer forgets its oldest running lane, so it cannot close while that lane still runs; only finished lanes give way, and the card still draws what fits.
 - A child lane now opens when its `invoke_subagent` call starts and ends when the call returns, so a finished run with every row ticked no longer waits up to an hour on lanes that already reported.
