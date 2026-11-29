@@ -34,6 +34,20 @@ test('first `lit plan …` of a conversation: full activation with the skill pat
   assert.equal(typeof r.json.injectSteps[0].ephemeralMessage, 'string');
 });
 
+test('A3 `lit <task>` naming a deck and a figure ignites lit-loop with both skills planned and required; `lit plan` keeps its lead', () => {
+  const { env, ws } = fresh();
+  const text = injected(turn(ws, env, 'lit make a 10-slide deck and plot the latency chart from data.csv', 0));
+  assert.match(text, /LIT IGNITED · lit-loop/);
+  assert.ok(text.includes(join(PLUGIN, 'skills', 'lit-loop', 'SKILL.md')), 'the base loop is read first');
+  assert.match(text, /Skill plan: 1 lit-loop \(primary\) → 2 lit-pptx[^\n]* → 3 lit-scientific-visualization/);
+  assert.match(text, /write `SKIP <id>: <reason>`/);
+  const ledger = readFileSync(join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(ledger.find((e) => e.kind === 'route')?.plan, ['lit-loop', 'lit-pptx', 'lit-scientific-visualization']);
+  const planned = injected(turn(workspace(), env, 'lit plan a 10-slide deck', 0));
+  assert.match(planned, /LIT IGNITED · lit-plan/);
+  assert.match(planned, /Skill plan: 1 lit-plan \(primary\) → 2 lit-pptx/);
+});
+
 test('only invocation 0 is routed: later model calls of the same turn add nothing', () => {
   const { env, ws } = fresh();
   turn(ws, env, 'lit plan x', 0);

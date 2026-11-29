@@ -3,9 +3,25 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLUGIN } from './helpers.mjs';
-import { SKILL_ROUTES, KEYWORD_ROUTES, SKILL_IDS, detectRoute } from '../plugin/hooks/lib/routes.mjs';
+import { SKILL_ROUTES, KEYWORD_ROUTES, SKILL_IDS, detectRoute, companionIntents } from '../plugin/hooks/lib/routes.mjs';
 
 const FAMILY = JSON.parse(readFileSync(new URL('./fixtures/family-skills.json', import.meta.url), 'utf8'));
+// A `lit <task>` with no route word is always lit-loop; the skill its task asks for joins it as the first companion.
+const joins = (prompt) => {
+  const hit = detectRoute(prompt);
+  assert.equal(hit.route, 'lit-loop', prompt);
+  return companionIntents(hit.task ?? '')[0] ?? null;
+};
+
+test('an intent task routes to lit-loop and its deliverable joins as a companion, never instead of it', () => {
+  for (const prompt of ['lit build a landing page for the product', 'lit draw a P&ID of the hydrate reactor loop', 'lit make a lyric video for this song', 'lit make a 10-slide deck', 'make a 10-slide deck lit']) {
+    const hit = detectRoute(prompt);
+    assert.equal(hit.route, 'lit-loop', prompt);
+    assert.equal(hit.keyword, null, prompt);
+    assert.ok(hit.task, prompt);
+  }
+  assert.equal(joins('lit make a 10-slide deck'), 'lit-pptx');
+});
 
 test('the route table is the family skill list, each id once', () => {
   const ids = SKILL_ROUTES.map((r) => r.id);
@@ -122,23 +138,23 @@ test('schematic keywords and natural-language intent route to lit-schematic', ()
     'lit 공정 계통도 그려줘',
     'lit 실험 장치 그림 그려줘',
   ]) {
-    assert.equal(detectRoute(prompt).route, 'lit-schematic', prompt);
+    assert.equal(joins(prompt), 'lit-schematic', prompt);
   }
 });
 
 test('schematic near-miss negatives stay with their owners', () => {
-  assert.equal(detectRoute('lit 단면도 데이터로 그래프 그려줘').route, 'lit-loop');
-  assert.equal(detectRoute('lit P&ID 설명 보고서 작성해줘').route, 'lit-loop');
-  assert.equal(detectRoute('lit P&ID 모니터링 대시보드 만들어줘').route, 'frontend-ui-ux');
-  assert.equal(detectRoute('lit fix the database schema migration').route, 'lit-loop');
+  assert.notEqual(joins('lit 단면도 데이터로 그래프 그려줘'), 'lit-schematic');
+  assert.equal(joins('lit P&ID 설명 보고서 작성해줘'), null);
+  assert.equal(joins('lit P&ID 모니터링 대시보드 만들어줘'), 'frontend-ui-ux');
+  assert.equal(joins('lit fix the database schema migration'), null);
   assert.equal(detectRoute('lit diagram the service architecture').route, 'lit-diagram-drawer');
 });
 
 test('film-making tasks route to the motion skill; footage editing does not', () => {
-  assert.equal(detectRoute('lit make a lyric video for this song').route, 'lit-typographic-motion');
+  assert.equal(joins('lit make a lyric video for this song'), 'lit-typographic-motion');
   assert.equal(detectRoute('lit 영상 만들어줘').route, 'lit-typographic-motion');
-  assert.equal(detectRoute('lit trim the video to ten seconds').route, 'lit-loop');
-  assert.equal(detectRoute('lit add captions to the clip').route, 'lit-loop');
+  assert.equal(joins('lit trim the video to ten seconds'), null);
+  assert.equal(joins('lit add captions to the clip'), null);
 });
 
 test('every skill is reachable three ways: `lit <id>`, a bare id as the first word, and the slash command', () => {
@@ -164,10 +180,10 @@ test('the route words the skill documents reach their skills: wikify, autoresear
 });
 
 test('English build-intent routes to frontend-ui-ux; BI and backend stay out', () => {
-  assert.equal(detectRoute('lit build a landing page for the product').route, 'frontend-ui-ux');
-  assert.equal(detectRoute('lit create a dashboard for the team').route, 'frontend-ui-ux');
-  assert.equal(detectRoute('lit design the homepage layout').route, 'frontend-ui-ux');
-  assert.notEqual(detectRoute('lit build the backend API').route, 'frontend-ui-ux');
-  assert.notEqual(detectRoute('lit build a Grafana dashboard').route, 'frontend-ui-ux');
+  assert.equal(joins('lit build a landing page for the product'), 'frontend-ui-ux');
+  assert.equal(joins('lit create a dashboard for the team'), 'frontend-ui-ux');
+  assert.equal(joins('lit design the homepage layout'), 'frontend-ui-ux');
+  assert.notEqual(joins('lit build the backend API'), 'frontend-ui-ux');
+  assert.notEqual(joins('lit build a Grafana dashboard'), 'frontend-ui-ux');
   assert.notEqual(detectRoute('lit explain CSS grid').route, 'frontend-ui-ux');
 });

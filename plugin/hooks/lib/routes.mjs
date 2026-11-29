@@ -260,8 +260,8 @@ export function diagramIntent(task) {
   return DIAGRAM_NOUN.test(text) && !schematicIntent(text);
 }
 
-// Every intent route a task matches, in the router's priority order. The first is the route a `lit <task>` with no
-// route word takes; the rest are companion candidates for the skill plan (skill-plan.mjs).
+// Every intent route a task matches, in the router's priority order. A `lit <task>` with no route word takes
+// lit-loop, and these join it as companions in the skill plan (skill-plan.mjs).
 export function intentRoutes(task) {
   const found = [];
   if (schematicIntent(task)) found.push('lit-schematic');
@@ -319,7 +319,7 @@ function trailingRoute(prompt) {
   const task = text.slice(0, m.index).replace(/[\s,.:!]+$/u, '');
   if (!task) return null;
   const word = m[1].toLowerCase();
-  const route = word === 'lit' ? intentRoutes(task)[0] ?? 'lit-loop' : word;
+  const route = word === 'lit' ? 'lit-loop' : word;
   return { route, keyword: null, bare: false, resume: false, restart: false, approve: null, direct: false, empty: false, trailing: true, task };
 }
 
@@ -356,10 +356,8 @@ function leadingRoute(prompt) {
     const bare = !restart && (word === '' || (resume && rest.slice(word.length).trim() === ''));
     const route = KEYWORD_ROUTES[word] ?? skillId(word);
     const base = { keyword: route ? word : null, bare, resume, restart, approve: approve ? word : null, direct: false, empty: word === '' || (resume && rest.slice(word.length).trim() === '') };
-    if (!route && !bare && !resume) {
-      const intent = intentRoutes(rest)[0];
-      if (intent) return { route: intent, ...base, keyword: null, task: rest, ...(forced ? { forced } : {}) };
-    }
+    // No route word: lit-loop is the base loop, and the deliverables the task asks for join it as companions
+    // (skill-plan.mjs) instead of replacing it.
     const hit = { route: route ?? 'lit-loop', ...base };
     const task = rest.slice(route && word ? word.length : 0).replace(SEPARATORS, '');
     if (task) hit.task = task;

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, runHook, basePayload, turn, injected, walk, collect, ROOT, PLUGIN } from './helpers.mjs';
-import { SKILL_ROUTES, KEYWORD_ROUTES, MOVED_SKILLS, extensionLines } from '../plugin/hooks/lib/routes.mjs';
+import { SKILL_ROUTES, KEYWORD_ROUTES, MOVED_SKILLS, extensionCommand, extensionLines } from '../plugin/hooks/lib/routes.mjs';
 import { activation } from '../plugin/hooks/lib/reentry.mjs';
 import { list, routeRows } from '../lib/list.mjs';
 import { doctor } from '../lib/doctor.mjs';
@@ -58,9 +58,16 @@ test('every route word and `lit <id>` still activates the stub, and the activati
     prompts.push([id, `lit ${id} the task`]);
     for (const [word, target] of Object.entries(KEYWORD_ROUTES)) if (target === id) prompts.push([id, `lit ${word} the task`]);
   }
-  prompts.push(['lit-typographic-motion', 'lit make a lyric video for this song']);
-  prompts.push(['lit-schematic', 'lit draw a P&ID of the dosing skid']);
-  prompts.push(['frontend-ui-ux', 'lit build a landing page for the product']);
+  // A task with no route word runs lit-loop; the moved skill it asks for joins the plan with its install command.
+  for (const [id, prompt] of [
+    ['lit-typographic-motion', 'lit make a lyric video for this song'],
+    ['lit-schematic', 'lit draw a P&ID of the dosing skid'],
+    ['frontend-ui-ux', 'lit build a landing page for the product'],
+  ]) {
+    const text = injected(turn(workspace(), env, prompt, 0));
+    assert.match(text, /LIT IGNITED · lit-loop/, prompt);
+    assert.ok(text.includes(`${id} (not installed: ${extensionCommand(id)})`), `${prompt}: the plan names the install command`);
+  }
   for (const [id, prompt] of prompts) {
     const ws = workspace();
     const text = injected(turn(ws, env, prompt, 0));

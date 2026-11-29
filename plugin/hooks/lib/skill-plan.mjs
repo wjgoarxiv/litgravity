@@ -1,8 +1,10 @@
-// The skill plan of a `lit <task>` prompt. The router still picks one primary route, exactly as before; this module
-// adds the companions: the other intent routes the same task matched, in the router's priority order, without
-// duplicates and capped, plus lit-crucible when the ask is a large or risky design. agy has no skill-loading tool, so
-// the model reads each companion's SKILL.md with read_file when its part of the work starts. `lit +viz +ui <task>`
-// names the plan outright.
+// The skill plan of a `lit <task>` prompt. The router picks the lead: lit-loop, the base loop, for any task without a
+// route word, or the route a word names (`lit plan`, `lit review`, …). This module adds the companions: every intent
+// the task matched, in the router's priority order, without duplicates, plus lit-crucible when the ask is a large or
+// risky design. A deliverable the user refuses ("no slide deck", "슬라이드 말고") or only asks about ("만들 수 있어?")
+// is left out. Only more than PLAN_MAX_COMPANIONS companions, or a block over PLAN_MAX_BYTES, is cut, and each cut is
+// named. agy has no skill-loading tool, so the model reads each planned SKILL.md with read_file when its part of the
+// work starts, or writes `SKIP <id>: <reason>`. `lit +viz +ui <task>` names the plan outright.
 //
 // A moved skill (MOVED_SKILLS) is offered only when its standalone copy is installed for agy, in
 // ~/.gemini/config/skills/<id>/ or the workspace's .agents/skills/<id>/; otherwise the plan names it once with the
@@ -14,7 +16,8 @@ import { join } from 'node:path';
 import { PLUGIN_ROOT } from './common.mjs';
 import { MOVED_SKILLS, SKILL_IDS, SKILL_ROUTES, companionIntents, extensionCommand } from './routes.mjs';
 
-export const PLAN_CAP = 3;
+export const PLAN_MAX_COMPANIONS = 8;
+export const PLAN_MAX_BYTES = 3000;
 
 // `lit +<alias>` names: short words a user can type without looking anything up. Any skill id works too.
 export const PLAN_ALIASES = Object.freeze({
@@ -72,6 +75,32 @@ export const inertStripped = (text) => String(text ?? '')
   .replace(/`[^`\n]*`/gu, ' ')
   .replace(/"[^"\n]*"|“[^”\n]*”|'[^'\n]{3,}'|「[^」\n]*」/gu, ' ');
 
+// A clause that refuses a deliverable or only asks whether one can be made plans nothing. English refusals lead their
+// clause ("but no slide deck", "without slides") or follow "instead of"; a Korean refusal ends the words it refuses
+// ("슬라이드 말고"). A capability question needs its question mark.
+const CLAUSE = /[^.;!?\n,]+[.;!?]*/gu;
+const CLAUSE_JOINT = /\s+(?:but|then)\s+|그리고|하지만|그런데/iu;
+const EN_REFUSAL = /^\s*(?:no|not|without|never|skip|don'?t|do not)\b/iu;
+const EN_REFUSED_AFTER = /\b(?:instead of|rather than)\b/iu;
+const KO_REFUSED_BEFORE = /말고|빼고|없이|대신/u;
+const KO_REFUSAL = /(?:하지|만들지|그리지|쓰지)\s?마|필요\s?없/u;
+const ASKED_ABOUT = /\b(?:is it possible to|are you able to|can you even|do you support)\b|수\s?있(?:어|나|니|을까|나요|어요|습니까)|가능(?:해|한가|할까|해요|한지)/iu;
+
+/** The task with every refused or asked-about clause removed. */
+export const wantedText = (task) => {
+  const kept = [];
+  for (const clause of String(task ?? '').match(CLAUSE) ?? []) {
+    if (clause.includes('?') && ASKED_ABOUT.test(clause)) continue;
+    for (const part of clause.split(CLAUSE_JOINT)) {
+      if (EN_REFUSAL.test(part) || KO_REFUSAL.test(part)) continue;
+      const en = EN_REFUSED_AFTER.exec(part);
+      const ko = KO_REFUSED_BEFORE.exec(part);
+      kept.push(en ? part.slice(0, en.index) : ko ? part.slice(ko.index + ko[0].length) : part);
+    }
+  }
+  return kept.join(' . ');
+};
+
 /** Where agy would load an installed standalone copy of a moved skill from, or null. */
 export const installedCopy = (id, { env = process.env, workspace = null } = {}) => {
   const home = env.HOME || homedir();
@@ -96,13 +125,14 @@ export const resolveForced = (names) => {
 
 /**
  * The ordered plan for a routed hit, or null when the plan is the primary alone (an ordinary prompt's activation
- * stays exactly as it was). `hit.task` is the task text, `hit.forced` the `+name` words.
+ * stays exactly as it was). `hit.task` is the task text, `hit.forced` the `+name` words. `maxBytes` is the block
+ * limit; companions are cut from the end, each named, until the block fits.
  */
-export const buildSkillPlan = (hit, { env = process.env, workspace = null } = {}) => {
+export const buildSkillPlan = (hit, { env = process.env, workspace = null, maxBytes = PLAN_MAX_BYTES } = {}) => {
   const primary = hit?.route;
   if (typeof primary !== 'string' || !primary) return null;
   const forced = Array.isArray(hit.forced) ? resolveForced(hit.forced) : null;
-  const task = inertStripped(hit.task ?? '');
+  const task = wantedText(inertStripped(hit.task ?? ''));
   const readOnly = READ_ONLY_PRIMARIES.has(primary);
   const dropped = [];
   let picked;
@@ -119,15 +149,23 @@ export const buildSkillPlan = (hit, { env = process.env, workspace = null } = {}
     }
     return true;
   });
-  for (const id of picked.slice(PLAN_CAP - 1)) dropped.push({ id, why: 'over the cap of 3' });
-  picked = picked.slice(0, PLAN_CAP - 1);
+  for (const id of picked.slice(PLAN_MAX_COMPANIONS)) dropped.push({ id, why: `over the limit of ${PLAN_MAX_COMPANIONS} companions` });
+  picked = picked.slice(0, PLAN_MAX_COMPANIONS);
   if (picked.length === 0 && !forced) return null;
   const entries = [primary, ...picked].map((id) => {
     const moved = Boolean(MOVED_SKILLS[id]);
     const copy = moved ? installedCopy(id, { env, workspace }) : null;
     return { id, moved, family: MOVED_SKILLS[id] ?? null, path: moved ? copy : join(PLUGIN_ROOT, 'skills', id, 'SKILL.md'), installed: moved ? Boolean(copy) : true };
   });
-  return { entries, dropped, forced: Boolean(forced), unknown: forced?.unknown ?? [], readOnly };
+  const plan = { entries, dropped, forced: Boolean(forced), unknown: forced?.unknown ?? [], readOnly };
+  // The block must fit: the catalog goes first, then companions from the end. The lead is never cut.
+  const fits = () => Buffer.byteLength(skillPlanContext(plan, { env, workspace })) <= maxBytes;
+  if (!fits()) plan.noCatalog = true;
+  while (!fits() && plan.entries.length > 1) {
+    const cut = plan.entries.pop();
+    plan.dropped.push({ id: cut.id, why: `the plan block would pass ${maxBytes} bytes` });
+  }
+  return plan;
 };
 
 const label = (entry, index) => {
@@ -156,13 +194,13 @@ export const skillPlanContext = (plan, { env = process.env, workspace = null } =
     lines.push('The user named this plan with `lit +…`: keep it exactly, add nothing and drop nothing.');
     if (plan.unknown.length) lines.push(`Ignored unknown plan names: ${plan.unknown.map((name) => `+${name}`).join(' ')}.`);
   } else {
-    lines.push('The companions after the primary are candidates the router matched, not orders: confirm or drop each one for this request, and add at most one skill from the catalog below when the work clearly needs it.');
+    lines.push(`${plan.entries[0].id === 'lit-loop' ? 'lit-loop is the base loop and leads; every skill after it joins this request.' : `${plan.entries[0].id} leads; every skill after it joins this request.`}${plan.noCatalog ? '' : ' Add at most one skill from the catalog below when the work clearly needs it.'}`);
   }
   for (const { id, why } of plan.dropped) lines.push(`Left out: ${id} (${why}).`);
-  lines.push('State the final plan on the line right after the ignition line, in the same `Skill plan: 1 … → 2 …` form. The primary is the skill named above; read each companion\'s SKILL.md with read_file only when its part of the work starts, never all up front. A skill marked not installed is not read: give its install command once and carry on without it.');
+  lines.push('State the final plan on the line right after the ignition line, in the same `Skill plan: 1 … → 2 …` form. Every planned skill is required: read its SKILL.md with read_file when its part of the work starts, or write `SKIP <id>: <reason>` in your reply when this request does not need it. Never read them all up front. A skill marked not installed is not read: give its install command once, write its SKIP line and carry on without it.');
   const paths = plan.entries.slice(1).filter((entry) => entry.installed).map((entry) => `${entry.id}: ${entry.path}`);
   if (paths.length) lines.push(`Companion files: ${paths.join('; ')}.`);
-  const catalog = plan.forced ? [] : catalogLines(plan, env, workspace);
+  const catalog = plan.forced || plan.noCatalog ? [] : catalogLines(plan, env, workspace);
   if (catalog.length) lines.push(`Catalog (installed here): ${catalog.join('; ')}.`);
   return lines.join('\n');
 };
