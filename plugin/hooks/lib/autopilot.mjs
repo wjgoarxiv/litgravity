@@ -342,8 +342,8 @@ export function fingerprint(rows, run, stuck = []) {
   return hash(`${r}|${run.parked.map((s) => s.id).join(',')}|${run.paused ? 'p' : ''}|${stuck.join(',')}`);
 }
 
-// The child lanes PostToolUse recorded for this conversation (lanes.mjs): still active, and active with no word for
-// 30 minutes. agy sends no event when a child ends, so a lane is as current as its last invoke_subagent result.
+// The child lanes of this conversation (lanes.mjs): opened by PreToolUse, ended by the call's PostToolUse; still
+// active, and active with no word for 30 minutes.
 function laneState(payload, now = Date.now()) {
   const active = readLanes(workspaceOf(payload), payload.conversationId).filter((l) => l.status === 'active');
   const stuck = active.filter((l) => now - Date.parse(l.at) >= LANE_STUCK_MS).map((l) => String(l.name));

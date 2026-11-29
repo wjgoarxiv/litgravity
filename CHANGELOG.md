@@ -4,6 +4,7 @@
 
 - A parked read is answered "only reads; run it yourself" only when every operand resolves inside the workspace and away from secrets, so a bare-name link such as `notes -> ~/.config/gh/hosts.yml` stays parked.
 - A run with more than ten child lanes no longer forgets its oldest running lane, so it cannot close while that lane still runs; only finished lanes give way, and the card still draws what fits.
+- A child lane now opens when its `invoke_subagent` call starts and ends when the call returns, so a finished run with every row ticked no longer waits up to an hour on lanes that already reported.
 
 ## 0.1.21 — 2026-11-27
 

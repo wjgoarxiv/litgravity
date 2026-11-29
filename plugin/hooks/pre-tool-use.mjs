@@ -7,6 +7,7 @@ import {
 import {
   PROSE_FILE, addedNegationCluster, addedHedgeCluster, NEGATION_MESSAGE, HEDGE_MESSAGE, DICTATED_NOTE,
 } from './lib/prose.mjs';
+import { openLane } from './lib/lanes.mjs';
 
 // agy requires a decision from every PreToolUse answer: an empty object is read as a denial with no reason (observed on
 // 1.4.3, where it blocked every tool of a planning turn). So the hook either denies with a reason or passes the call
@@ -87,6 +88,10 @@ run((payload) => {
   if (state.route === 'lit-plan') {
     const reason = planningDenial(tool, args, workspaces);
     if (reason) return deny(reason);
+  }
+  if (tool === 'invoke_subagent') {
+    try { openLane(workspaces[0], payload.conversationId, payload); } catch { /* lane tracking never blocks */ }
+    return PASS;
   }
 
   if (state.route === 'lit-humanizer' || !writes) return PASS;

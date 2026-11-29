@@ -7,8 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { renderStatus, visibleWidth } from '../plugin/hud/render.mjs';
 import { livePath } from '../plugin/hooks/lib/liveness.mjs';
 import { applyStackEvent, emptyStack, writeStack } from '../plugin/hooks/lib/workflow-stack.mjs';
-import { readLanes, recordLane, writeLanes } from '../plugin/hooks/lib/lanes.mjs';
-import { sandbox, ONE_ROW } from './helpers.mjs';
+import { openLane, readLanes, recordLane, writeLanes } from '../plugin/hooks/lib/lanes.mjs';
+import { sandbox, runHook, ONE_ROW } from './helpers.mjs';
 
 const now = () => new Date('2026-10-26T12:00:00Z');
 
@@ -289,22 +289,38 @@ test('rainbow paint: at 60 to 160 columns and across 40 buckets the line measure
 // B10: lanes are counted once each and never dropped on write.
 const spawnCall = (name, { call = {}, top = {} } = {}) => ({ toolCall: { name: 'invoke_subagent', args: { TypeName: name }, ...call }, ...top });
 
-test('B10 two active lanes of one TypeName are two lanes, keyed by the call id when the payload has one', () => {
+test('B10 R3 PreToolUse opens a lane per call and its PostToolUse (result or error) ends it, keyed by the call id when there is one', () => {
   const { env } = sandbox();
   const cwd = mkdtempSync(join(tmpdir(), 'litgravity-lanes-two-'));
-  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
-  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  openLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  openLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
   assert.equal(readLanes(cwd, 'conv-two', env).filter((l) => l.status === 'active').length, 2, 'no id: one lane per call');
+  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  assert.deepEqual(readLanes(cwd, 'conv-two', env).map((l) => l.status), ['done', 'active'], 'a successful return ends the oldest open lane of that TypeName');
+  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  assert.equal(readLanes(cwd, 'conv-two', env).filter((l) => l.status === 'active').length, 0, 'every returned call has ended');
+  recordLane(cwd, 'conv-two', spawnCall('lit-executor'), env);
+  assert.equal(readLanes(cwd, 'conv-two', env).length, 2, 'a return with no open lane opens nothing');
   const ided = mkdtempSync(join(tmpdir(), 'litgravity-lanes-id-'));
-  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
-  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-b' } }), env);
-  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
-  let lanes = readLanes(ided, 'conv-id', env);
-  assert.equal(lanes.filter((l) => l.status === 'active').length, 2, 'the same id is the same lane');
-  assert.equal(lanes.find((l) => l.id === 'call-a').steps, 1);
+  openLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
+  openLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-b' } }), env);
+  openLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
+  assert.equal(readLanes(ided, 'conv-id', env).filter((l) => l.status === 'active').length, 2, 'the same id is the same lane');
   recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-b' }, top: { error: 'boom' } }), env);
-  lanes = readLanes(ided, 'conv-id', env);
-  assert.deepEqual(lanes.map((l) => [l.id, l.status]), [['call-a', 'active'], ['call-b', 'done']], 'the error ends only its own lane');
+  assert.deepEqual(readLanes(ided, 'conv-id', env).map((l) => [l.id, l.status]), [['call-a', 'active'], ['call-b', 'done']], 'the error ends only its own lane');
+  recordLane(ided, 'conv-id', spawnCall('lit-executor', { call: { id: 'call-a' } }), env);
+  assert.deepEqual(readLanes(ided, 'conv-id', env).map((l) => [l.id, l.status]), [['call-a', 'done'], ['call-b', 'done']], 'the result ends its own lane');
+});
+
+test('R3 through the hooks: an allowed invoke_subagent is a running lane until its PostToolUse, then the run sees none', () => {
+  const { env } = sandbox();
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-lanes-hook-')));
+  setupRoute(env, dir, 'conv-hook', 'start-work');
+  const call = { conversationId: 'conv-hook', workspacePaths: [dir], toolCall: { name: 'invoke_subagent', args: { TypeName: 'reviewer', Prompt: 'check' } } };
+  assert.equal(runHook('pre-tool-use', call, env).json?.decision, 'allow');
+  assert.deepEqual(readLanes(dir, 'conv-hook', env).map((l) => [l.name, l.status]), [['reviewer', 'active']]);
+  runHook('post-tool-use', call, env);
+  assert.deepEqual(readLanes(dir, 'conv-hook', env).map((l) => [l.name, l.status]), [['reviewer', 'done']]);
 });
 
 test('B10 R2 finished lanes give way first and no active lane is ever dropped from the file', () => {
@@ -314,7 +330,7 @@ test('B10 R2 finished lanes give way first and no active lane is ever dropped fr
   const old = Array.from({ length: 4 }, (_, i) => ({ name: `old${i}`, status: 'done', steps: 0, at }));
   const running = Array.from({ length: 6 }, (_, i) => ({ name: `run${i}`, status: 'active', steps: 0, at }));
   writeLanes(cwd, 'conv-cap', [...old, ...running], env);
-  for (let i = 6; i < 14; i += 1) recordLane(cwd, 'conv-cap', spawnCall(`run${i}`), env);
+  for (let i = 6; i < 14; i += 1) openLane(cwd, 'conv-cap', spawnCall(`run${i}`), env);
   const lanes = readLanes(cwd, 'conv-cap', env);
   assert.equal(lanes.filter((l) => l.status !== 'active').length, 0, 'every finished lane gave its slot to an active one');
   assert.deepEqual(lanes.map((l) => l.name), Array.from({ length: 14 }, (_, i) => `run${i}`), 'all 14 active lanes stay, the oldest included');

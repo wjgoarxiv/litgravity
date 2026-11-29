@@ -1,9 +1,9 @@
 // Lane state: tracks child agents spawned via invoke_subagent, read by the status line.
-// State is a small JSON file next to the stack file. Each invoke_subagent PostToolUse is one lane. When the payload
-// carries a call id (the field is unconfirmed on the host, so several spellings are read), a later event with the
-// same id updates that lane and an error ends it; with no id, every call is a new lane and an error ends the oldest
-// active lane of that TypeName. The file keeps every active lane plus finished ones up to 10, and stale lanes (>1h)
-// are dropped.
+// State is a small JSON file next to the stack file. Each invoke_subagent call that PreToolUse lets through opens one
+// lane, and its PostToolUse (the tool's return, result or error) ends it. When the payload carries a call id (the
+// field is unconfirmed on the host, so several spellings are read), the return ends the lane with that id; with no id
+// it ends the oldest active lane of that TypeName. The file keeps every active lane plus finished ones up to 10, and
+// stale lanes (>1h) are dropped.
 
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -62,21 +62,31 @@ const callIdOf = (payload) => {
   return typeof id === 'string' && id ? id.slice(0, 120) : null;
 };
 
-// Called from PostToolUse when invoke_subagent is seen. Records or updates the lane.
-export const recordLane = (cwd, conversationId, payload, env = process.env) => {
-  const name = String(payload.toolCall?.args?.TypeName ?? payload.toolCall?.args?.type_name ?? 'agent').slice(0, 60);
+const laneNameOf = (payload) => String(payload.toolCall?.args?.TypeName ?? payload.toolCall?.args?.type_name ?? 'agent').slice(0, 60);
+
+// Called from PreToolUse when it lets an invoke_subagent call through: the child starts, so its lane opens.
+export const openLane = (cwd, conversationId, payload, env = process.env) => {
   const id = callIdOf(payload);
   const at = new Date().toISOString();
   const lanes = readLanes(cwd, conversationId, env);
-  const existing = id ? lanes.findIndex((l) => l.id === id) : payload.error ? lanes.findIndex((l) => l.name === name && l.status === 'active') : -1;
-  if (payload.error) {
-    if (existing !== -1) { lanes[existing].status = 'done'; lanes[existing].at = at; }
-  } else if (existing === -1) {
-    lanes.push({ ...(id ? { id } : {}), name, status: 'active', steps: 0, at });
-  } else {
-    lanes[existing].steps = (lanes[existing].steps ?? 0) + 1;
-    lanes[existing].at = at;
-  }
+  const existing = id ? lanes.findIndex((l) => l.id === id) : -1;
+  if (existing === -1) lanes.push({ ...(id ? { id } : {}), name: laneNameOf(payload), status: 'active', steps: 0, at });
+  else lanes[existing].at = at;
+  writeLanes(cwd, conversationId, lanes, env);
+  return readLanes(cwd, conversationId, env);
+};
+
+// Called from PostToolUse when invoke_subagent is seen. PostToolUse is the tool's return, so its result or its error
+// ends the lane: the one with the same call id, else the oldest open lane of that TypeName. A return with no open
+// lane opens nothing.
+export const recordLane = (cwd, conversationId, payload, env = process.env) => {
+  const id = callIdOf(payload);
+  const name = laneNameOf(payload);
+  const lanes = readLanes(cwd, conversationId, env);
+  const existing = id ? lanes.findIndex((l) => l.id === id && l.status === 'active') : lanes.findIndex((l) => l.name === name && l.status === 'active');
+  if (existing === -1) return lanes;
+  lanes[existing].status = 'done';
+  lanes[existing].at = new Date().toISOString();
   writeLanes(cwd, conversationId, lanes, env);
   return readLanes(cwd, conversationId, env);
 };
