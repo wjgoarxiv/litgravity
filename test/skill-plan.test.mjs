@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox, workspace, turn, injected } from './helpers.mjs';
 import { detectRoute } from '../plugin/hooks/lib/routes.mjs';
-import { buildSkillPlan, skillPlanLine, skillPlanContext, PLAN_MAX_COMPANIONS, PLAN_MAX_BYTES } from '../plugin/hooks/lib/skill-plan.mjs';
+import { buildSkillPlan, skillPlanLine, skillPlanContext, wantedText, PLAN_MAX_COMPANIONS, PLAN_MAX_BYTES } from '../plugin/hooks/lib/skill-plan.mjs';
 
 const plan = (prompt, opts = {}) => buildSkillPlan(detectRoute(prompt), { env: opts.env ?? sandbox().env, workspace: opts.workspace ?? null, ...(opts.maxBytes ? { maxBytes: opts.maxBytes } : {}) });
 const ids = (p) => p?.entries.map((e) => e.id) ?? null;
@@ -52,6 +52,18 @@ test('a refused or asked-about deliverable is left out; the rest of the request 
   assert.deepEqual(ids(plan('lit 발표자료도 만들 수 있어? 일단 그래프만 그려줘')), ['lit-loop', 'lit-scientific-visualization']);
   assert.deepEqual(ids(plan('lit is it possible to make a slide deck from this? for now plot the latency chart')), ['lit-loop', 'lit-scientific-visualization']);
   assert.equal(plan('lit is it possible to build a dashboard?'), null, 'only an asked-about deliverable: plain lit-loop');
+});
+
+test('R6f an English clause is a refusal only when a deliverable follows the negation', () => {
+  for (const prompt of ["lit don't forget to add a latency chart", 'lit never mind the old notes, plot the latency chart', 'lit no rush: plot the latency chart', 'lit do not break the build and plot the latency chart']) {
+    assert.ok(ids(plan(prompt) ?? { entries: [] }).includes('lit-scientific-visualization'), prompt);
+  }
+  for (const prompt of ['lit make a chart of the latency, but no slide deck', "lit make a chart of the latency, but don't make slides", 'lit make a chart of the latency, but never a deck', 'lit make a chart of the latency, without slides', 'lit make a chart of the latency, skip the presentation']) {
+    assert.ok(!(ids(plan(prompt)) ?? []).includes('lit-pptx'), prompt);
+    assert.ok((ids(plan(prompt)) ?? []).includes('lit-scientific-visualization'), prompt);
+  }
+  assert.equal(wantedText("don't forget to add a latency chart"), "don't forget to add a latency chart");
+  assert.doesNotMatch(wantedText("make a chart, but don't make slides"), /slides/);
 });
 
 test('planned skills are required: the block says to read each SKILL.md or write SKIP <id>: <reason>', () => {

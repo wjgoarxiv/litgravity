@@ -193,6 +193,7 @@ export const REVIEW_MODES = { plan: 'plan', work: 'work' };
 export const PLAN_REVIEW = 'review-plan';
 export const ROUTE_ALIASES = Object.freeze([{ id: PLAN_REVIEW, route: 'review-work', mode: 'plan', forms: ['review-plan plans/<slug>.md', 'lit review plan', 'lit plan review', 'lit 계획 리뷰', '/litgravity:review-plan'] }]);
 const PLAN_REVIEW_AFTER = /^(?:review|리뷰|검토)(?=$|[\s:,.!?])/iu;
+const PLAN_FILE = /^[`'"]?[^\s`'"]+\.md[`'"]?[.!?]?$/u;
 const planReviewHit = (task, keyword) => ({ route: 'review-work', keyword, bare: false, resume: false, restart: false, approve: null, direct: keyword === null, empty: false, reviewMode: 'plan', readOnly: true, ...(task ? { task } : {}) });
 
 const FILM_COMPOUND = /모션\s?그래픽|타이포\s?모션|키네틱\s?타이포|가사\s?영상|오프닝\s?타이틀|타이틀\s?시퀀스|motion[- ]graphics?\b|kinetic[- ]typ(?:e|ography)\b|lyric video|title sequence|opening titles?\b|(?:motion|readme)[- ]cover|cover loop|커버\s?루프|모션\s?커버/i;
@@ -362,8 +363,10 @@ function leadingRoute(prompt) {
     const bare = !restart && (word === '' || (resume && rest.slice(word.length).trim() === ''));
     const after = rest.slice(word.length).replace(SEPARATORS, '');
     if (!restart && word === PLAN_REVIEW) return planReviewHit(after, word);
-    if (!restart && (word === 'plan' || word === '계획') && PLAN_REVIEW_AFTER.test(after)) {
-      return planReviewHit(after.replace(PLAN_REVIEW_AFTER, '').replace(SEPARATORS, ''), word);
+    // `lit plan review process for PRs` asks for a plan, so only nothing or one plan file after it is a plan review.
+    const reviewed = PLAN_REVIEW_AFTER.test(after) ? after.replace(PLAN_REVIEW_AFTER, '').replace(SEPARATORS, '') : null;
+    if (!restart && (word === 'plan' || word === '계획') && reviewed !== null && (reviewed === '' || PLAN_FILE.test(reviewed))) {
+      return planReviewHit(reviewed, word);
     }
     const route = KEYWORD_ROUTES[word] ?? skillId(word);
     const base = { keyword: route ? word : null, bare, resume, restart, approve: approve ? word : null, direct: false, empty: word === '' || (resume && rest.slice(word.length).trim() === '') };

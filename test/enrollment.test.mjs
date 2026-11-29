@@ -42,7 +42,7 @@ test('A5 review-plan reaches review-work with a read-only plan-mode note; plan r
   const { env } = sandbox();
   const text = injected(turn(workspace(), env, 'review-plan plans/x.md', 0));
   assert.ok(text.includes(join(PLUGIN, 'skills', 'review-work', 'SKILL.md')), text);
-  assert.match(text, /The user forced the plan review mode\. Read only: review the plan and change no file/);
+  assert.match(text, /The user forced the plan review mode\. Read only: review the plan and change no project file \(the review report goes under \.litgravity\/evidence\/<slug>\/review\/\)/);
 
   const read = (...p) => readFileSync(join(PLUGIN, 'skills', ...p), 'utf8');
   const skill = read('review-work', 'SKILL.md');

@@ -80,7 +80,10 @@ export const inertStripped = (text) => String(text ?? '')
 // ("슬라이드 말고"). A capability question needs its question mark.
 const CLAUSE = /[^.;!?\n,]+[.;!?]*/gu;
 const CLAUSE_JOINT = /\s+(?:but|then)\s+|그리고|하지만|그런데/iu;
-const EN_REFUSAL = /^\s*(?:no|not|without|never|skip|don'?t|do not)\b/iu;
+// The negation counts only when a deliverable follows it (after an optional verb, article and one modifier), the way
+// a Korean refusal names what it refuses: "no slide deck", "don't make slides", but not "don't forget to add a chart".
+const EN_DELIVERABLE = '(?:slides?|decks?|presentations?|pptx?|powerpoints?|keynotes?|docx|documents?|docs?|reports?|memos?|charts?|graphs?|plots?|figures?|diagrams?|schematics?|flowcharts?|visuali[sz]ations?|videos?|films?|animations?|clips?|readmes?|covers?|ui|pages?|websites?|sites?|dashboards?|mockups?|screens?|images?|pictures?|illustrations?)';
+const EN_REFUSAL = new RegExp(`^\\s*(?:no|not|without|never|skip|don'?t|do not)\\s+(?:(?:make|draw|build|create|write|add|use|include|want|need|do|produce|render|generate|bother with)\\s+)?(?:(?:a|an|the|any|another|more|my|our)\\s+)?(?:[\\w-]+\\s+)?${EN_DELIVERABLE}\\b`, 'iu');
 const EN_REFUSED_AFTER = /\b(?:instead of|rather than)\b/iu;
 const KO_REFUSED_BEFORE = /말고|빼고|없이|대신/u;
 const KO_REFUSAL = /(?:하지|만들지|그리지|쓰지)\s?마|필요\s?없/u;

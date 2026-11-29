@@ -94,6 +94,18 @@ test('A5 review-plan is a route of its own: every form opens review-work with pl
   assert.equal(detectRoute('lit review work').readOnly, undefined);
 });
 
+test('R6e `lit plan review` is plan review only with nothing or a plan path after it; a planning request stays lit-plan', () => {
+  for (const prompt of ['lit plan review process for onboarding PRs', 'lit plan review rotation for the on-call team', 'lit plan review: a checklist for releases']) {
+    const hit = detectRoute(prompt);
+    assert.equal(hit?.route, 'lit-plan', prompt);
+    assert.equal(hit.reviewMode ?? null, null, prompt);
+  }
+  assert.notEqual(detectRoute('lit 계획 리뷰 절차를 짜줘')?.reviewMode, 'plan', 'Korean planning request');
+  for (const prompt of ['lit plan review', 'lit plan review plans/x.md', 'lit plan review: plans/x.md', 'lit 계획 리뷰', 'lit 계획 리뷰 plans/x.md', 'lit plan review notes/plan.md']) {
+    assert.equal(detectRoute(prompt)?.reviewMode, 'plan', prompt);
+  }
+});
+
 test('litgoal and the other route words', () => {
   assert.equal(detectRoute('lit goal ship the export').route, 'litgoal');
   assert.equal(detectRoute('lit start plans/x.md').route, 'start-work');
