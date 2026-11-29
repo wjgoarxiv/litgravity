@@ -67,12 +67,20 @@ function goalAtTurnEnd(payload) {
 
 // load-or-SKIP: a turn of a `lit` skill plan ends only once every planned companion was read (PostToolUse records it)
 // or skipped with `SKIP <id>: <reason>`. It holds once per turn, so it never loops; a turn that ends waiting on the
-// user passes and the plan carries to the answer. It runs only after every other check let the turn end, and never in
-// a start-work run.
+// user passes and the plan carries to the answer turn, and only to that one. Any other later turn drops the plan
+// unheld. It runs only after every other check let the turn end, and never in a start-work run.
 function skillPlanGate(payload) {
   const state = readSession(payload);
-  const plan = state && !state.corrupt ? state.skillPlan : null;
+  let plan = state && !state.corrupt ? state.skillPlan : null;
   if (!plan || !Array.isArray(plan.ids) || state.route === 'start-work') return null;
+  const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? state.turnId ?? 'turn';
+  if (turn !== (plan.turn ?? 'turn')) {
+    if (plan.waitedTurn !== (plan.turn ?? 'turn')) {
+      writeSession(payload, { ...state, skillPlan: null });
+      return null;
+    }
+    plan = { ...plan, turn, waitedTurn: undefined };
+  }
   const lines = readTranscriptLines(payload.transcriptPath, makeBudget(WAIT_READ_BYTES), { head: 0, tail: WAIT_READ_BYTES });
   const skipped = [...new Set([...(plan.skipped ?? []), ...skippedIds(lines)])];
   const pending = plan.ids.filter((id) => !(plan.read ?? []).includes(id) && !skipped.includes(id));
@@ -80,10 +88,9 @@ function skillPlanGate(payload) {
     writeSession(payload, { ...state, skillPlan: null });
     return null;
   }
-  const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? state.turnId ?? 'turn';
   const waiting = Boolean(waitingReason(lines));
   if (waiting || plan.heldTurn === turn) {
-    if (skipped.length !== (plan.skipped ?? []).length) writeSession(payload, { ...state, skillPlan: { ...plan, skipped } });
+    writeSession(payload, { ...state, skillPlan: { ...plan, skipped, ...(waiting ? { waitedTurn: turn } : {}) } });
     return null;
   }
   writeSession(payload, { ...state, skillPlan: { ...plan, skipped, heldTurn: turn } });

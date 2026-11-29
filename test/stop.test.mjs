@@ -49,6 +49,25 @@ test('A3 a turn that ends on a question passes, and the plan carries to the answ
   const answer = stop(ws, env);
   assert.ok(held(answer), 'the answer turn still owes the planned skill');
   assert.match(answer.json.reason, /lit-crucible/);
+  assert.ok(!held(stop(ws, env)), 'held once in the answer turn too');
+  turn(ws, env, 'what does the queue flag do', 4);
+  reply(ws, 5, 'It sets the batch size.');
+  assert.ok(!held(stop(ws, env)), 'the turn after the answer is not the plan\'s');
+});
+
+test('R4 a plan never holds an unrelated later turn: it is dropped at the first unheld Stop after its own turn', () => {
+  const { env, ws } = planned();
+  reply(ws, 1, 'I changed the sync loop.');
+  assert.ok(held(stop(ws, env)));
+  assert.ok(!held(stop(ws, env)));
+  turn(ws, env, 'what time is it in Seoul', 2);
+  reply(ws, 3, 'Noon.');
+  assert.ok(!held(stop(ws, env)), 'an unrelated next turn is not held');
+  const state = JSON.parse(readFileSync(readdirSync(join(env.XDG_STATE_HOME, 'litgravity', 'sessions'), { recursive: true }).map((f) => join(env.XDG_STATE_HOME, 'litgravity', 'sessions', String(f))).find((f) => f.endsWith('conv-test-0001.json')), 'utf8'));
+  assert.equal(state.skillPlan, null, 'the plan is dropped');
+  turn(ws, env, 'and in Lisbon', 4);
+  reply(ws, 5, 'Early morning.');
+  assert.ok(!held(stop(ws, env)));
 });
 
 test('A3 the gate never displaces the lit-plan file gate and never touches a start-work run', () => {

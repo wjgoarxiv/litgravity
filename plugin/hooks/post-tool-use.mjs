@@ -39,7 +39,8 @@ function startLoadedSkill(payload, args) {
 }
 
 // A read_file of a planned companion's SKILL.md marks it loaded for the Stop hook's load-or-SKIP check. The plan
-// outlives a plain answer to a question (the route is cleared, the plan is kept), so this runs without an active route.
+// outlives a plain answer to a question it asked (the route is cleared, the plan is kept for that answer turn), so
+// this runs without an active route.
 function recordPlannedRead(payload, tool, args) {
   if (!/read|view/i.test(tool)) return;
   const state = readSession(payload);
