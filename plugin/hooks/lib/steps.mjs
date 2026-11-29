@@ -517,7 +517,12 @@ export function isPlainRead(command, ctx) {
   if (heldReason(lexed) || findProtected(lexed, ctx)) return false;
   if (lexed.parts.some((p, i) => i > 0 && p.op !== '|' && p.op !== '&&')) return false;
   const ws = realOr(ctx.workspace);
-  const inside = (cwd, a) => { const t = realTarget(cwd, a); return !t.dangling && within(t.real, ws); };
+  // An operand is checked when it looks like a path or names an entry that is there (a bare-name link included).
+  const present = (cwd, a) => { try { lstatSync(resolve(cwd, a)); return true; } catch { return false; } };
+  const inside = (cwd, a) => {
+    const t = realTarget(cwd, a);
+    return !t.dangling && within(t.real, ws) && !protectedReason(resolve(cwd, a), ctx);
+  };
   for (const part of lexed.parts) {
     if (part.redirects.length) return false;
     const [verb, ...args] = part.words;
@@ -536,7 +541,8 @@ export function isPlainRead(command, ctx) {
       } else return false;
     } else if (!READERS.has(verb) || readerWrites(verb, args)) return false;
     for (const a of paths.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
-      if (looksLikePath(a) && !/^-[^=]*=/.test(a) && !inside(cwd, a)) return false;
+      if (/^-[^=]*=/.test(a) || (a.startsWith('-') && !looksLikePath(a))) continue;
+      if ((looksLikePath(a) || present(cwd, a)) && !inside(cwd, a)) return false;
     }
   }
   return true;

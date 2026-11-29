@@ -316,6 +316,22 @@ test('B7 git grep is a reader only in its plain form: flags first, the pattern b
   }
 });
 
+test('R1 a plain read resolves every operand, so a bare-name link to a secret or outside the workspace is not a plain read', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-r1-')));
+  const ws = join(root, 'proj');
+  const home = join(root, 'home');
+  for (const d of [join(ws, 'src'), join(home, '.config', 'gh'), join(root, 'outside')]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(home, '.config', 'gh', 'hosts.yml'), 'token: x\n');
+  writeFileSync(join(root, 'outside', 'far.txt'), 'far\n');
+  writeFileSync(join(ws, 'readme'), 'hi\n');
+  symlinkSync(join(home, '.config', 'gh', 'hosts.yml'), join(ws, 'notes'));
+  symlinkSync(join(root, 'outside', 'far.txt'), join(ws, 'far'));
+  symlinkSync(join(root, 'outside', 'gone'), join(ws, 'gone'));
+  const c = { workspace: ws, cwd: ws, env: { ...process.env, HOME: home }, stateDir: join(root, 'state') };
+  for (const cmd of ['cat notes', 'head -3 notes', 'cat far', 'cat gone', 'git log -- notes', 'git grep x -- far', 'cat readme | grep -n hi notes']) assert.equal(isPlainRead(cmd, c), false, cmd);
+  for (const cmd of ['cat readme', 'grep -n hi readme', 'git log --oneline', 'git grep -n hi -- src']) assert.equal(isPlainRead(cmd, c), true, cmd);
+});
+
 // B4: a charter on a repository outside the workspace. `skills` is the chartered repo (branch run-branch), `other` a
 // second repo on the same branch, `brain` the conversation's artifact folder (the run's scratch).
 function chartered() {
