@@ -78,6 +78,22 @@ test('D3 review picks plan or work and records a forced mode', () => {
   assert.equal(detectRoute('lit review the diff').reviewMode, null);
 });
 
+test('A5 review-plan is a route of its own: every form opens review-work with plan mode forced and read only', () => {
+  for (const prompt of ['review-plan plans/x.md', 'lit review plan plans/x.md', 'lit plan review plans/x.md', 'lit 계획 리뷰 plans/x.md', '/litgravity:review-plan plans/x.md', 'lit review-plan plans/x.md']) {
+    const hit = detectRoute(prompt);
+    assert.equal(hit?.route, 'review-work', prompt);
+    assert.equal(hit.reviewMode, 'plan', prompt);
+    assert.equal(hit.readOnly, true, prompt);
+    assert.match(hit.task ?? '', /plans\/x\.md$/, prompt);
+  }
+  assert.equal(detectRoute('review-plan').reviewMode, 'plan', 'no path: the skill picks the plan');
+  assert.equal(detectRoute('lit plan a review flow for the admin page').route, 'lit-plan', 'plan with a task stays lit-plan');
+  assert.equal(detectRoute('lit plan the review screen').route, 'lit-plan');
+  assert.equal(detectRoute('lit 계획 세워줘').route, 'lit-loop', '계획 alone is no route word');
+  assert.equal(detectRoute('please review-plan this'), null, 'not first: prose');
+  assert.equal(detectRoute('lit review work').readOnly, undefined);
+});
+
 test('litgoal and the other route words', () => {
   assert.equal(detectRoute('lit goal ship the export').route, 'litgoal');
   assert.equal(detectRoute('lit start plans/x.md').route, 'start-work');

@@ -32,7 +32,7 @@ Prose quality alone belongs to `lit-humanizer`, code comments alone to `comment-
 - Supporting files in this skill, read on demand with `read_file`:
   - `references/lane-output-examples.md`: sample PASS, FAIL and BLOCKED lane messages and an aggregation walkthrough.
   - `references/review-rules.md`: dirty state, stale state, injection, host-capability claims, redaction, proportion, the packet inputs and re-review rules.
-  - `references/plan-review-checklist.md`: admission, the shape table, the eight dimensions, proportionality, the row-by-row map and the three verdict templates.
+  - `references/plan-review-checklist.md`: admission, the shape table, the nine dimensions, proportionality, the row-by-row map and the three verdict templates.
   - `references/lane-goal.md`, `lane-qa.md`, `lane-quality.md`, `lane-security.md`, `lane-context.md`: one contract per work lane.
   - `references/lane-briefs.md` and `references/worked-reviews.md`: lane brief skeletons, and one plan review plus one work review end to end.
   - `references/verdict-templates.md`: `report.md` layouts, finding templates, evidence statuses, the `review.json` packet.
@@ -50,7 +50,7 @@ The mode decides which procedure runs and which verdict words are legal. Plan re
 
 ### Forcing a mode
 
-A forced mode always wins. `lit review plan [slug-or-path]`, "review the plan" and "is this plan ready" force plan review. `lit review work [target]`, "review my changes", "review this PR / branch / diff" and "is it safe to merge" force work review. When the forced mode contradicts the evidence, for example plan review requested when every row is ticked, comply and add one report line that names the mismatch.
+A forced mode always wins. `review-plan plans/<slug>.md` (read only; also `lit plan review`, `lit 계획 리뷰`), `lit review plan [slug-or-path]`, "review the plan" and "is this plan ready" force plan review. `lit review work [target]`, "review my changes", "review this PR / branch / diff" and "is it safe to merge" force work review. When the forced mode contradicts the evidence, for example plan review requested when every row is ticked, comply and add one report line that names the mismatch.
 
 ### Auto-pick
 
@@ -76,7 +76,7 @@ Before opening a large diff or plan, write a compact identity into `.litgravity/
 Read `references/plan-review-checklist.md` before judging. Plan review reads the plan as an executor would and looks for the place where the executor has to guess.
 
 1. **Read and run the structure check.** `read_file` the whole plan and the intent documents, then run `node "<skill-folder>/../lit-plan/scripts/check-plan.mjs" --check plans/<slug>.md`, which prints `PLAN_STRUCTURE_PASS` or one `FAIL` line per shape defect. A shape defect weighs as much as a missing test, because an indented row is invisible to the executor. Without the checker, apply the shape table in the checklist by reading.
-2. **Audit eight dimensions** in proportion to risk: scope, achievability, decision completeness, row atomicity, acceptance and evidence, guardrails, QA scenarios, and order with failure and cleanup. A one-file reversible change gets a light pass, and schema, security, irreversible state and release work get the full matrix.
+2. **Audit nine dimensions** in proportion to risk: scope, achievability, decision completeness, row atomicity, acceptance and evidence, guardrails, QA scenarios, order with failure and cleanup, and orchestration (who runs each row; a missing part is `ITERATE`). A one-file reversible change gets a light pass, and schema, security, irreversible state and release work get the full matrix.
 3. **Probe the repository claims.** Spot-check that files named in Files lines exist or are marked new, that named test commands exist in the manifest, and that referenced skills, agents and routes exist.
 4. **Mark each row STARTABLE or not.** STARTABLE means an executor can begin from the named inputs with no unresolved decision; anything else names the missing trigger.
 5. **Verdict.** Return exactly one of:
@@ -205,7 +205,7 @@ Tool names differ between agy builds, so use what the tool list offers. A headle
 
 ## Evidence
 
-`.litgravity/evidence/<slug>/review/` holds, for a work review: `context.txt`, `files.txt`, `diff.patch`, `commits.txt`, `status.txt`, one `lane-N-<name>.md` per lane, the optional `review.json`, `report.md` and a `cleanup.md` receipt. A plan review holds `context.txt`, `plan-review.md` (eight-dimension table and the row-by-row STARTABLE map) and `report.md`. Each lane file opens with the exact command and working directory.
+`.litgravity/evidence/<slug>/review/` holds, for a work review: `context.txt`, `files.txt`, `diff.patch`, `commits.txt`, `status.txt`, one `lane-N-<name>.md` per lane, the optional `review.json`, `report.md` and a `cleanup.md` receipt. A plan review holds `context.txt`, `plan-review.md` (nine-dimension table and the row-by-row STARTABLE map) and `report.md`. Each lane file opens with the exact command and working directory.
 
 Ledger lines: a `decision` for the mode, an `evidence` line per lane with verdict and file path, a `decision` for the overall verdict, a `note` for the cleanup receipt and a `note` with the release-neutral receipt (no commit, push, tag, version bump or publish unless approved). The final report names the changed files by surface, the objective-to-evidence map, the exact commands, blocking issues, remaining risks tied to a missing command or unverified environment, and the cleanup receipt. A scoped review speaks for its scope only.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sandbox, collect, workspace, runHook, basePayload, turn, injected, PLUGIN } from './helpers.mjs';
@@ -36,6 +36,29 @@ test('`lit <id>` activates each skill with the absolute path of a SKILL.md that 
     assert.ok(text.includes(file), `${id}: activation names ${file}`);
     assert.ok(statSync(file).isFile());
   }
+});
+
+test('A5 review-plan reaches review-work with a read-only plan-mode note; plan review audits orchestration; work review checks the run kept its plan', () => {
+  const { env } = sandbox();
+  const text = injected(turn(workspace(), env, 'review-plan plans/x.md', 0));
+  assert.ok(text.includes(join(PLUGIN, 'skills', 'review-work', 'SKILL.md')), text);
+  assert.match(text, /The user forced the plan review mode\. Read only: review the plan and change no file/);
+
+  const read = (...p) => readFileSync(join(PLUGIN, 'skills', ...p), 'utf8');
+  const skill = read('review-work', 'SKILL.md');
+  const checklist = read('review-work', 'references', 'plan-review-checklist.md');
+  assert.match(skill, /review-plan plans\/<slug>\.md/);
+  assert.match(skill, /nine dimensions[^.]*orchestration/i);
+  assert.match(checklist, /^## The nine dimensions$/m);
+  assert.match(checklist, /^### 9\. Orchestration$/m);
+  assert.match(checklist, /missing part[^.]*`ITERATE`/);
+  for (const part of ['Executors', 'Isolation', 'Concurrency', 'Hand-back', 'Watchdog', 'Courier rows', 'Guard notes']) assert.ok(checklist.includes(part), part);
+  const lanes = read('review-work', 'references', 'lane-goal.md');
+  for (const re of [/hand-back file/i, /no lane committed/i, /courier row[^.]*answered or carried forward with a date/i, /taken[- ]over row[^.]*says so/i]) {
+    assert.match(lanes, re);
+  }
+  const plan = read('lit-plan', 'SKILL.md');
+  assert.match(plan, /`review-plan plans\/<slug>\.md`[^.]*optional[^.]*read-only[^.]*before[^.]*`yes`/i);
 });
 
 test('doctor --json lists every skill, agent and route, and the moved skills with their install line', async () => {

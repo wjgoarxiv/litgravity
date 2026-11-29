@@ -14,6 +14,7 @@ GOAL, CONSTRAINTS and BACKGROUND from `context.txt`; `files.txt`; `diff.patch`; 
 4. **Check minimum-first fit.** Could existing code, the standard library or one clear line have done the job? Over-engineering is a MAJOR finding when it adds a surface someone must maintain, and a MINOR one otherwise.
 5. **Trace behavior.** Walk at least five edge cases and three representative scenarios through the code by reading. Name the inputs, the path taken and the output. Empty, huge, malformed, concurrent and repeated inputs belong on the list.
 6. **Compare the file sets.** Run `git diff --name-only <base>...HEAD` and compare it with the author's list and with the union of the plan's Files lines. Every extra file needs a reason, and every promised file needs to exist.
+7. **Check the run kept its plan's orchestration.** When the plan has an `## Orchestration` section, compare it with what happened: each delegated row's hand-back file exists with its result; no lane committed (only the main session commits, and only on a run charter's branch); each courier row was answered or carried forward with a date (its answer file exists, or the plan dates the carry and applies its `If no answer` default); and a taken-over row says so in the plan, with who took it over and why. A delegated row with no hand-back file, a lane commit, or a silent take-over is a MAJOR finding. A single-lane plan skips this step.
 
 ## Output
 

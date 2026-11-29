@@ -27,9 +27,9 @@ When any of the three is missing, the verdict is `NEEDS-CONTEXT` with the smalle
 | Verification strategy | exact gate commands with working directory, one real-surface probe, the Goal block | only "run the tests", or no real-surface line |
 | Ticked rows | `- [x] N.` exist only for work that happened | rows ticked in a fresh draft |
 
-`node "<skill-folder>/../lit-plan/scripts/check-plan.mjs" --check plans/<slug>.md` automates the structural half (exit 0 and `PLAN_STRUCTURE_PASS`). It judges shape only, so the eight dimensions below still apply to a plan that passes it. A `Status` other than `approved` is a finding only when the plan is about to run; for a plan still under discussion it is the expected state. Fenced examples and nested bullets are plain text, and a checkbox inside a fenced block is example text.
+`node "<skill-folder>/../lit-plan/scripts/check-plan.mjs" --check plans/<slug>.md` automates the structural half (exit 0 and `PLAN_STRUCTURE_PASS`). It judges shape only, so the nine dimensions below still apply to a plan that passes it. A `Status` other than `approved` is a finding only when the plan is about to run; for a plan still under discussion it is the expected state. Fenced examples and nested bullets are plain text, and a checkbox inside a fenced block is example text.
 
-## The eight dimensions
+## The nine dimensions
 
 Score each dimension PASS or FAIL with one line of evidence. Match pressure to risk: a reversible one-file change gets a light pass, and schema changes, security-sensitive work, irreversible state, migrations and release work get the full matrix. Padding a small plan with ceremony is a finding too.
 
@@ -92,6 +92,18 @@ For every scenario and the Verification probe, answer three questions. A NO need
 - Each scenario that starts a process, port, tmux session, browser, worktree, tarball or temp folder has a teardown step with a receipt.
 - Irreversible rows (migration, deletion, external write) carry a rollback or a stop-and-ask point.
 
+### 9. Orchestration
+
+Who runs each row, where, and how its result comes back. A plan the main session runs alone, one row after another, passes with the line `Orchestration: single lane`. As soon as a row carries a `TASK:` brief or two rows run together, the plan needs the dependency matrix (`| Row | Needs first | Same lane as | Runs with | Who else must act |`) and an `## Orchestration` section with seven parts: Executors, Isolation, Concurrency, Hand-back, Watchdog, Courier rows and Guard notes.
+
+- Every row in the Executors table names one of agy's executors (main session, `invoke_subagent` with an id from the plugin's `agents/` folder, a `run_workflow` fan-out, `lit-team`, the user) and, when it is not the main session, a Fallback.
+- No two rows on the same lane (a checkout, a real host, a signed-in account) run together.
+- Each lane writes its result to a named hand-back file, the watchdog says how long a lane may stay silent before one wake-up and a take-over, and isolation gives a second writer on one repository its own worktree.
+- A courier row carries its exact question, where to ask it, the answer file, the rows that go on meanwhile, and the default if no answer comes.
+- Guard notes say what an active start-work run forbids lanes and which rows need the user's yes.
+
+A missing part, a lane clash, a delegated row without fallback or an executor agy lacks is a concrete defect, so the verdict is `ITERATE` with the part named. `check-plan.mjs --check` finds the structural half; this dimension also judges whether the choices fit the work (a lane that edits the same files as another, a watchdog longer than the row).
+
 ## Probing the plan's claims against the repository
 
 Spot-check that files named in Files lines exist or carry a `(new)` mark, that the test commands exist in the manifest, that the skills, agents and routes the plan names exist, and that line numbers it cites still match. A plan built on a command that is missing from the repository has no way to execute.
@@ -116,7 +128,7 @@ A row is STARTABLE when an executor can begin from its named inputs with no unre
 `PASS`:
 
 ```text
-Verdict: PASS. Eight of eight dimensions hold. Every row is startable. Remaining uncertainty is gated by row 3's acceptance. The plan is unchanged.
+Verdict: PASS. Nine of nine dimensions hold. Every row is startable. Remaining uncertainty is gated by row 3's acceptance. The plan is unchanged.
 ```
 
 `ITERATE`:

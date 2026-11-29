@@ -108,7 +108,7 @@ export function activation(hit, conversationId, kind = 'ignite', { loopGoal } = 
     lines.push(`Run the collector for this conversation: node ${dirname(skillPath('lit-adhd'))}/scripts/rewind.mjs --brief --lang ${hit.lang === 'en' ? 'en' : 'ko'} --session ${id}${mode}`);
   }
   if (hit.route === 'lit-adhd' && hit.recapMoved) lines.push('lit-recap moved into lit-adhd: this is its recap view (`lit adhd recap [conversation]`). The collector prints that note as the first line of the recap view; put its output right after the ignition line, unchanged, with nothing before the note.');
-  if (hit.reviewMode) lines.push(`The user forced the ${hit.reviewMode} review mode.`);
+  if (hit.reviewMode) lines.push(`The user forced the ${hit.reviewMode} review mode.${hit.readOnly ? ' Read only: review the plan and change no file; the verdict is PASS, ITERATE or NEEDS-CONTEXT.' : ''}`);
   if (kind === 'confirm') {
     lines.push('The prompt has no task text after the keyword and nothing is active or resumable. After reading the skill, ask the user in one line what to run (a task for lit-loop, or a route such as plan or review) and wait for the answer before any other tool.');
   }

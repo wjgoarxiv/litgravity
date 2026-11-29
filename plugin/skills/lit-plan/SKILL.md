@@ -205,7 +205,7 @@ Off limits on this route: `send_command_input`, `define_subagent`, `browser_suba
 
 Stop when the plan file is written and passes the checklist, or when a missing answer blocks every useful task (then the plan carries the question as row 1 and the reply says `BLOCKED: <question>`). After two failed attempts at one section, surface what you tried and ask.
 
-Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: the user's `yes` or `yes goal` starts the run and arms the goal that answer names; the hook does both. Approval covers plan generation and starting that run; commit, push, versioning and publishing each need their own go-ahead. Keep logs, lane verdicts and command lists in the draft and ledger unless the user asks for them.
+Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: `yes` or `yes goal` starts the run (and arms that goal; the hook does both). Under it offer `review-plan plans/<slug>.md`, an optional read-only look before `yes`. Approval starts that run only; commit, push, versioning and publishing each need a go-ahead. Keep logs, verdicts and command lists in draft and ledger unless asked.
 
 ## Pitfalls
 

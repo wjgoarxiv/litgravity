@@ -188,6 +188,12 @@ export const KEYWORD_ROUTES = {
 // D3: `lit review` picks plan review or work review from what exists; `lit review plan|work` forces one. The skill
 // owns the choice, the router only records which mode the user forced.
 export const REVIEW_MODES = { plan: 'plan', work: 'work' };
+// A5: `review-plan` is a route with no skill folder of its own: review-work with plan mode forced, read only. Typed
+// first (bare or slashed), as `lit review-plan`, `lit plan review` or `lit 계획 리뷰`; `lit review plan` forces it too.
+export const PLAN_REVIEW = 'review-plan';
+export const ROUTE_ALIASES = Object.freeze([{ id: PLAN_REVIEW, route: 'review-work', mode: 'plan', forms: ['review-plan plans/<slug>.md', 'lit review plan', 'lit plan review', 'lit 계획 리뷰', '/litgravity:review-plan'] }]);
+const PLAN_REVIEW_AFTER = /^(?:review|리뷰|검토)(?=$|[\s:,.!?])/iu;
+const planReviewHit = (task, keyword) => ({ route: 'review-work', keyword, bare: false, resume: false, restart: false, approve: null, direct: keyword === null, empty: false, reviewMode: 'plan', readOnly: true, ...(task ? { task } : {}) });
 
 const FILM_COMPOUND = /모션\s?그래픽|타이포\s?모션|키네틱\s?타이포|가사\s?영상|오프닝\s?타이틀|타이틀\s?시퀀스|motion[- ]graphics?\b|kinetic[- ]typ(?:e|ography)\b|lyric video|title sequence|opening titles?\b|(?:motion|readme)[- ]cover|cover loop|커버\s?루프|모션\s?커버/i;
 const VIDEO_NOUN = /영상|비디오|\bvideos?\b|\bclips?\b/i;
@@ -354,6 +360,11 @@ function leadingRoute(prompt) {
     const resume = !restart && CONTINUE_WORDS.has(word);
     const approve = !restart && !resume && APPROVE_WORDS.has(word);
     const bare = !restart && (word === '' || (resume && rest.slice(word.length).trim() === ''));
+    const after = rest.slice(word.length).replace(SEPARATORS, '');
+    if (!restart && word === PLAN_REVIEW) return planReviewHit(after, word);
+    if (!restart && (word === 'plan' || word === '계획') && PLAN_REVIEW_AFTER.test(after)) {
+      return planReviewHit(after.replace(PLAN_REVIEW_AFTER, '').replace(SEPARATORS, ''), word);
+    }
     const route = KEYWORD_ROUTES[word] ?? skillId(word);
     const base = { keyword: route ? word : null, bare, resume, restart, approve: approve ? word : null, direct: false, empty: word === '' || (resume && rest.slice(word.length).trim() === '') };
     // No route word: lit-loop is the base loop, and the deliverables the task asks for join it as companions
@@ -372,9 +383,11 @@ function leadingRoute(prompt) {
     }
     if (hit.route === 'review-work') {
       hit.reviewMode = REVIEW_MODES[firstWord(rest.slice(word.length).replace(SEPARATORS, ''))] ?? null;
+      if (hit.reviewMode === 'plan') hit.readOnly = true;
     }
     return hit;
   }
+  if (lower === PLAN_REVIEW) return planReviewHit(text.slice(token.length).replace(SEPARATORS, ''), null);
   const id = skillId(lower);
   if (id && (lower.startsWith('lit') || slash || BARE_SKILL_WORDS.has(lower))) {
     const hit = { route: id, keyword: null, bare: false, resume: false, restart: false, direct: true, empty: false };

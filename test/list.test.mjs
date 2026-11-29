@@ -19,6 +19,17 @@ test('list: every shipped skill appears once with its words and purpose, a moved
   assert.match(out.text(), /lit film/);
 });
 
+test('A5 list shows the review-plan route with its forms, in text and in --json', () => {
+  const out = collect();
+  list({ flags: {}, print: out.print });
+  assert.match(out.text(), /^review-plan → review-work, plan mode, read only$/m);
+  assert.match(out.text(), /review-plan plans\/<slug>\.md · lit review plan · lit plan review · lit 계획 리뷰 · \/litgravity:review-plan/);
+  const json = collect();
+  list({ flags: { json: true }, print: json.print });
+  const doc = JSON.parse(json.text());
+  assert.deepEqual(doc.routes.map((r) => [r.id, r.route, r.mode]), [['review-plan', 'review-work', 'plan']]);
+});
+
 test('list --json carries the same rows for tools, and every moved row names its family', () => {
   const out = collect();
   list({ flags: { json: true }, print: out.print });
