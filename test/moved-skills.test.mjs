@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { installedCopy } from '../plugin/hooks/lib/skill-plan.mjs';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, runHook, basePayload, turn, injected, walk, collect, ROOT, PLUGIN } from './helpers.mjs';
 import { SKILL_ROUTES, KEYWORD_ROUTES, MOVED_SKILLS, extensionCommand, extensionLines } from '../plugin/hooks/lib/routes.mjs';
@@ -24,6 +26,24 @@ const FAMILIES = {
 const MOVED = Object.entries(FAMILIES).flatMap(([family, ids]) => ids.map((id) => [id, family]));
 const PLACE = '<path to your wjgoarxiv-skills clone>';
 const stubText = (id) => readFileSync(join(PLUGIN, 'skills', id, 'SKILL.md'), 'utf8');
+
+test('N-GV1 every stub looks at the workspace copy first, the order agy loads them and installedCopy uses', () => {
+  const root = mkdtempSync(join(tmpdir(), 'litgravity-stub-order-'));
+  const ws = join(root, 'ws');
+  const env = { HOME: join(root, 'home') };
+  for (const [id] of MOVED) {
+    const step = stubText(id).split('\n').find((l) => l.startsWith('1. Look for the installed copy'));
+    assert.ok(step, id);
+    const local = step.indexOf(`\`.agents/skills/${id}/SKILL.md\``);
+    const user = step.indexOf(`\`~/.gemini/config/skills/${id}/SKILL.md\``);
+    assert.ok(local >= 0 && user >= 0 && local < user, `${id}: workspace copy first\n${step}`);
+    for (const dir of [join(ws, '.agents', 'skills', id), join(env.HOME, '.gemini', 'config', 'skills', id)]) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${id}\n---\n`);
+    }
+    assert.equal(installedCopy(id, { env, workspace: ws }), join(ws, '.agents', 'skills', id, 'SKILL.md'), `${id}: installedCopy prefers the workspace copy too`);
+  }
+});
 
 test('the route table names the five moved families and nothing else', () => {
   assert.deepEqual(Object.entries(MOVED_SKILLS).sort(), MOVED.slice().sort());
