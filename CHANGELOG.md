@@ -7,6 +7,10 @@
 - A child lane now opens when its `invoke_subagent` call starts and ends when the call returns, so a finished run with every row ticked no longer waits up to an hour on lanes that already reported.
 - A `lit` skill plan now lasts for its own turn, plus the answer turn when that turn ended on a question; it no longer holds an unrelated later turn once.
 - The approval question (`yes`, `yes goal`) and a run's goal question now carry the conversation that asked them, and a `yes` typed in another conversation in the same folder starts nothing. A question whose stamp did not land is answered as before.
+- `update` and the update notice accept only a plain version number from the npm registry; anything else counts as unknown and is never printed, cached or installed over. With `LITGRAVITY_NO_UPDATE_CHECK` set, `update` says the check is switched off.
+- `update` skips a `litgravity` on PATH that is some other program and reads the next one; on Windows it prints no CLI line.
+- A parked `git diff`, `log`, `show` or `blame` with `--ext-diff` or `--textconv` is no longer answered "only reads", since those run a program from the repository's config.
+- A parked step that carried a secret (a token flag, `-u user:pass`, an `Authorization:` header, URL credentials, a secret query parameter, a token shape) is stored, listed and logged with `[secret]` in its place, and held, so it never replays.
 
 ## 0.1.21 — 2026-11-27
 

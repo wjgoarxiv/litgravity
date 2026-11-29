@@ -532,6 +532,8 @@ export function isPlainRead(command, ctx) {
     if (verb === 'git') {
       const lead = gitLead(args, ctx.cwd);
       if (!lead || !within(lead.base, ws)) return false;
+      // These run a program named in the repository's config.
+      if (lead.rest.some((w) => /^--(?:ext-diff|textconv)$/.test(w))) return false;
       cwd = lead.base;
       if (lead.sub === 'grep') {
         paths = plainGitGrep(lead.rest);

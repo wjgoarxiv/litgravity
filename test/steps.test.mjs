@@ -332,6 +332,13 @@ test('R1 a plain read resolves every operand, so a bare-name link to a secret or
   for (const cmd of ['cat readme', 'grep -n hi readme', 'git log --oneline', 'git grep -n hi -- src']) assert.equal(isPlainRead(cmd, c), true, cmd);
 });
 
+test('R6c a git read that may run a program from repo config (--ext-diff, --textconv) is not a plain read', () => {
+  const ws = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-r6c-')));
+  const c = { workspace: ws, cwd: ws, env: process.env, stateDir: join(ws, '..', 'state-r6c') };
+  for (const cmd of ['git diff --ext-diff', 'git log -p --textconv', 'git show --textconv HEAD', 'git -C . diff --ext-diff', 'git blame --textconv a.txt']) assert.equal(isPlainRead(cmd, c), false, cmd);
+  for (const cmd of ['git diff', 'git log -p', 'git show HEAD', 'git diff --no-ext-diff', 'git log --no-textconv -p']) assert.equal(isPlainRead(cmd, c), true, cmd);
+});
+
 // B4: a charter on a repository outside the workspace. `skills` is the chartered repo (branch run-branch), `other` a
 // second repo on the same branch, `brain` the conversation's artifact folder (the run's scratch).
 function chartered() {

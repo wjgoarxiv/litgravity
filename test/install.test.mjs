@@ -342,7 +342,7 @@ test('B12 checkUpdate skips the day cache when asked fresh, and the default fetc
   assert.deepEqual(await checkUpdate(env, { fetchLatest }), { latest: '0.0.1' }, 'the cache answers within a day');
   assert.deepEqual(await checkUpdate(env, { fresh: true, fetchLatest }), { latest: '1.2.3' }, 'fresh asks again');
   assert.equal(JSON.parse(readFileSync(p.updateCache, 'utf8')).latest, '1.2.3');
-  assert.deepEqual(await checkUpdate(env, { fresh: true }), { latest: null }, 'LITGRAVITY_NO_UPDATE_CHECK keeps the network out');
+  assert.deepEqual(await checkUpdate(env, { fresh: true }), { latest: null, off: true }, 'LITGRAVITY_NO_UPDATE_CHECK keeps the network out');
 });
 
 test('B12 update asks the registry fresh, names what it found, and never reinstalls an older copy of itself', async () => {
@@ -372,6 +372,46 @@ test('B12 update closes with one line on whether the CLI on PATH and the install
   const offline = await runUpdate({ ...env, PATH: `${cliOnPath(v)}:${env.PATH}` }, cwd, registry(null));
   assert.equal(offline.code, 0);
   assert.match(offline.text, /could not reach the npm registry/);
+});
+
+test('R6a a registry answer that is not a version is unknown: never cached, never printed, never compared', async () => {
+  const { env } = sandbox();
+  const p = paths(env);
+  for (const bad of ['latest', '1.2', '<b>1.2.3</b>', '1.2.3\nrm -rf', 'v1.2.3', '', 42]) {
+    assert.deepEqual(await checkUpdate(env, { fresh: true, fetchLatest: async () => bad }), { latest: null }, JSON.stringify(bad));
+    assert.ok(!existsSync(p.updateCache), `${JSON.stringify(bad)} is not cached`);
+  }
+  assert.deepEqual(await checkUpdate(env, { fresh: true, fetchLatest: async () => '1.2.3-beta.1' }), { latest: '1.2.3-beta.1' });
+  writeFileSync(p.updateCache, JSON.stringify({ latest: 'nonsense', checkedAt: Date.now() }));
+  assert.deepEqual(await checkUpdate(env, { fetchLatest: async () => '1.2.4' }), { latest: '1.2.4' }, 'a cached non-version is asked again');
+  const cwd = project();
+  const odd = await runUpdate(env, cwd, registry('not-a-version'));
+  assert.doesNotMatch(odd.text, /not-a-version/);
+  assert.match(odd.text, /could not reach the npm registry/);
+  assert.equal(odd.code, 0);
+});
+
+test('R6a with LITGRAVITY_NO_UPDATE_CHECK set, update says the check is switched off', async () => {
+  const { env } = sandbox();
+  const r = await runUpdate(env, project(), undefined);
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /update: the update check is switched off \(LITGRAVITY_NO_UPDATE_CHECK\); installing this copy, /);
+  assert.doesNotMatch(r.text, /could not reach/);
+});
+
+test('R6b a litgravity on PATH that is not this package is skipped, and the next one is read', async () => {
+  const v = packageVersion();
+  const { env } = sandbox();
+  const foreign = mkdtempSync(join(tmpdir(), 'litgravity-foreign-'));
+  writeFileSync(join(foreign, 'litgravity'), '#!/bin/sh\n');
+  const other = mkdtempSync(join(tmpdir(), 'litgravity-other-'));
+  mkdirSync(join(other, 'pkg', 'bin'), { recursive: true });
+  writeFileSync(join(other, 'pkg', 'package.json'), JSON.stringify({ name: 'something-else', version: '9.9.9' }));
+  writeFileSync(join(other, 'pkg', 'bin', 'litgravity.mjs'), '');
+  mkdirSync(join(other, 'bin'));
+  symlinkSync(join(other, 'pkg', 'bin', 'litgravity.mjs'), join(other, 'bin', 'litgravity'));
+  const r = await runUpdate({ ...env, PATH: `${foreign}:${join(other, 'bin')}:${cliOnPath(v)}:${env.PATH}` }, project(), registry(v));
+  assert.match(r.text.trim().split('\n').at(-1), new RegExp(`^The litgravity CLI on PATH \\(${v.replace(/\./g, '\\.')}\\) and the installed plugin`));
 });
 
 test('B12 install keeps its output: no registry line', async () => {

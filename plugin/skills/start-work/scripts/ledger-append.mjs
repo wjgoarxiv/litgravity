@@ -13,6 +13,7 @@
 
 import { appendFileSync, existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { maskSecrets } from '../../../hooks/lib/redact.mjs';
 
 const KINDS = new Set(['note', 'evidence', 'decision', 'park']);
 const flags = new Map();
@@ -46,8 +47,9 @@ if (kind !== 'park' && (!text || text.length > 4000)) {
   process.exit(2);
 }
 
+// A secret in a parked step never reaches the ledger file: it is written masked, and the Stop hook holds a masked step.
 const entry = kind === 'park'
-  ? { ts: new Date().toISOString(), kind, command, cwd: resolve(flags.get('cwd') ?? process.cwd()), ...(text ? { text: text.slice(0, 4000) } : {}) }
+  ? { ts: new Date().toISOString(), kind, command: maskSecrets(command).text, cwd: resolve(flags.get('cwd') ?? process.cwd()), ...(text ? { text: text.slice(0, 4000) } : {}) }
   : { ts: new Date().toISOString(), kind, text };
 if (flags.has('path')) entry.path = flags.get('path');
 

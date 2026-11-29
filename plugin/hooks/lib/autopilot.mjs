@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
 import { charterCheck, classify, isOutward, isPlainRead, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
+import { maskSecrets } from './redact.mjs';
 
 const GROUP_RUN = join(PLUGIN_ROOT, 'hooks', 'lib', 'group-run.mjs');
 
@@ -264,22 +265,26 @@ export function ingestParks(payload, run, nextRow) {
   const charterOk = run.charter && charterHash(text) === run.charterHash ? run.charter : null;
   const notes = [];
   const full = {};
-  for (const e of ledgerParks(payload)) {
-    const seenKey = hash(`${e.ts}\u0000${e.command}\u0000${e.cwd ?? ''}`);
+  for (const raw of ledgerParks(payload)) {
+    const seenKey = hash(`${raw.ts}\u0000${raw.command}\u0000${raw.cwd ?? ''}`);
     if (run.seen.includes(seenKey)) continue;
     run.seen = [...run.seen, seenKey].slice(-400);
+    // A step that carried a secret is kept, listed and logged only masked, and the masked text cannot be replayed.
+    const masked = maskSecrets(raw.command);
+    const e = { ...raw, command: masked.text };
     const cwd = typeof e.cwd === 'string' && e.cwd ? (isAbsolute(e.cwd) ? e.cwd : resolve(ws, e.cwd)) : ws;
     let realCwd;
     try { realCwd = realpathSync(cwd); } catch { realCwd = null; }
     const ctx = ctxFor(payload, realCwd ?? cwd, run, { doneCheck: check });
     let c;
-    try { c = classify(e.command, ctx); } catch { c = { tier: 'refused', reason: 'the step reader failed on it' }; }
+    try { c = classify(raw.command, ctx); } catch { c = { tier: 'refused', reason: 'the step reader failed on it' }; }
     const key = stepKey(e.command, realCwd ?? cwd);
     if (c.tier === 'refused') { notes.push(`refused and not stored (${c.reason}): ${codeSpan(e.command.length > 200 ? `${e.command.slice(0, 200)}…` : e.command)}`); continue; }
-    if (realCwd && isPlainRead(e.command, ctx)) { notes.push(`not parked: ${codeSpan(e.command)} only reads; run it yourself and read its output, do not park it`); continue; }
+    if (masked.masked) c = { tier: 'held', reason: 'it carried a secret' };
+    else if (realCwd && isPlainRead(e.command, ctx)) { notes.push(`not parked: ${codeSpan(e.command)} only reads; run it yourself and read its output, do not park it`); continue; }
     if (run.denied.includes(key)) { notes.push(`refused for this run by \`lit deny\`: ${codeSpan(e.command)}`); continue; }
     if (c.tier === 'split') { notes.push(`not parked: ${c.reason}`); continue; }
-    const charter = charterOk && realCwd ? charterCheck(e.command, ctx, charterOk) : null;
+    const charter = charterOk && realCwd && !masked.masked ? charterCheck(e.command, ctx, charterOk) : null;
     if (charter?.allow) { notes.push(`not parked: the Run charter allows ${codeSpan(e.command)} on ${charterOk.branch}; run it yourself`); continue; }
     if (charter?.refused) { notes.push(`refused and not stored (${charter.reason}): ${codeSpan(e.command)}`); continue; }
     const same = run.parked.find((s) => s.key === key);

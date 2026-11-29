@@ -9,6 +9,7 @@ import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed } from '../plugin/hooks/lib/autopilot.mjs';
 import { compileCondition, proposeGoal, readGoalRecord } from '../plugin/hooks/lib/goal.mjs';
 import { laneFilePath } from '../plugin/hooks/lib/lanes.mjs';
+import { maskSecrets } from '../plugin/hooks/lib/redact.mjs';
 import { inbox } from '../lib/inbox.mjs';
 
 // Scenario ids (S-*) are the port-neutral contract of plans/2026-11-27-autopilot-port/scenarios.md, re-expressed for
@@ -526,6 +527,60 @@ test('S-A3-13 S-A5-03 the continuation text teaches BLOCKED, IMPOSSIBLE, parking
 const LEDGER_APPEND = join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs');
 const append = (cwd, ...args) => spawnSync(process.execPath, [LEDGER_APPEND, '--conversation', CONV, ...args], { cwd, encoding: 'utf8' });
 const parkedIn = (dir) => { try { return readFileSync(join(dir, '.litgravity', 'ledger', `${CONV}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'park'); } catch { return []; } };
+
+// Fake tokens, built from parts so no token-shaped literal sits in the file for a secret scanner to flag.
+const FAKE = { gh: ['ghp', 'abcdefghijklmnopqrstuvwxyz0123'].join('_'), pat: ['github', 'pat', '11ABCDEFG0123456789', 'abcdefghijkl'].join('_'), sk: ['sk', 'proj', 'abcdefghijklmnop1234'].join('-'), slack: ['xoxb', '1234567890', 'abcdefghij'].join('-'), aws: ['AKIA', 'ABCDEFGHIJKLMNOP'].join('') };
+const SECRETS = [FAKE.gh, FAKE.pat, FAKE.sk, FAKE.slack, FAKE.aws, 'hunter2pass', 'tok3nvalue99', 's3cr3tquery', 'Zm9vOmJhcg=='];
+const SECRET_STEPS = [
+  `gh api repos/o/r/issues --token ${FAKE.gh}`,
+  `git push https://x-access-token:${FAKE.pat}@github.com/o/r.git main`,
+  `curl -H "Authorization: Bearer ${FAKE.sk}" https://api.example.com/v1`,
+  'curl -u admin:hunter2pass https://example.com/a',
+  'deploy --api-key=tok3nvalue99 --region eu',
+  'curl "https://example.com/hook?id=4&access_token=s3cr3tquery"',
+  'curl -H "Authorization: Basic Zm9vOmJhcg==" https://example.com',
+  `SLACK=${FAKE.slack} npm run notify`,
+  `aws configure set aws_access_key_id ${FAKE.aws}`,
+];
+
+test('R6d maskSecrets hides secret-named flag values, user:pass, auth headers, URL credentials, secret query params and token shapes', () => {
+  for (const cmd of SECRET_STEPS) {
+    const m = maskSecrets(cmd);
+    assert.equal(m.masked, true, cmd);
+    for (const s of SECRETS) assert.ok(!m.text.includes(s), `${cmd} -> ${m.text}`);
+    assert.match(m.text, /\[secret\]/, cmd);
+  }
+  for (const cmd of ['git commit --author="A B <a@b.c>" -m x', 'npm test', 'curl https://example.com/a?page=2', 'git push origin main']) {
+    assert.deepEqual(maskSecrets(cmd), { text: cmd, masked: false }, cmd);
+  }
+  assert.equal(maskSecrets('echo [secret]').masked, true, 'a step already masked stays masked');
+});
+
+test('R6d a parked step that carried a secret is stored masked, held with that reason, and never replayed', () => {
+  const { env, ws } = setup(OPEN, OK);
+  for (const cmd of SECRET_STEPS) assert.equal(append(ws.dir, '--kind', 'park', '--command', cmd).status, 0, cmd);
+  park(ws, 'curl -u root:hunter2pass https://example.com/b');
+  const r = say(stop(ws, env));
+  const ledger = readFileSync(join(ws.dir, '.litgravity', 'ledger', `${CONV}.jsonl`), 'utf8');
+  const stored = readFileSync(runFile(ws, env), 'utf8');
+  for (const s of SECRETS) {
+    assert.ok(!stored.includes(s), `run file holds ${s}`);
+    assert.ok(!reason(r).includes(s), `the note shows ${s}`);
+    assert.ok(!ledger.split('\n').filter((l) => !l.includes('root:hunter2pass')).join('\n').includes(s), `ledger-append wrote ${s}`);
+  }
+  const run = readRunFile(ws, env);
+  assert.equal(run.parked.length, SECRET_STEPS.length + 1);
+  for (const step of run.parked) {
+    assert.equal(step.tier, 'held', step.command);
+    assert.equal(step.held, 'it carried a secret');
+  }
+  const inbox = reason(say(stop(ws, env))) + reason(say(stop(ws, env)));
+  for (const s of SECRETS) assert.ok(!inbox.includes(s), `the inbox shows ${s}`);
+  const replies = [turn(ws, env, 'lit approve x', 30), turn(ws, env, 'lit approve', 31)].map((t) => injected(t) ?? '').join('\n');
+  assert.doesNotMatch(replies, /^ran: /m, 'nothing ran');
+  for (const s of SECRETS) assert.ok(!replies.includes(s), `a reply shows ${s}`);
+  assert.equal(readRunFile(ws, env).parked.filter((s) => s.held === 'it carried a secret').length, SECRET_STEPS.length + 1, 'every masked step is still held');
+});
 
 test('B1 a park line typed from a nested folder lands in the workspace ledger the hook reads, and the run inboxes it', () => {
   const { env, ws } = setup(OPEN, OK);
