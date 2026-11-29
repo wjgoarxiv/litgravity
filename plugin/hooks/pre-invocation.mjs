@@ -11,7 +11,7 @@ import { suggestionNote } from './lib/suggest.mjs';
 import { saveSnapshot } from './lib/boundary.mjs';
 import { applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { isGoPrompt, takeNextStep } from './lib/rewind/next-step.mjs';
-import { buildSkillPlan, skillPlanContext, skillPlanIds } from './lib/skill-plan.mjs';
+import { buildSkillPlan, requiredIds, skillPlanContext, skillPlanIds } from './lib/skill-plan.mjs';
 import { answerConsent, cancelOwnedGoal, consentAnswer, offerLoopGoal, readGoalRecord, STATUS } from './lib/goal.mjs';
 
 // agy has no UserPromptSubmit event. PreInvocation fires before every model call; invocationNum 0 is the first call of a
@@ -319,6 +319,8 @@ run((payload) => {
 
   // The skill plan rides only on a fresh activation of the routed skill; a continue or a resume keeps its own text.
   const skillPlan = ['ignite', 'switch', 'confirm'].includes(decision.kind) && decision.route === hit.route ? buildSkillPlan(hit, { workspace }) : null;
+  // The companions the plan requires; PostToolUse records their reads and the Stop hook checks them (load-or-SKIP).
+  if (requiredIds(skillPlan).length) writeSession(payload, { ...readSession(payload), skillPlan: { ids: requiredIds(skillPlan), turn: turnId, read: [], skipped: [] } });
   const goalExtra = loopGoalExtra(decision, hit, workspace, turnId, false, payload);
   appendLedger(payload, {
     kind: 'route', route: decision.route, how: decision.kind, keyword: hit.keyword ?? null,

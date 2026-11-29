@@ -11,6 +11,7 @@ import { markLive } from './lib/liveness.mjs';
 import { saveAutoHandoff } from './lib/auto-handoff.mjs';
 import { recordRunEnd } from './lib/shown.mjs';
 import { advisoryCheck } from './lib/goal.mjs';
+import { skippedIds } from './lib/skill-plan.mjs';
 
 // The newest plans/*.md written since the route started, as `plans/<name>.md`, or null.
 function planWrittenSince(cwd, since) {
@@ -63,10 +64,41 @@ function goalAtTurnEnd(payload) {
   return result?.state === 'met' ? holdStop(`LitGravity goal: tell the user this line once, verbatim, then end the turn:\n${result.line}`) : null;
 }
 
+// load-or-SKIP: a turn of a `lit` skill plan ends only once every planned companion was read (PostToolUse records it)
+// or skipped with `SKIP <id>: <reason>`. It holds once per turn, so it never loops; a turn that ends waiting on the
+// user passes and the plan carries to the answer. It runs only after every other check let the turn end, and never in
+// a start-work run.
+function skillPlanGate(payload) {
+  const state = readSession(payload);
+  const plan = state && !state.corrupt ? state.skillPlan : null;
+  if (!plan || !Array.isArray(plan.ids) || state.route === 'start-work') return null;
+  const lines = readTranscriptLines(payload.transcriptPath, makeBudget(WAIT_READ_BYTES), { head: 0, tail: WAIT_READ_BYTES });
+  const skipped = [...new Set([...(plan.skipped ?? []), ...skippedIds(lines)])];
+  const pending = plan.ids.filter((id) => !(plan.read ?? []).includes(id) && !skipped.includes(id));
+  if (!pending.length) {
+    writeSession(payload, { ...state, skillPlan: null });
+    return null;
+  }
+  const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? state.turnId ?? 'turn';
+  const waiting = Boolean(waitingReason(lines));
+  if (waiting || plan.heldTurn === turn) {
+    if (skipped.length !== (plan.skipped ?? []).length) writeSession(payload, { ...state, skillPlan: { ...plan, skipped } });
+    return null;
+  }
+  writeSession(payload, { ...state, skillPlan: { ...plan, skipped, heldTurn: turn } });
+  return holdStop(`LitGravity skill plan: ${pending.join(', ')} ${pending.length === 1 ? 'is' : 'are'} planned for this request but neither read nor skipped. For each one, read its SKILL.md with read_file now and use it, or write \`SKIP <id>: <reason>\` in your reply when this request does not need it; then end the turn.`);
+}
+
 function decide(payload) {
   const goal = goalAtTurnEnd(payload);
   if (goal) return goal;
   if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') return {};
+  const out = routeDecision(payload);
+  if (out?.decision === 'continue') return out;
+  return skillPlanGate(payload) ?? out;
+}
+
+function routeDecision(payload) {
   const state = activeRoute(payload);
   if (!state) return {};
   const request = lastUserRequest(payload.transcriptPath);

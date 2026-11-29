@@ -2,10 +2,66 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { sandbox, workspace, runHook, basePayload, turn, injected } from './helpers.mjs';
+import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 
 const stop = (ws, env, extra = {}) => runHook('stop', basePayload(ws, { executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true, ...extra }), env);
 const held = (r) => r.json?.decision === 'continue';
+
+// ---- A3 load-or-SKIP: a planned skill is read or skipped before the turn ends -----------------------------------
+const CRUCIBLE = join(PLUGIN, 'skills', 'lit-crucible', 'SKILL.md');
+const reply = (ws, step, text) => writeFileSync(ws.transcript, `${readFileSync(ws.transcript, 'utf8')}${modelStep(step, text)}\n`);
+const readFile = (ws, env, path) => runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'read_file', args: { Path: path } } }), env);
+const SKILL_GATE = /LitGravity skill plan:/;
+function planned(prompt = 'lit redesign the sync architecture of the CLI') {
+  const { env, home } = sandbox();
+  const ws = workspace();
+  assert.match(injected(turn(ws, env, prompt, 0)), /Skill plan: 1 /, prompt);
+  return { env, home, ws };
+}
+
+test('A3 a turn that ends with a planned skill neither read nor skipped is held once and names it; the next Stop passes', () => {
+  const { env, ws } = planned();
+  reply(ws, 1, 'I changed the sync loop.');
+  const first = stop(ws, env);
+  assert.ok(held(first));
+  assert.match(first.json.reason, SKILL_GATE);
+  assert.match(first.json.reason, /lit-crucible/);
+  assert.match(first.json.reason, /SKIP <id>: <reason>/);
+  assert.ok(!held(stop(ws, env)), 'the same state is held at most once: no loop');
+});
+
+test('A3 a read of the planned SKILL.md or a `SKIP <id>: <reason>` line in the reply lets the turn end', () => {
+  const read = planned();
+  readFile(read.ws, read.env, CRUCIBLE);
+  reply(read.ws, 1, 'Done.');
+  assert.ok(!held(stop(read.ws, read.env)), 'read through read_file');
+  const skipped = planned();
+  reply(skipped.ws, 1, 'SKIP lit-crucible: the design was settled in the issue.\nDone.');
+  assert.ok(!held(stop(skipped.ws, skipped.env)), 'skipped in the reply');
+});
+
+test('A3 a turn that ends on a question passes, and the plan carries to the answer', () => {
+  const { env, ws } = planned();
+  reply(ws, 1, 'Should the sync keep the old queue, or move to the new store?');
+  assert.ok(!held(stop(ws, env)), 'a question ends the turn');
+  turn(ws, env, 'move to the new store', 2);
+  reply(ws, 3, 'Moved it.');
+  const answer = stop(ws, env);
+  assert.ok(held(answer), 'the answer turn still owes the planned skill');
+  assert.match(answer.json.reason, /lit-crucible/);
+});
+
+test('A3 the gate never displaces the lit-plan file gate and never touches a start-work run', () => {
+  const { env, ws } = planned('lit plan a 10-slide deck for the review');
+  const first = stop(ws, env);
+  assert.match(first.json.reason, /plans\/<slug>\.md/, 'the lit-plan file gate comes first');
+  assert.doesNotMatch(first.json.reason, SKILL_GATE);
+  mkdirSync(join(ws.dir, 'plans'));
+  writeFileSync(join(ws.dir, 'plans', 'p.md'), '> Status: approved\n\n- [ ] 1. a\n');
+  turn(ws, env, 'lit start plans/p.md', 2);
+  reply(ws, 3, 'Working on row 1.');
+  assert.doesNotMatch(stop(ws, env).json?.reason ?? '', SKILL_GATE, 'a start-work run is never held by the skill plan');
+});
 
 test('Stop does nothing without an active route', () => {
   const { env } = sandbox();

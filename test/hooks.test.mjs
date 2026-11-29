@@ -92,6 +92,40 @@ test('a linked worktree workspace reads only its own state, never the parent che
   assert.equal(snapshot(), before, 'the child turn wrote nothing into the parent ledger');
 });
 
+// B5: a moved skill is loaded only from its extension copy. PostToolUse records a read_file of
+// `.agents/skills/<id>/SKILL.md` (workspace) or `~/.gemini/config/skills/<id>/SKILL.md`; the plugin stub never counts.
+test('B5 PostToolUse counts only the extension copy of a moved planned skill, never its stub, for the Stop gate', () => {
+  const prompt = 'lit make a 10-slide deck and plot the latency chart';
+  const stopHook = (ws, env) => runHook('stop', basePayload(ws, { executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), env);
+  const read = (ws, env, path) => runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'read_file', args: { Path: path } } }), env);
+  const done = (ws) => writeFileSync(ws.transcript, `${readFileSync(ws.transcript, 'utf8')}${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'Done.' })}\n`);
+
+  const stub = sandbox();
+  const ws = workspace();
+  turn(ws, stub.env, prompt, 0);
+  read(ws, stub.env, join(PLUGIN, 'skills', 'lit-pptx', 'SKILL.md'));
+  read(ws, stub.env, join(PLUGIN, 'skills', 'lit-scientific-visualization', 'SKILL.md'));
+  done(ws);
+  const heldOut = stopHook(ws, stub.env);
+  assert.equal(heldOut.json?.decision, 'continue', 'a stub read is not a load');
+  assert.match(heldOut.json.reason, /lit-pptx/);
+  assert.match(heldOut.json.reason, /lit-scientific-visualization/);
+
+  const copies = sandbox();
+  const ws2 = workspace();
+  const userCopy = join(copies.home, '.gemini', 'config', 'skills', 'lit-pptx', 'SKILL.md');
+  const projectCopy = join(ws2.dir, '.agents', 'skills', 'lit-scientific-visualization', 'SKILL.md');
+  for (const file of [userCopy, projectCopy]) {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, '---\nname: copy\n---\n');
+  }
+  turn(ws2, copies.env, prompt, 0);
+  read(ws2, copies.env, userCopy);
+  read(ws2, copies.env, '.agents/skills/lit-scientific-visualization/SKILL.md');
+  done(ws2);
+  assert.notEqual(stopHook(ws2, copies.env).json?.decision, 'continue', 'both extension copies were read');
+});
+
 const agy = spawnSync('agy', ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const hasAgy = agy.status === 0 && !process.env.LITGRAVITY_AGY_BIN;
 

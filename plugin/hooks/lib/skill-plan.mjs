@@ -10,7 +10,7 @@
 // ~/.gemini/config/skills/<id>/ or the workspace's .agents/skills/<id>/; otherwise the plan names it once with the
 // install command. A read-only primary (lit-adhd, review-work, litresearch, the brainstorms) never gains a companion
 // that writes.
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { PLUGIN_ROOT } from './common.mjs';
@@ -207,3 +207,30 @@ export const skillPlanContext = (plan, { env = process.env, workspace = null } =
 
 /** The plan's skill ids, for the ledger line. */
 export const skillPlanIds = (plan) => (plan ? plan.entries.map(({ id }) => id) : []);
+
+// ---- load-or-SKIP: what the Stop hook checks before a planned turn ends ----------------------------------------
+// The lead is read through its own activation; every companion after it must be read with read_file or skipped with
+// a `SKIP <id>: <reason>` line. A moved id is loaded only from its extension copy (the paths installedCopy checks);
+// a read of its plugin stub never counts.
+const PLUGIN_ROOTS = [...new Set([PLUGIN_ROOT, (() => { try { return realpathSync(PLUGIN_ROOT); } catch { return PLUGIN_ROOT; } })()])];
+
+/** The ids a plan requires to be read or skipped: every companion after the lead. */
+export const requiredIds = (plan) => (plan ? plan.entries.slice(1).map(({ id }) => id) : []);
+
+/** The planned id that a read of this absolute path loads, or null. */
+export const plannedRead = (path, ids, { env = process.env, workspace = null } = {}) => {
+  const home = env.HOME || homedir();
+  return ids.find((id) => (MOVED_SKILLS[id]
+    ? [...(workspace ? [join(workspace, '.agents', 'skills', id, 'SKILL.md')] : []), join(home, '.gemini', 'config', 'skills', id, 'SKILL.md')]
+    : PLUGIN_ROOTS.map((root) => join(root, 'skills', id, 'SKILL.md'))).includes(path)) ?? null;
+};
+
+const SKIP_LINE = /^[\s>*-]*`?SKIP\s+([a-z0-9][a-z0-9-]*)`?\s*:\s*\S/gmu;
+
+/** The ids a reply skipped with `SKIP <id>: <reason>`, from the model steps after the newest prompt. */
+export const skippedIds = (lines) => {
+  if (!Array.isArray(lines)) return [];
+  const from = lines.findLastIndex((l) => l?.type === 'USER_INPUT');
+  return [...new Set(lines.slice(from + 1).filter((l) => l?.type === 'PLANNER_RESPONSE' && typeof l.content === 'string')
+    .flatMap((l) => [...l.content.matchAll(SKIP_LINE)].map((m) => m[1])))];
+};

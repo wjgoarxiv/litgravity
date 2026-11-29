@@ -7,6 +7,7 @@ import { recordLane } from './lib/lanes.mjs';
 import { markLive } from './lib/liveness.mjs';
 import { READ_ONLY_DISCIPLINES, applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { ROUTE_LOOKS } from '../hud/looks.mjs';
+import { plannedRead } from './lib/skill-plan.mjs';
 
 const GOAL_FILE = /\.litgravity\/goals\/([A-Za-z0-9._-]+\.json)/;
 
@@ -37,11 +38,25 @@ function startLoadedSkill(payload, args) {
   appendLedger(payload, { kind: 'route', route, how: 'skill-load' });
 }
 
+// A read_file of a planned companion's SKILL.md marks it loaded for the Stop hook's load-or-SKIP check. The plan
+// outlives a plain answer to a question (the route is cleared, the plan is kept), so this runs without an active route.
+function recordPlannedRead(payload, tool, args) {
+  if (!/read|view/i.test(tool)) return;
+  const state = readSession(payload);
+  const ids = state && !state.corrupt && Array.isArray(state.skillPlan?.ids) ? state.skillPlan.ids : [];
+  if (!ids.length) return;
+  const workspace = workspaceOf(payload);
+  const read = targetPaths(args).map((p) => plannedRead(resolve(workspace, p), ids, { workspace })).filter(Boolean);
+  const before = state.skillPlan.read ?? [];
+  if (read.some((id) => !before.includes(id))) writeSession(payload, { ...state, skillPlan: { ...state.skillPlan, read: [...new Set([...before, ...read])] } });
+}
+
 // While a route is active every tool call leaves one ledger line, and a call that touches a goal record binds that
 // record to this conversation, which is what lets the Stop hook hold the turn on its open criteria.
 run((payload) => {
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
+  if (toolName(payload)) recordPlannedRead(payload, toolName(payload), toolArgs(payload));
   const state = activeRoute(payload);
   if (!state || state.corrupt) return {};
   const tool = toolName(payload);
