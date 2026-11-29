@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { run, activeRoute, appendLedger, readSession, writeSession, toolName, toolArgs, workspaceOf, PLUGIN_ROOT } from './lib/common.mjs';
+import { run, activeRoute, appendLedger, readSession, writeSession, toolName, toolArgs, workspaceOf, safeId, PLUGIN_ROOT } from './lib/common.mjs';
+import { stampConsent } from './lib/goal.mjs';
 import { targetPaths } from './lib/policy.mjs';
 import { clip } from './lib/redact.mjs';
 import { recordLane } from './lib/lanes.mjs';
@@ -59,6 +60,11 @@ run((payload) => {
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
   if (toolName(payload)) recordPlannedRead(payload, toolName(payload), toolArgs(payload));
+  // The goal question goal-propose just wrote belongs to this conversation; only it can answer `yes`.
+  const line = toolArgs(payload).CommandLine;
+  if (typeof line === 'string' && line.includes('goal-propose.mjs')) {
+    try { stampConsent(workspaceOf(payload), safeId(payload.conversationId)); } catch { /* the stamp never blocks */ }
+  }
   const state = activeRoute(payload);
   if (!state || state.corrupt) return {};
   const tool = toolName(payload);

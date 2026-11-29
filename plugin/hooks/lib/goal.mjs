@@ -235,6 +235,10 @@ const setStatus = (workspace, kind, line, now) => writeGoalRecord(workspace, 'st
 export const answerConsent = (workspace, prompt, conversationId, now = Date.now(), { startWork = () => ({ ok: false, reason: 'no start path' }), turnId = null } = {}) => {
   const answer = consentAnswer(prompt);
   const consent = readGoalRecord(workspace, 'consent');
+  // A stamped question is answered only by the conversation that asked: the record is per workspace, and another
+  // conversation there may type the same `yes`. The stamp rides on the host's PostToolUse payload for a shell step,
+  // which no captured payload proves yet, so a question with no stamp is still answered by any conversation here.
+  if (typeof consent?.conversationId === 'string' && consent.conversationId !== conversationId) return null;
   if (consent?.kind === 'loop') return answerLoopConsent(workspace, consent, answer, conversationId, now, turnId);
   if (!answer) return null;
   if (!consentIsLive(consent, now) || consent.route !== 'lit-plan' || GOAL_NEVER.has(consent.route)) return null;
@@ -292,6 +296,18 @@ const answerLoopConsent = (workspace, consent, answer, conversationId, now, turn
   return { line: STATUS.set(consent.condition), start: null, loop: true };
 };
 
+/**
+ * goal-propose runs as a shell step, so it cannot know its conversation; the PostToolUse of that step stamps it on the
+ * fresh, live question it just wrote. A question already stamped keeps its asker.
+ */
+export const stampConsent = (workspace, conversationId, now = Date.now()) => {
+  if (typeof conversationId !== 'string' || !conversationId) return false;
+  const consent = readGoalRecord(workspace, 'consent');
+  if (!consentIsLive(consent, now) || typeof consent.conversationId === 'string') return false;
+  writeGoalRecord(workspace, 'consent', { ...consent, conversationId });
+  return true;
+};
+
 /** `lit cancel`: clears only the goal LitGravity owns. */
 export const cancelOwnedGoal = (workspace, now = Date.now()) => {
   const owner = readGoalRecord(workspace, 'owner');
@@ -341,7 +357,8 @@ export const sweepGoal = (workspace, now = Date.now()) => {
  * start question whose good condition is on offer as `yes goal`; a condition that cannot be built leaves the start
  * question `(yes / no)` with its reason.
  */
-export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now(), timeoutMs = FALSIFY_TIMEOUT_MS }) => {
+export const proposeGoal = ({ workspace, plan, conversationId = null, run = spawnSync, now = Date.now(), timeoutMs = FALSIFY_TIMEOUT_MS }) => {
+  const asker = typeof conversationId === 'string' && conversationId ? { conversationId } : {};
   if (typeof plan !== 'string' || !/^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(plan) || plan.includes('..')) return { ok: false, line: STATUS.skipped('the plan path must be plans/<name>.md') };
   let planText;
   try { planText = readFileSync(join(workspace, plan), 'utf8'); } catch { return { ok: false, line: STATUS.skipped(`${plan} cannot be read`) }; }
@@ -349,7 +366,7 @@ export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now()
   const charter = charterHash(planText);
   // A plan that cannot carry a goal can still be approved and started: the question drops the goal half and names why.
   const startOnly = (reason) => {
-    writeGoalRecord(workspace, 'consent', { condition: null, hash: conditionHash(`start ${plan}`), plan, reason, route: 'lit-plan', askedAt: new Date(now).toISOString(), charterHash: charter });
+    writeGoalRecord(workspace, 'consent', { condition: null, hash: conditionHash(`start ${plan}`), plan, reason, route: 'lit-plan', askedAt: new Date(now).toISOString(), charterHash: charter, ...asker });
     return { ok: false, startOnly: true, reason, line: STATUS.askStart(reason), guide: answerGuide('start') };
   };
   const done = parseDoneWhen(planText);
@@ -363,10 +380,10 @@ export const proposeGoal = ({ workspace, plan, run = spawnSync, now = Date.now()
   // Without `goal: native` the plan is asked only to start, and the goal is the second answer: a plain `yes` arms
   // nothing and the start-work driver alone carries the run to its check.
   if (!goalNative(planText)) {
-    writeGoalRecord(workspace, 'consent', { condition: null, offer: built.condition, hash: conditionHash(startSubject(plan, built.condition)), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter });
+    writeGoalRecord(workspace, 'consent', { condition: null, offer: built.condition, hash: conditionHash(startSubject(plan, built.condition)), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter, ...asker });
     return { ok: false, startOnly: true, offer: built.condition, line: STATUS.askStartGoal(built.condition), guide: answerGuide('start', built.condition) };
   }
-  writeGoalRecord(workspace, 'consent', { condition: built.condition, hash: conditionHash(built.condition), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter });
+  writeGoalRecord(workspace, 'consent', { condition: built.condition, hash: conditionHash(built.condition), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter, ...asker });
   return { ok: true, condition: built.condition, line: STATUS.ask(built.condition), guide: answerGuide('plan', built.condition) };
 };
 
@@ -397,7 +414,7 @@ export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop
   const dry = falsifyNow ? falsifyLoop({ cwd: workspace, check: command, timeoutMs, run }) : { ok: true };
   if (!dry.ok) return skip(dry.reason);
   if (owner) dropGoalRecord(workspace, 'owner');
-  writeGoalRecord(workspace, 'consent', { kind: 'loop', route, condition: built.condition, hash: conditionHash(built.condition), plan: null, check: command, objective: goal, id: built.id, turnId, askedAt: new Date(now).toISOString() });
+  writeGoalRecord(workspace, 'consent', { kind: 'loop', route, condition: built.condition, hash: conditionHash(built.condition), plan: null, check: command, objective: goal, id: built.id, turnId, askedAt: new Date(now).toISOString(), ...(typeof conversationId === 'string' && conversationId ? { conversationId } : {}) });
   return { ok: true, condition: built.condition, line: STATUS.askLoop(built.condition), guide: answerGuide('loop', built.condition) };
 };
 

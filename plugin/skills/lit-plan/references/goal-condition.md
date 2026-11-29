@@ -51,7 +51,10 @@ that script a row. A script the plan creates may be missing today; that counts a
    record keeps the condition as the offer and it prints `Approve plan and start work? (yes / yes goal / no)` and, on
    the next line, `Goal on offer with yes goal: /goal <cond>`. When steps 1-3 refuse the goal, it writes a goal-less
    consent record and prints `No goal for this plan: <reason>.` and `Approve plan and start work? (yes / no)`.
-   An unreadable plan prints `Goal skipped: <reason>.` and writes nothing.
+   An unreadable plan prints `Goal skipped: <reason>.` and writes nothing. The PostToolUse hook of the shell step
+   that ran the script stamps this conversation on the record, and a stamped question is answered only by a `yes`
+   typed in this conversation. Run the script with your own shell tool, never through another agent. A record the
+   stamp did not reach is answered as before, by any conversation in this folder.
 
 Under the question it prints a blank line and an answer guide, a Markdown quote built from the same answers as the
 question: a `▶ Answer` heading, the goal as `/goal <cond>` (none when no goal is on offer), a `Type | What happens`

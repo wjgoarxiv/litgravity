@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, turn, injected, runHook, basePayload, writeTranscript, userStep, modelStep, PLUGIN } from './helpers.mjs';
 import {
-  parseDoneWhen, compileCondition, lintCondition, falsify, consentAnswer, proposeGoal, answerConsent, advisoryCheck,
+  parseDoneWhen, compileCondition, lintCondition, falsify, consentAnswer, proposeGoal, proposeLoopGoal, answerConsent, advisoryCheck,
   cancelOwnedGoal, sweepGoal, readGoalRecord, writeGoalRecord, conditionHash, GOAL_MAX_CHARS, STATUS,
 } from '../plugin/hooks/lib/goal.mjs';
 import { GOAL_NEVER, SKILL_IDS } from '../plugin/hooks/lib/routes.mjs';
@@ -116,6 +116,39 @@ test('consent: only an exact yes to a live question arms; edit asks again; no an
   proposeGoal({ workspace: startOnly.dir, plan: 'plans/p.md', run: exit(1) });
   assert.deepEqual(answerConsent(startOnly.dir, 'yes', 'c1', Date.now(), counting), { line: 'Plan approved: start-work runs plans/p.md now. No goal is set.', start: 'plans/p.md' });
   assert.equal(readGoalRecord(startOnly.dir, 'owner'), null);
+});
+
+test('R5 only the conversation that asked can answer a stamped question; an unstamped one is answered as before', () => {
+  const START1 = { startWork: () => ({ ok: true }) };
+  const ws = project(PLAN('- [ ] 1. x'));
+  const asked = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: 'c1', run: exit(1) });
+  assert.equal(readGoalRecord(ws.dir, 'consent').conversationId, 'c1');
+  assert.equal(answerConsent(ws.dir, 'yes', 'c2', Date.now(), START1), null, 'another conversation in the workspace');
+  assert.equal(answerConsent(ws.dir, 'no', 'c2', Date.now(), START1), null);
+  assert.ok(readGoalRecord(ws.dir, 'consent'), 'the question still waits for its asker');
+  assert.deepEqual(answerConsent(ws.dir, 'yes', 'c1', Date.now(), START1), { line: STATUS.set(asked.condition), start: 'plans/p.md' });
+  const bare = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: bare.dir, plan: 'plans/p.md', run: exit(1) });
+  assert.equal(readGoalRecord(bare.dir, 'consent').conversationId, undefined);
+  assert.deepEqual(answerConsent(bare.dir, 'yes', 'c2', Date.now(), START1).start, 'plans/p.md', 'no stamp landed: any conversation here answers, as before');
+  const loop = project(PLAN('- [ ] 1. x'));
+  proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', conversationId: 'c1', falsifyNow: false });
+  assert.equal(answerConsent(loop.dir, 'yes', 'c2', Date.now(), { turnId: 4 }), null, 'a stamped run question is strict too');
+  assert.ok(readGoalRecord(loop.dir, 'consent'), 'and another conversation does not drop it');
+  assert.ok(answerConsent(loop.dir, 'yes', 'c1', Date.now(), { turnId: 4 }).loop);
+});
+
+test('R5 through the hooks: the PostToolUse of the goal-propose step stamps its conversation, and a `yes` elsewhere starts nothing', () => {
+  const { env } = sandbox();
+  const ws = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: exit(1) });
+  const step = { toolCall: { name: 'run_command', args: { CommandLine: `node ${join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs')} plans/p.md` } } };
+  runHook('post-tool-use', basePayload(ws, step), env);
+  assert.equal(readGoalRecord(ws.dir, 'consent').conversationId, 'conv-test-0001');
+  const other = { dir: ws.dir, transcript: join(ws.dir, 'other.jsonl') };
+  assert.doesNotMatch(injected(turn(other, env, 'yes', 0, { conversationId: 'conv-test-0002' })) ?? '', /LIT IGNITED · start-work/);
+  assert.ok(readGoalRecord(ws.dir, 'consent'), 'the other conversation used nothing up');
+  assert.match(injected(turn(ws, env, 'yes', 0)), /LIT IGNITED · start-work/);
 });
 
 test('PreInvocation: `yes` starts start-work on the plan through the hook and arms the goal; `no` starts nothing', () => {
