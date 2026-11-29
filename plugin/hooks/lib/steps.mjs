@@ -9,7 +9,8 @@ import { homedir, userInfo } from 'node:os';
 //   B        positively local and undoable: cd, touch, mkdir [-p], cp/mv onto a new path, git add of named files,
 //            every path resolved inside the workspace and outside .git. Replayed by `lit approve`.
 //   X        everything else that may be parked. Replayed only by the exact prompt `lit approve x`.
-//   held     the word reader cannot follow it (expansion, glob, prefix verb, nested shell ...). Listed, never run.
+//   held     the word reader cannot follow it (expansion, glob, prefix verb, nested shell ...). Stored as its
+//            own tier with its own ceiling, folded into one inbox line by reason, never run.
 //   refused  names a secret, a host settings folder or LitGravity's own state. Never stored.
 //   split    a self-check refused only for its shape; the parts can run one by one, nothing is parked.
 

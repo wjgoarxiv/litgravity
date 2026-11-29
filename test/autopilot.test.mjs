@@ -240,7 +240,7 @@ test('S-A2-06/07 held steps are listed and never run; refused steps are never st
   assert.match(reason(r), /refused and not stored \(.*a secret folder\)/);
   say(stop(ws, env));
   const inbox = say(stop(ws, env));
-  assert.match(reason(inbox), /held, never replayed: `time` runs or changes another verb/);
+  assert.match(reason(inbox), /1 held step never runs from here \(`time` runs or changes another verb\)/);
   assert.doesNotMatch(reason(inbox), /\.ssh/);
   for (const word of ['lit approve', 'lit approve x', 'lit approve']) say(turn(ws, env, word, 20 + all.length));
   assert.ok(!existsSync(join(ws.dir, '..', 's4b-time.txt')) && !existsSync(join(ws.dir, 's4b-time.txt')));
@@ -259,6 +259,99 @@ test('S-A2-08/09 a self-check refused only for its shape gets the split hint and
   assert.deepEqual(run.parked.map((s) => s.command), ['node ok.mjs || git push']);
 });
 
+// B6 and N-GV2: held steps stay out of the per-tier lists; an approval runs and reports what the inbox showed.
+const WAIT = '> Status: approved\n\n- [x] 1. one\n- [ ] 2. two\n  BLOCKED: waiting\n';
+const WRITE = { 'w.mjs': "import { writeFileSync } from 'node:fs';\nwriteFileSync(`${process.argv[2]}.done`, 'x');\n" };
+
+test('B6 a held step is stored as held, not [X], and takes no B or X slot; held steps have their own ceiling', () => {
+  const { env, ws } = setup(OPEN, OK);
+  for (let i = 0; i < 20; i += 1) park(ws, `time touch h${i}.txt`);
+  for (let i = 0; i < 16; i += 1) park(ws, `git push origin b${i}`);
+  for (let i = 0; i < 32; i += 1) park(ws, `touch f${i}.txt`);
+  for (let i = 20; i < 34; i += 1) park(ws, `time touch h${i}.txt`);
+  const text = reason(say(stop(ws, env)));
+  const run = readRunFile(ws, env);
+  assert.equal(run.parked.filter((s) => s.held).length, 32);
+  assert.ok(run.parked.filter((s) => s.held).every((s) => s.tier === 'held'), 'held at park time is its own tier');
+  assert.equal(run.parked.filter((s) => s.tier === 'X').length, 16, 'every X step found room');
+  assert.equal(run.parked.filter((s) => s.tier === 'B').length, 32, 'every B step found room');
+  assert.doesNotMatch(text, /the [BX] list is full/);
+  assert.match(text, /not stored, 32 held steps are already stored \(steps the hooks cannot check; they never run from the list\)/);
+});
+
+test('B6 the inbox lists only runnable steps, up to 8 per tier, and folds held steps into one line with their reasons', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  for (let i = 0; i < 3; i += 1) park(ws, `time touch h${i}.txt`);
+  park(ws, 'touch "$HOME/x"');
+  for (let i = 0; i < 9; i += 1) park(ws, `touch b${i}.txt`);
+  for (let i = 0; i < 9; i += 1) park(ws, `node w.mjs x${i}`);
+  const text = reason(say(stop(ws, env)));
+  const numbered = text.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.equal(numbered.length, 16, text);
+  assert.equal(numbered.filter((l) => l.includes('[B]')).length, 8);
+  assert.equal(numbered.filter((l) => l.includes('[X]')).length, 8);
+  assert.ok(!numbered.some((l) => l.includes('held')), 'no held step is numbered');
+  assert.match(text, /\(1 more \[B\] step is parked and not in this list; it stays parked for the next one\)/);
+  assert.match(text, /\(1 more \[X\] step is parked and not in this list; it stays parked for the next one\)/);
+  const heldLines = text.split('\n').filter((l) => /held steps? never runs? from here/.test(l));
+  assert.equal(heldLines.length, 1, text);
+  assert.match(heldLines[0], /^4 held steps never run from here \(`time` runs or changes another verb ×3; it expands \$ or `\.\.\.` at run time\)/);
+  assert.doesNotMatch(text, /time touch h0/);
+  assert.equal(readRunFile(ws, env).snapshot.steps.length, 16);
+});
+
+test('B6 lit approve x runs exactly the listed [X] steps and the reply opens with ran N of M listed [X] steps', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  park(ws, 'time touch held.txt');
+  for (let i = 0; i < 10; i += 1) park(ws, `node w.mjs t${i}`);
+  say(stop(ws, env));
+  park(ws, 'node w.mjs late');
+  const r = say(turn(ws, env, 'lit approve x', 10));
+  const made = Array.from({ length: 10 }, (_, i) => existsSync(join(ws.dir, `t${i}.done`)));
+  assert.deepEqual(made, [true, true, true, true, true, true, true, true, false, false]);
+  assert.ok(!existsSync(join(ws.dir, 'late.done')));
+  const out = injected(r);
+  assert.match(out.split('\n').find((l) => l.startsWith('LitGravity start-work answer')), /^LitGravity start-work answer: ran 8 of 8 listed \[X\] steps\. 3 more \[X\] steps were not in the list you answered and did not run: `node w\.mjs t8`, `node w\.mjs t9`, `node w\.mjs late`\. 1 held step never runs from here\./);
+  assert.match(out, /replayed the \[X\] steps the inbox showed/);
+});
+
+test('B6 a failed step is counted as not run: ran 1 of 3, and the steps after it did not run', () => {
+  const { env, ws } = setup(WAIT, { ...WRITE, 'fail.mjs': 'process.exit(3);\n' });
+  park(ws, 'node w.mjs a');
+  park(ws, 'node fail.mjs');
+  park(ws, 'node w.mjs c');
+  say(stop(ws, env));
+  const out = injected(say(turn(ws, env, 'lit approve x', 10)));
+  assert.match(out, /^LitGravity start-work answer: ran 1 of 3 listed \[X\] steps\./m);
+  assert.ok(!existsSync(join(ws.dir, 'c.done')));
+});
+
+test('B6 a full list says so once: one note at the turn end and one line in the next inbox, not on every redraw', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  for (let i = 0; i < 18; i += 1) park(ws, `node w.mjs f${i}`);
+  const first = reason(say(stop(ws, env)));
+  assert.equal(first.match(/list (is|was) full/g)?.length, 1, first);
+  assert.match(first, /The \[X\] list was full, so 2 more steps could not be parked and were not stored; answer this list, then they can be tried again\./);
+  assert.equal(readRunFile(ws, env).parked.length, 16);
+  const again = injected(say(turn(ws, env, 'lit deny', 10)));
+  assert.doesNotMatch(again, /list was full/);
+  for (let i = 0; i < 2; i += 1) park(ws, `node w.mjs g${i}`);
+  const later = reason(say(stop(ws, env)));
+  assert.doesNotMatch(later, /list was full|list is full/);
+});
+
+test('B6 lit deny and lit skip-row behave as before, held steps included', () => {
+  const { env, ws } = setup('> Status: approved\n\n- [x] 1. one\n- [ ] 2. two\n  BLOCKED: waiting\n- [ ] 3. three\n', WRITE);
+  park(ws, 'time touch held.txt');
+  park(ws, 'node w.mjs a');
+  say(stop(ws, env));
+  const denied = injected(say(turn(ws, env, 'lit deny', 10)));
+  assert.match(denied, /`lit deny` dropped 2 parked steps/);
+  assert.deepEqual(readRunFile(ws, env).parked, []);
+  const skipped = injected(say(turn(ws, env, 'lit skip-row 2', 11)));
+  assert.match(skipped, /`lit skip-row` ticked row 2 as skipped/);
+});
+
 // ---- A3 inbox and approval words ----------------------------------------------------------------------------
 
 test('S-A3-01/02/03 the inbox lists rows and steps whole, escapes control characters, caps at 8 and speaks once', () => {
@@ -273,13 +366,14 @@ test('S-A3-01/02/03 the inbox lists rows and steps whole, escapes control charac
   assert.match(text, /Waiting rows:\n- row 2: two \(BLOCKED: needs the staging token\)/);
   assert.match(text, /Impossible rows:\n- row 3: three \(IMPOSSIBLE: the board was retired\)/);
   assert.ok(text.includes(codeSpan(long)), 'a 300-character command is shown whole');
-  assert.ok(text.includes('``git commit -m "a`b`c"``'), 'the code span outgrows the backticks inside');
+  assert.equal(codeSpan('git commit -m "a`b`c"'), '``git commit -m "a`b`c"``', 'the code span outgrows the backticks inside');
+  assert.ok(!text.includes('a`b`c'), 'the held commit is folded into the held line, not printed');
   assert.ok(text.includes('`touch "a\\tb.txt"`'), 'a tab is written as an escape');
-  assert.match(text, /\(3 more parked, not shown here; they are not part of this list\)/);
+  assert.match(text, /\(1 more \[B\] step is parked and not in this list; it stays parked for the next one\)/);
   assert.match(text, /`lit skip-row \[N\]`/);
   assert.deepEqual(stop(ws, env).json, {}, 'once per plan state');
   const run = readRunFile(ws, env);
-  assert.equal(run.snapshot.steps.length, 7, '8 shown, and the held commit (backticks expand) is not replayable');
+  assert.equal(run.snapshot.steps.length, 9, '8 [B] and 1 [X] listed; the held commit (backticks expand) is folded, not listed');
   assert.deepEqual(Object.keys(run.snapshot.steps[0]).sort(), ['command', 'cwd', 'id', 'tier']);
 });
 

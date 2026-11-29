@@ -18,6 +18,7 @@ const GROUP_RUN = join(PLUGIN_ROOT, 'hooks', 'lib', 'group-run.mjs');
 const BLOCKS_PER_STATE = 2;
 const MAX_B = 32;
 const MAX_X = 16;
+const MAX_HELD = 32;
 const INBOX_SHOWN = 8;
 // Stop and PreInvocation have 30 s in hooks.json. Stop may also spend 7 s on an owned goal's advisory check
 // (goal.mjs), so the Done-when check gets 20 s; a replay gets 25 s of PreInvocation. Overrides only shorten.
@@ -262,6 +263,7 @@ export function ingestParks(payload, run, nextRow) {
   const check = parseDoneWhen(text);
   const charterOk = run.charter && charterHash(text) === run.charterHash ? run.charter : null;
   const notes = [];
+  const full = {};
   for (const e of ledgerParks(payload)) {
     const seenKey = hash(`${e.ts}\u0000${e.command}\u0000${e.cwd ?? ''}`);
     if (run.seen.includes(seenKey)) continue;
@@ -286,18 +288,29 @@ export function ingestParks(payload, run, nextRow) {
       notes.push(`already parked (asked ${same.asked} times), do not retry: ${codeSpan(e.command)}`);
       continue;
     }
-    const tier = c.tier === 'B' ? 'B' : 'X';
-    const count = run.parked.filter((s) => (s.tier === 'B') === (tier === 'B')).length;
-    if (count >= (tier === 'B' ? MAX_B : MAX_X)) { notes.push(`not stored, the ${tier} list is full (${tier === 'B' ? MAX_B : MAX_X}): ${codeSpan(e.command)}`); continue; }
+    const held = c.tier === 'held' ? c.reason : (realCwd ? charter?.reason ?? null : 'its folder does not exist');
+    // A held step never runs from the list, so it takes no B or X slot; held steps have their own ceiling.
+    const tier = held ? 'held' : c.tier === 'B' ? 'B' : 'X';
+    if (held) {
+      if (run.parked.filter((s) => s.held).length >= MAX_HELD) { notes.push(`not stored, ${MAX_HELD} held steps are already stored (steps the hooks cannot check; they never run from the list): ${codeSpan(e.command)}`); continue; }
+    } else if (run.parked.filter((s) => !s.held && s.tier === tier).length >= (tier === 'B' ? MAX_B : MAX_X)) {
+      (full[tier] ??= []).push(e.command);
+      continue;
+    }
     const step = {
-      id: run.nextId, key, command: e.command, cwd: realCwd ?? cwd, realCwd, tier, row: nextRow ?? null, asked: 1,
-      held: c.tier === 'held' ? c.reason : (realCwd ? charter?.reason ?? null : 'its folder does not exist'),
+      id: run.nextId, key, command: e.command, cwd: realCwd ?? cwd, realCwd, tier, row: nextRow ?? null, asked: 1, held,
       outward: c.tier !== 'B' && (c.tier === 'held' || isOutward(e.command, ctx)),
     };
     run.nextId += 1;
     run.parked.push(step);
-    appendLedger(payload, { kind: 'parked', id: step.id, tier: step.held ? 'held' : tier, command: e.command, cwd: step.cwd });
-    notes.push(`parked as ${step.held ? 'held' : tier}; continue with the next row: ${codeSpan(e.command)}`);
+    appendLedger(payload, { kind: 'parked', id: step.id, tier, command: e.command, cwd: step.cwd });
+    notes.push(`parked as ${tier}; continue with the next row: ${codeSpan(e.command)}`);
+  }
+  // A full list is said once per turn end, and once more in the next inbox.
+  for (const [tier, cmds] of Object.entries(full)) {
+    const n = cmds.length;
+    notes.push(`not stored, the ${tier} list is full (${tier === 'B' ? MAX_B : MAX_X}): ${n} ${n === 1 ? 'step' : 'steps'}, first ${codeSpan(cmds[0])}; do not retry now, add a \`BLOCKED: <reason>\` line under the row that needs ${n === 1 ? 'it' : 'them'} and continue`);
+    run.fullRefused = { ...run.fullRefused, [tier]: (run.fullRefused?.[tier] ?? 0) + n };
   }
   return notes;
 }
@@ -339,6 +352,15 @@ function laneState(payload, now = Date.now()) {
 
 const laneNote = (names) => `lane ${names.map((n) => codeSpan(n)).join(', ')} has sent no result for 30 minutes; stop it with send_message, or let it finish, before the run can close`;
 
+const heldLine = (n) => `${n} held ${n === 1 ? 'step never runs' : 'steps never run'} from here`;
+
+// Held steps folded by reason, in first-seen order, with a count when a reason repeats.
+function foldReasons(held) {
+  const counts = new Map();
+  for (const s of held) counts.set(s.held, (counts.get(s.held) ?? 0) + 1);
+  return [...counts].map(([why, n]) => (n > 1 ? `${why} ×${n}` : why)).join('; ');
+}
+
 // Draws the one wrap-up inbox and records its snapshot: the exact steps a later answer may replay.
 export function drawInbox(run, rows) {
   const open = rows.filter((r) => !r.done);
@@ -353,20 +375,27 @@ export function drawInbox(run, rows) {
     lines.push('Impossible rows:');
     for (const r of impossible) lines.push(`- row ${r.id}: ${r.title} (IMPOSSIBLE: ${r.impossible})`);
   }
-  const shown = run.parked.slice(0, INBOX_SHOWN);
+  // Only runnable steps are listed, up to INBOX_SHOWN per tier, B first; the printed order is the replay order.
   const steps = [];
-  if (shown.length) {
-    lines.push('Parked steps:');
-    shown.forEach((s, i) => {
-      if (s.held) lines.push(`${i + 1}. held, never replayed: ${s.held}; in ${codeSpan(s.cwd)}: ${codeSpan(s.command)}`);
-      else {
-        lines.push(`${i + 1}. [${s.tier}] in ${codeSpan(s.cwd)}: ${codeSpan(s.command)}${s.last_result ? ` (last try: ${s.last_result})` : ''}`);
-        steps.push({ id: s.id, command: s.command, cwd: s.cwd, tier: s.tier });
-      }
-    });
-    const more = run.parked.length - shown.length;
-    if (more > 0) lines.push(`(${more} more parked, not shown here; they are not part of this list)`);
+  const after = [];
+  for (const tier of ['B', 'X']) {
+    const runnable = run.parked.filter((s) => !s.held && s.tier === tier);
+    for (const s of runnable.slice(0, INBOX_SHOWN)) steps.push({ id: s.id, command: s.command, cwd: s.cwd, tier: s.tier });
+    const more = runnable.length - INBOX_SHOWN;
+    if (more > 0) after.push(`(${more} more [${tier}] ${more === 1 ? 'step is' : 'steps are'} parked and not in this list; ${more === 1 ? 'it stays' : 'they stay'} parked for the next one)`);
   }
+  const held = run.parked.filter((s) => s.held);
+  if (steps.length || held.length) lines.push('Parked steps:');
+  steps.forEach((s, i) => {
+    const last = run.parked.find((p) => p.id === s.id)?.last_result;
+    lines.push(`${i + 1}. [${s.tier}] in ${codeSpan(s.cwd)}: ${codeSpan(s.command)}${last ? ` (last try: ${last})` : ''}`);
+  });
+  lines.push(...after);
+  if (held.length) lines.push(`${heldLine(held.length)} (${foldReasons(held)}); \`lit deny\` drops them with the rest.`);
+  for (const [tier, n] of Object.entries(run.fullRefused ?? {})) {
+    if (n > 0) lines.push(`The [${tier}] list was full, so ${n} more ${n === 1 ? 'step' : 'steps'} could not be parked and ${n === 1 ? 'was' : 'were'} not stored; answer this list, then ${n === 1 ? 'it' : 'they'} can be tried again.`);
+  }
+  run.fullRefused = null;
   const answers = [];
   if (steps.some((s) => s.tier === 'B')) answers.push('`lit approve` runs the [B] steps above');
   if (steps.some((s) => s.tier === 'X')) answers.push('`lit approve x`, typed exactly and alone, runs the [X] steps above');
@@ -644,12 +673,23 @@ export async function answer(payload, run, parsed, rows) {
     case 'approve':
     case 'approve-x': {
       const tier = parsed.word === 'approve' ? 'B' : 'X';
-      const had = run.snapshot?.steps?.some((s) => s.tier === tier);
-      const report = had ? await replay(payload, run, tier) : [];
+      const listed = run.snapshot?.steps?.filter((s) => s.tier === tier) ?? [];
+      const report = listed.length ? await replay(payload, run, tier) : [];
+      // The first sentence says what ran and what did not, before the list is drawn again.
+      const ran = report.filter((r) => r.startsWith('ran: ')).length;
+      const ids = new Set(listed.map((s) => s.id));
+      const unlisted = run.parked.filter((s) => !s.held && s.tier === tier && !ids.has(s.id));
+      const heldN = run.parked.filter((s) => s.held).length;
+      const names = (list) => `${list.slice(0, 3).map((s) => codeSpan(s.command)).join(', ')}${list.length > 3 ? `, and ${list.length - 3} more` : ''}`;
+      const summary = [
+        listed.length ? `ran ${ran} of ${listed.length} listed [${tier}] ${listed.length === 1 ? 'step' : 'steps'}.` : `there were no [${tier}] steps in the last inbox, so nothing ran.`,
+        unlisted.length ? `${unlisted.length} more [${tier}] ${unlisted.length === 1 ? 'step was' : 'steps were'} not in the list you answered and did not run: ${names(unlisted)}.` : '',
+        heldN ? `${heldLine(heldN)}.` : '',
+      ].filter(Boolean).join(' ');
       const inbox = drawInbox(run, rows);
       run.spokeFor = null;
-      const head = had ? `\`${parsed.word === 'approve' ? 'lit approve' : 'lit approve x'}\` replayed the [${tier}] steps the inbox showed:\n${report.map((r) => `- ${r}`).join('\n') || '- nothing was left to run'}` : `There were no [${tier}] steps in the last inbox, so nothing ran.`;
-      return `LitGravity start-work answer. ${head}\nShow the user this result and the list below, then continue with the next open row.\n${inbox}`;
+      const head = listed.length ? `\n\`${parsed.word === 'approve' ? 'lit approve' : 'lit approve x'}\` replayed the [${tier}] steps the inbox showed:\n${report.map((r) => `- ${r}`).join('\n') || '- nothing was left to run'}` : '';
+      return `LitGravity start-work answer: ${summary}${head}\nOpen your reply to the user with that first sentence, show the list below, then continue with the next open row.\n${inbox}`;
     }
     case 'deny': {
       const n = run.parked.length;
