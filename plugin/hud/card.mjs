@@ -60,7 +60,26 @@ function pill(text, stops, round) {
     : [{ t: ' ', fg: C.ink, bg: at(0) }, ...body, { t: ' ', fg: C.ink, bg: at(chars.length - 1) }];
 }
 
-function gauge(share, cells, color, round) {
+// The gauge moves at every whole percent: eighths fill the cells, and the last cell drawn in the gauge colour brightens
+// from the track toward that colour across the percents that draw the same eighths. 0% lights nothing.
+export function gaugeCells(share, cells, color, round) {
+  const pct = Math.round(Math.max(0, Math.min(1, share)) * 100);
+  const key = (p) => JSON.stringify(eighthCells(p / 100, cells, color, round));
+  let lo = pct;
+  let hi = pct;
+  while (lo > 0 && key(lo - 1) === key(pct)) lo -= 1;
+  while (hi < 100 && key(hi + 1) === key(pct)) hi += 1;
+  const out = eighthCells(share, cells, color, round);
+  const lead = out.findLastIndex((c) => c.fg === color || c.bg === color);
+  if (lead < 0) return out;
+  const k = 0.4 + 0.6 * ((pct - lo + 1) / (hi - lo + 1));
+  const lit = C.track.map((x, i) => Math.round(x + (color[i] - x) * k));
+  const cell = out[lead];
+  out[lead] = { ...cell, ...(cell.fg === color ? { fg: lit } : {}), ...(cell.bg === color ? { bg: lit } : {}) };
+  return out;
+}
+
+function eighthCells(share, cells, color, round) {
   const eighths = Math.round(Math.max(0, Math.min(1, share)) * cells * 8);
   const lit = share > 0 ? Math.max(eighths, 8) : 0; // any progress lights the first cell
   return Array.from({ length: cells }, (_, i) => {
@@ -121,7 +140,7 @@ function rosterRows(model, limit, { round }) {
     const out = [...lead, live || r.state === 'done' ? bold(name) : s(name, r.state === 'paused' || r.state === 'pending' ? C.dim : C.text), s(' '.repeat(nameW - indent - cellsOf(name) + 1))];
     if (stageW) out.push(s(r.stage ?? '', C.dim), s(' '.repeat(stageW - cellsOf(r.stage ?? '') + 1)));
     const known = Number.isInteger(r.total) && r.total > 0;
-    if (known) out.push(...gauge(r.done / r.total, 5, tone, round), s(' '), ...count(r.done, r.total), s(' '));
+    if (known) out.push(...eighthCells(r.done / r.total, 5, tone, round), s(' '), ...count(r.done, r.total), s(' '));
     else if (rosterGauge) out.push(live ? s('─────', C.faint) : s('     '), s('     '));
     out.push(s(r.state, tone));
     if (r.note) out.push(s(` · ${r.note}`, C.dim));
@@ -147,7 +166,7 @@ function taskSpans(task, room, { round, amber }) {
   const out = [s('└ ', C.dim)];
   if (task.alert) out.push(bold(task.alert, task.tone === 'red' ? C.red : task.tone === 'green' ? C.green : C.amber));
   if (task.label) out.push(s(task.alert ? ' · ' : '', C.dim), s(`${task.label}${task.total ? ' ' : ''}`, task.plain ? C.text : C.dim));
-  if (task.total) out.push(...count(task.done, task.total), s(' '), ...gauge(task.done / task.total, 8, amber ? C.amber : ACCENT, round));
+  if (task.total) out.push(...count(task.done, task.total), s(' '), ...eighthCells(task.done / task.total, 8, amber ? C.amber : ACCENT, round));
   if (!task.next) return out;
   out.push(s(' · next ', C.dim), s('▸ ', amber ? C.amber : ACCENT));
   const left = room - size(out);
@@ -264,7 +283,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null }) {
   const top = edge('╭', '╮', title, word, null);
 
   // The bottom edge drops its parts from the end until they fit; context stays to the last.
-  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : C.text)] : [bold(p.text, band(p.pct, accent)), ...(p.gauge ? [s(' '), ...gauge(p.pct / 100, p.gauge, band(p.pct, accent), round)] : [])]), ...(p.after ? [s(` ${p.after}`, C.dim)] : [])]);
+  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : C.text)] : [bold(p.text, band(p.pct, accent)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent), round)] : [])]), ...(p.after ? [s(` ${p.after}`, C.dim)] : [])]);
   const keep = parts.map((_, i) => i);
   const joined = () => keep.flatMap((i, k) => [...(k ? [s(' · ', C.dim)] : []), ...parts[i]]);
   const tail = [s(model.version, C.dim)];

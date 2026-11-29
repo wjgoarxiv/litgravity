@@ -233,7 +233,7 @@ test('colour off and ASCII fallbacks', () => {
   assert.doesNotMatch(plain, ESC);
   const ascii = render(f, { vcs: { branch: 'main' }, quota: { used_percentage: 20 } }, { env: { ...f.env, LITGRAVITY_HUD_ASCII: '1' } });
   assert.match(ascii, /^[\x20-\x7e\u001b]*$/, ascii);
-  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx \[#--\] 42%\/1049k \| quota \[--\]20% \| \[LIT\] \. litwork 10:00/);
+  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx \[#\.-\] 42%\/1049k \| quota \[:-\]20% \| \[LIT\] \. litwork 10:00/);
   const c256 = render(f, {}, { env: { ...f.env, COLORTERM: '', TERM: 'xterm-256color' } });
   assert.match(c256, /\u001b\[38;5;202m/, '256-colour accent');
   assert.doesNotMatch(c256, /38;2;/);
@@ -241,6 +241,45 @@ test('colour off and ASCII fallbacks', () => {
   assert.doesNotMatch(c16, /38;[25];/);
   const dumb = render(f, {}, { env: { ...f.env, TERM: 'dumb' } });
   assert.doesNotMatch(dumb, ESC);
+});
+
+// A4: the gauge itself (its cells, not the percent beside it) moves at every whole percent.
+const gaugeOnly = (out) => out.replace(/\d+%/g, '%');
+test('A4 the Unicode context gauge differs at every whole percent from its neighbour: eighths plus a brightness step in truecolor', () => {
+  const f = fixture();
+  const at = (pct, env = f.env) => gaugeOnly(render(f, { context_window: { used_percentage: pct, context_window_size: 200000 } }, { env }));
+  for (let p = 0; p < 100; p += 1) assert.notEqual(at(p), at(p + 1), `${p}% and ${p + 1}% render the same gauge`);
+  const glyphs = (pct) => strip(at(pct)).match(/ctx \[([^\]]+)\]/)[1];
+  for (let p = 0; p <= 100; p += 1) assert.match(glyphs(p), /^[█▏▎▍▌▋▊▉░]{3}$/u, `${p}%: three cells of the same glyph set`);
+  assert.equal(glyphs(42), '█▎░', 'the glyphs a percent draws stay');
+});
+
+test('A4 the ASCII gauge has a partial-cell ramp of printable characters, more than 4 states, and keeps its percent', () => {
+  const f = fixture();
+  const ascii = (pct) => strip(render(f, { context_window: { used_percentage: pct, context_window_size: 200000 } }, { env: { ...f.env, LITGRAVITY_HUD_ASCII: '1' } }));
+  const states = new Set();
+  for (let p = 0; p <= 100; p += 1) {
+    const line = ascii(p);
+    const cells = line.match(/ctx \[([^\]]+)\] (\d+)%/);
+    assert.ok(cells, line);
+    assert.equal(Number(cells[2]), p, 'the percent number stays');
+    assert.match(cells[1], /^[\x21-\x7e]{3}$/, `${p}%: printable ASCII, three cells`);
+    states.add(cells[1]);
+  }
+  assert.ok(states.size > 4, `${states.size} ASCII states`);
+});
+
+test('A4 NO_COLOR, 256 and 16 colours, a light ground and a narrow window keep the gauge width and glyph set', () => {
+  const f = fixture();
+  for (const mode of [{ NO_COLOR: '1' }, { COLORTERM: '', TERM: 'xterm-256color' }, { LITGRAVITY_HUD_COLOR: '16' }, { COLORFGBG: '0;15' }]) {
+    for (let p = 0; p <= 100; p += 7) {
+      const text = strip(render(f, { context_window: { used_percentage: p, context_window_size: 200000 } }, { env: { ...f.env, ...mode } }));
+      assert.match(text, /ctx \[[█▏▎▍▌▋▊▉░]{3}\] \d+%/u, `${JSON.stringify(mode)} ${p}%: ${text}`);
+    }
+  }
+  const narrow = strip(render(f, { context_window: { used_percentage: 42, context_window_size: 200000 } }, { width: 59 }));
+  assert.ok(visibleWidth(narrow) <= 59);
+  assert.doesNotMatch(narrow, /[▒▓]/u);
 });
 
 test('host strings cannot inject escapes or new lines', () => {

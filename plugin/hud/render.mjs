@@ -73,7 +73,7 @@ export const ROLES = {
 
 const GLYPHS = {
   unicode: { fire: '🔥', mid: '·', sep: '│', head: '|', done: '✓', todo: '·', rail: '━', link: '─', now: '●', warn: '⚠', fail: '✗', reset: '↻', next: '▸', lane: '●', idle: '◌', ellipsis: '…', spark: '✦', full: '█', empty: '░', partial: ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉'] },
-  ascii: { fire: '', mid: '.', sep: '|', head: '|', done: '+', todo: '.', rail: '=', link: '-', now: '*', warn: '!', fail: 'x', reset: 'reset', next: '>', lane: '*', idle: '.', ellipsis: '~', spark: '*', full: '#', empty: '-', partial: null },
+  ascii: { fire: '', mid: '.', sep: '|', head: '|', done: '+', todo: '.', rail: '=', link: '-', now: '*', warn: '!', fail: 'x', reset: 'reset', next: '>', lane: '*', idle: '.', ellipsis: '~', spark: '*', full: '#', empty: '-', partial: ['', '.', ':', '+'] },
 };
 
 export function colorDepth(env) {
@@ -579,29 +579,62 @@ function segments(input, ctx) {
 // Below 70% the gauge keeps its own colour; 70% turns it yellow and 90% red, as the family gauges do.
 const bandOf = (pct, calm) => (pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : calm);
 
-function blockBar(pct, cells, role, g) {
+// Whole cells and the partial step of the cell being filled, for one percent. Unicode has eighths, ASCII a ramp of four.
+function fillOf(pct, cells, steps) {
   const p = Math.max(0, Math.min(100, pct));
-  if (!g.partial) {
-    const filled = Math.round((p / 100) * cells);
-    return [{ t: g.full.repeat(filled), role }, { t: g.empty.repeat(cells - filled), role: 'empty' }];
-  }
   const exact = (p * cells) / 100;
   const full = Math.floor(exact);
-  const part = full < cells && exact > full ? Math.max(1, Math.min(7, Math.round((exact - full) * 8))) : 0;
-  return [{ t: g.full.repeat(full) + g.partial[part], role }, { t: g.empty.repeat(cells - full - (part ? 1 : 0)), role: 'empty' }];
+  const part = full < cells && exact > full ? Math.max(1, Math.min(steps - 1, Math.round((exact - full) * steps))) : 0;
+  return { full, part };
+}
+
+// How far a whole percent sits inside the run of percents that draw the same cells, as (0, 1]. The cell being filled
+// brightens by it, so neighbouring percents differ even where the glyphs do not.
+export function stepWithin(pct, same) {
+  const p = Math.round(Math.max(0, Math.min(100, pct)));
+  let lo = p;
+  let hi = p;
+  while (lo > 0 && same(lo - 1, p)) lo -= 1;
+  while (hi < 100 && same(hi + 1, p)) hi += 1;
+  return (p - lo + 1) / (hi - lo + 1);
+}
+
+function blockBar(pct, cells, role, g) {
+  const steps = g.partial.length;
+  const { full, part } = fillOf(pct, cells, steps);
+  const shade = stepWithin(pct, (a, b) => { const x = fillOf(a, cells, steps); const y = fillOf(b, cells, steps); return x.full === y.full && x.part === y.part; });
+  // The cell being filled: the partial one, or the last whole one when the fill ends on a cell edge.
+  const lead = part ? { t: g.partial[part], role, shade } : full ? { t: g.full, role, shade } : null;
+  const whole = { t: g.full.repeat(part ? full : Math.max(0, full - 1)), role };
+  return [[whole, ...(lead ? [lead] : [])], { t: g.empty.repeat(cells - full - (part ? 1 : 0)), role: 'empty' }];
 }
 
 // A gauge between its brackets, or with round caps in the same cells where the terminal draws them: the caps take the
 // colour of the end they close and the unfilled cells become one smooth track.
 function gauge(pct, cells, role, { g, caps }) {
   const [fill, rest] = blockBar(pct, cells, role, g);
-  if (!caps) return [{ t: '[', role: 'accent' }, fill, rest, { t: ']', role: 'accent' }];
+  if (!caps) return [{ t: '[', role: 'accent' }, ...fill, rest, { t: ']', role: 'accent' }];
   return [
     { t: caps[0], role: pct > 0 ? role : 'track' },
-    { ...fill, bg: 'track' },
+    ...fill.map((span) => ({ ...span, bg: 'track' })),
     { t: ' '.repeat(rest.t.length), role: 'empty', bg: 'track' },
     { t: caps[1], role: pct >= 100 ? role : 'track' },
   ];
+}
+
+// The 256-colour cube and grey ramp as RGB, for a role that has no RGB of its own.
+const xterm256 = (n) => {
+  if (n >= 232) return Array(3).fill(8 + (n - 232) * 10);
+  const v = [0, 95, 135, 175, 215, 255];
+  const i = n - 16;
+  return [v[Math.floor(i / 36)], v[Math.floor(i / 6) % 6], v[i % 6]];
+};
+const mixRgb = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
+// In truecolor the cell being filled is drawn between the track and its own colour, brighter as the percent climbs.
+function shadeCode(role, shade) {
+  const r = ROLES[role];
+  if (!r) return '';
+  return `38;2;${mixRgb(ROLES.track.rgb, r.rgb ?? xterm256(r.c256), 0.4 + 0.6 * shade).join(';')}`;
 }
 
 // The route's place on its map, drawn as the family card draws it: done stops dim with a check, the current stop a
@@ -898,7 +931,8 @@ function paint(spans, depth, { rainbow = null, amber = false, sunset = false, ro
     }
     if (neon && (span.sep || span.stage)) { out += neonSpan(span, from, total); continue; }
     const s = amber ? amberSpan(span) : span;
-    const codes = [s.b ? '1' : '', s.role ? sgr(s.role, depth, false) : '', s.bg ? sgr(s.bg, depth, true) : ''].filter(Boolean);
+    const fg = s.shade !== undefined && depth === 'truecolor' && !amber ? shadeCode(s.role, s.shade) : '';
+    const codes = [s.b ? '1' : '', fg || (s.role ? sgr(s.role, depth, false) : ''), s.bg ? sgr(s.bg, depth, true) : ''].filter(Boolean);
     out += codes.length ? `\u001b[${codes.join(';')}m${s.t}\u001b[0m` : s.t;
   }
   return out;

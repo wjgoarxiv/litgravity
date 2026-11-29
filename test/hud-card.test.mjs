@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { PLUGIN } from './helpers.mjs';
 import { STATES, scene } from './hud-states.mjs';
 import { PILL_INK, STAGE_STOPS, SUNSET_STOPS, visibleWidth } from '../plugin/hud/render.mjs';
-import { CARD_MIN_HEIGHT } from '../plugin/hud/card.mjs';
+import { ACCENT, CARD_MIN_HEIGHT, gaugeCells } from '../plugin/hud/card.mjs';
+import { CAPS } from '../plugin/hud/glyphs.mjs';
 
 // The status line as a card: the same frame in every state, every row exactly as wide as the window, round everywhere or
 // square everywhere, the sunset in free cells only, and the one row everywhere the card does not belong.
@@ -29,6 +30,29 @@ test('every state is one card: a rounded frame, the mark, the state word, contex
       for (const row of rows.slice(1, -1)) assert.match(row, /^│ .* │$/, `${name} ${width}`);
     }
   }
+});
+
+// A4: the context gauge on the card's bottom edge moves at every whole percent, round and square; 0% lights nothing.
+const TRACK = [42, 35, 64];
+test('A4 the card edge gauge differs at every whole percent; the cell being filled brightens; 0% lights no cell', () => {
+  for (const round of [true, false]) {
+    const cells = (pct) => JSON.stringify(gaugeCells(pct / 100, 5, ACCENT, round));
+    for (let p = 0; p < 100; p += 1) assert.notEqual(cells(p), cells(p + 1), `${round ? 'round' : 'square'} ${p}% and ${p + 1}%`);
+    for (const cell of gaugeCells(0, 5, ACCENT, round)) {
+      assert.deepEqual(cell.cap ? cell.fg : cell.bg, TRACK, `${round ? 'round' : 'square'} 0%: ${JSON.stringify(cell)}`);
+      if (!cell.cap) assert.equal(cell.t, ' ');
+    }
+    for (let p = 0; p <= 100; p += 1) {
+      const glyphs = [...gaugeCells(p / 100, 5, ACCENT, round).map((c) => c.t).join('')];
+      assert.equal(glyphs.length, 5, 'five cells');
+      const inner = round ? glyphs.slice(1, -1) : glyphs;
+      for (const ch of inner) assert.ok(' ▏▎▍▌▋▊▉'.includes(ch), `${p}%: ${ch}`);
+      if (round) assert.deepEqual([glyphs[0], glyphs[4]], [...CAPS], `${p}%: round caps stay`);
+    }
+  }
+  const s = scene('ready');
+  const edge = (pct) => { s.payload.context_window.used_percentage = pct; return rowsOf(s.draw(100)).at(-1).replace(/\d+%/g, '%'); };
+  for (let p = 0; p < 100; p += 1) assert.notEqual(edge(p), edge(p + 1), `card edge ${p}% and ${p + 1}%`);
 });
 
 test('the card says what was recorded, and nothing when nothing was', () => {
