@@ -215,8 +215,8 @@ function emit(cells) {
   return out;
 }
 
-/** The card's rows, each `width` cells. `bodyRows` caps the rows between the edges. */
-export function drawCard(model, { width, bodyRows, round, hue = null }) {
+/** The card's rows, each `width` cells. `bodyRows` caps the rows between the edges; `now` (ms) moves the scene. */
+export function drawCard(model, { width, bodyRows, round, hue = null, now = Date.now() }) {
   const inner = width - 4;
   const amber = model.look === 'your-turn';
   const opts = { round, amber };
@@ -255,7 +255,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null }) {
   }
   const grid = lefts.map((left, i) => cellsRow(inner, left(inner - (right[i]?.length ? size(right[i]) + 3 : 0)), right[i] ?? []));
   const sceneRows = grid.slice(-3);
-  const sun = paintScene(sceneRows, { look: amber ? 'amber' : 'sunset', hue });
+  const sun = paintScene(sceneRows, { look: amber ? 'amber' : 'sunset', hue, time: now });
 
   const stops = amber ? [C.amber, [255, 214, 130], C.amber] : model.word.tone === 'red' ? [C.red, C.pink, C.red] : NEON;
   const border = (x) => (hue ? hue(x, 0.65) : along(stops, Math.floor(x / 3) * 3 / width));

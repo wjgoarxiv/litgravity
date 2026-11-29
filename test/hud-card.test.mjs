@@ -9,6 +9,7 @@ import { STATES, scene } from './hud-states.mjs';
 import { PILL_INK, STAGE_STOPS, SUNSET_STOPS, visibleWidth } from '../plugin/hud/render.mjs';
 import { ACCENT, CARD_MIN_HEIGHT, gaugeCells } from '../plugin/hud/card.mjs';
 import { CAPS } from '../plugin/hud/glyphs.mjs';
+import { SCENE_STEP_MS, paintScene } from '../plugin/hud/sunset.mjs';
 
 // The status line as a card: the same frame in every state, every row exactly as wide as the window, round everywhere or
 // square everywhere, the sunset in free cells only, and the one row everywhere the card does not belong.
@@ -144,7 +145,8 @@ test('the height does not follow the words: working, waiting, done and start-wor
 });
 
 test('the sun keeps its whole three-row dome on the working, waiting, done and start-work cards of a 24-row window', () => {
-  const dome = (name, width) => rowsOf(strip(scene(name).draw(width, { rows: 24 }))).filter((r) => /▁▃▅▆▇████▇▆▅▃▁|▅▇{14}▅|▆{18}/.test(r)).length;
+  // The slits sink and sweep with the clock, so their rows may hold either of their two eighths at any moment.
+  const dome = (name, width) => rowsOf(strip(scene(name).draw(width, { rows: 24 }))).filter((r) => /▁▃▅▆▇████▇▆▅▃▁|▅[▇▆]{14}▅|[▆▅]{18}/.test(r)).length;
   for (const name of ['ready', 'ignited', 'working', 'turn', 'done', 'plan']) assert.equal(dome(name, 100), 3, name);
   for (const name of ['ready', 'working', 'done', 'plan']) assert.equal(dome(name, 80), 3, name);
   const at = (name, rows) => rowsOf(strip(scene(name).draw(140, { rows }))).findIndex((r) => r.includes('skills'));
@@ -189,8 +191,13 @@ test('a short window hides skills before lanes, and never a lane in trouble', ()
 test('round everywhere or square everywhere, in the same cells', () => {
   for (const name of NAMES) {
     for (const [width, rows] of [[80, 40], [140, 40], [140, 12], [50, 40]]) {
-      const round = strip(scene(name, { glyphs: 'round' }).draw(width, { rows }));
-      const square = strip(scene(name, { glyphs: 'basic' }).draw(width, { rows }));
+      // Two scenes made a few ms apart: draw both at one moment in the same 200 ms step whose card clocks, counted from
+      // each scene's own start, read the same whole second.
+      const [r, q] = [scene(name, { glyphs: 'round' }), scene(name, { glyphs: 'basic' })];
+      let at = Math.ceil(Math.max(r.now, q.now) / SCENE_STEP_MS) * SCENE_STEP_MS;
+      while (Math.floor((at - r.now) / 1000) !== Math.floor((at - q.now) / 1000)) at += SCENE_STEP_MS;
+      const round = strip(r.draw(width, { rows, now: at }));
+      const square = strip(q.draw(width, { rows, now: at }));
       assert.ok(round.includes('') && round.includes(''), name);
       assert.equal(round.split('').length, round.split('').length, `${name}: both caps`);
       assert.doesNotMatch(round, /\[[^\]]*[█▏▎▍▌▋▊▉░ ]\]|[░▒▓▯]/, `${name} ${width}x${rows}: ${round}`);
@@ -226,15 +233,69 @@ test('NO_COLOR, 256 and 16 colours, ASCII and a light ground keep the one row, w
   assert.ok(rowsOf(scene('ready').draw(140, { env: { COLORFGBG: '15;0' } })).length > 1, 'a dark ground keeps the card');
 });
 
-test('a still scene: the same state paints the same bytes at any time; only the rewind turns, one step per ten seconds', () => {
+// The scene's three rows are the last three body rows: everything above them and the bottom edge are words and frame.
+const wordRows = (out) => { const r = rowsOf(out); return [...r.slice(0, -4), r.at(-1)]; };
+
+test('R10 only the scene follows the clock: words and frame paint the same bytes at any time; the rewind turns one step per ten seconds', () => {
   for (const name of ['ready', 'idle', 'signin']) {
     const s = scene(name);
-    for (const ms of [250, 9000, 60_000]) assert.equal(s.draw(120, { now: s.now + ms }), s.draw(120), name);
+    for (const ms of [250, 9000, 60_000]) assert.deepEqual(wordRows(s.draw(120, { now: s.now + ms })), wordRows(s.draw(120)), name);
   }
   const s = scene('rewind');
   const start = Math.ceil(s.now / 10_000) * 10_000;
   assert.equal(s.draw(120, { now: start + 1 }).split('\n')[1], s.draw(120, { now: start }).split('\n')[1]);
   assert.notEqual(s.draw(120, { now: start + 10_000 }).split('\n')[1], s.draw(120, { now: start }).split('\n')[1]);
+});
+
+// Three free scene rows with words in the middle one, as the card hands them to the scene.
+const sceneRows = (width) => [Array(width).fill(null), [...Array(20).fill({ ch: 'w', fg: [1, 2, 3] }), ...Array(width - 20).fill(null)], Array(width).fill(null)];
+const paintAt = (width, time, look = 'sunset') => { const rows = sceneRows(width); const sun = paintScene(rows, { look, time }); return { sun, cells: rows.flat().map((c) => (c ? `${c.ch}${c.fg}${c.bg ?? ''}${c.b ? '!' : ''}` : '')) }; };
+const T = Date.UTC(2026, 10, 30, 9);
+
+test('R10 a frame depends only on floor(time / 200 ms): the same step paints the same cells, the next one moves', () => {
+  assert.equal(SCENE_STEP_MS, 200);
+  for (const look of ['sunset', 'amber']) {
+    for (const width of [80, 120]) {
+      assert.deepEqual(paintAt(width, T + 600, look).cells, paintAt(width, T + 799, look).cells, `${look} ${width}: one step`);
+      const moved = Array.from({ length: 10 }, (_, t) => paintAt(width, T + t * 200, look).cells.join()).filter((f, i, all) => i && f !== all[i - 1]).length;
+      assert.ok(moved >= 5, `${look} ${width}: the scene moves in most of ten steps (${moved})`);
+    }
+  }
+});
+
+test('R10 one step changes a few cells and never a word, the sun never moves, and the pace is set in seconds', () => {
+  for (const look of ['sunset', 'amber']) {
+    for (const width of [80, 120]) {
+      const first = paintAt(width, T, look);
+      let worst = 0;
+      let total = 0;
+      for (let t = 0; t < 300; t += 1) {
+        const a = paintAt(width, T + t * 200, look);
+        const b = paintAt(width, T + (t + 1) * 200, look);
+        const changed = a.cells.filter((c, i) => c !== b.cells[i]).length;
+        worst = Math.max(worst, changed);
+        total += changed;
+        assert.deepEqual(b.sun, first.sun, 'the sun stands where it stood');
+        b.cells.slice(width, width + 20).forEach((c) => assert.equal(c, 'w1,2,3', 'words win'));
+      }
+      assert.ok(worst <= 24, `${look} ${width}: at most 24 cells in one step (${worst})`);
+      // Glints run a cell a second, stars twinkle once in nine seconds, slits sink every five: well under one cell change
+      // per four columns a second, so the short step does not speed the scene up.
+      assert.ok(total / 60 < width / 4, `${look} ${width}: ${(total / 60).toFixed(1)} cell changes a second`);
+    }
+  }
+});
+
+test('R10 the card passes its clock to the scene: within one second only the scene rows change, in the amber look too', () => {
+  for (const name of ['working', 'turn']) {
+    const s = scene(name);
+    // The clocks on the card count whole seconds from the scene's own `now`, so they hold for the next 999 ms.
+    const frames = [0, 200, 400, 600, 800].map((ms) => s.draw(120, { rows: 24, now: s.now + ms }));
+    assert.ok(new Set(frames).size > 1, `${name}: the scene moves within a second`);
+    for (const f of frames) assert.deepEqual(wordRows(f), wordRows(frames[0]), `${name}: words and frame hold`);
+    const step = Math.ceil(s.now / SCENE_STEP_MS) * SCENE_STEP_MS;
+    assert.equal(s.draw(120, { rows: 24, now: step }), s.draw(120, { rows: 24, now: step + SCENE_STEP_MS - 1 }), `${name}: one step, one frame`);
+  }
 });
 
 test('colour keeps its meaning: amber while it is your turn, red on an error, bands at 70% and 90%', () => {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The status card's sunset now moves with the clock in 200 ms steps (glints on the sea, a twinkling star, the sun's slits sinking) while agy redraws the line, and rests when it does not; the sun stays put and words keep their cells.
 - lit-plan's approval question is now `Approve plan and start work? (yes / yes goal / no)`, with the goal on the next line: `yes` starts the plan with no goal, `yes goal` also arms it. A `goal: native` plan keeps `(yes / edit / no)`.
 - `lit <task>` plans lit-loop first, and every skill the task's words match joins it; only more than 8 companions or a note over 3,000 bytes is cut, and each cut is named. Workflow routes keep their own lead.
 - A planned skill must be read or skipped with `SKIP <id>: <reason>` before the turn ends; Stop holds the turn once and names it. For a moved skill only a read of the installed copy counts.

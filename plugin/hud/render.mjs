@@ -1076,7 +1076,7 @@ export function renderStatus(input, opts = {}) {
   if (sunset && width !== null && width >= CARD_MIN_WIDTH && (height === null || height >= CARD_MIN_HEIGHT)) {
     const turn = Math.floor(now / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
     const hue = look === 'rewind' ? (x, light) => hslToRgb((Math.floor(x / 2) * RAINBOW_STEP + turn) % 360, 0.8, light) : null;
-    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round, hue }).join('\n');
+    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round, hue, now }).join('\n');
   }
   const rainbow = look === 'rewind' && depth !== 'plain' ? { now } : null;
   return paint(fit(segments(data, ctx), width ?? 120, g), depth, { rainbow, amber, sunset, round });
