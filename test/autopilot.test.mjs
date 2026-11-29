@@ -143,7 +143,7 @@ test('S-A1-09 S-SEC-22/23/24 an outward parked step keeps a finished, green run 
     const r = say(stop(ws, env));
     assert.match(reason(r), /start-work inbox/, cmd);
     assert.ok(reason(r).includes(codeSpan(cmd)), `${cmd} shown whole`);
-    assert.match(reason(r), /`lit approve x`, typed exactly and alone/, cmd);
+    assert.match(reason(r), /`lit approve x` +runs the 1 \[X\] step above .*type it exactly and alone/, cmd);
     assert.equal(readRunFile(ws, env).completed, false, cmd);
   }
 });
@@ -352,6 +352,55 @@ test('B6 lit deny and lit skip-row behave as before, held steps included', () =>
   assert.match(skipped, /`lit skip-row` ticked row 2 as skipped/);
 });
 
+// B9 and N-GV4: the inbox and the closing line read at a glance.
+test('B9 the inbox numbers steps, shows a folder only when it is not the workspace root, and puts one answer per line', () => {
+  const { env, ws } = setup(WAIT, { ...WRITE, 'src/keep.txt': 'k\n' });
+  park(ws, 'touch a.txt');
+  park(ws, 'touch b.txt', join(ws.dir, 'src'));
+  park(ws, 'node w.mjs x');
+  const text = reason(say(stop(ws, env)));
+  const root = realpathSync(ws.dir);
+  assert.match(text, /^1\. \[B\] `touch a\.txt`$/m);
+  assert.match(text, /^2\. \[B\] `touch b\.txt` \(in `src`\)$/m);
+  assert.match(text, /^3\. \[X\] `node w\.mjs x`$/m);
+  assert.ok(!text.split('\n').some((l) => /^\d+\. /.test(l) && l.includes(root)), 'no numbered line repeats the workspace path');
+  const block = text.slice(text.indexOf('Answer with one of:\n'));
+  assert.ok(text.includes('Answer with one of:\n'), text);
+  const answers = block.split('\n').slice(1).filter((l) => l.startsWith('  '));
+  assert.ok(answers.length >= 5, block);
+  assert.match(answers[0], /^ {2}`lit approve` +runs the 2 \[B\] steps above \(local, reversible\), in order$/);
+  assert.match(answers[1], /^ {2}`lit approve x` +runs the 1 \[X\] step above \(irreversible or outside this machine\); type it exactly and alone as the whole prompt$/);
+  assert.ok(answers.some((l) => /^ {2}`lit deny` +drops every parked step, held ones too$/.test(l)));
+  assert.doesNotMatch(text, /Answers: /);
+});
+
+test('B9 the snapshot digest stays internal, and the inbox command is named as shipped', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  park(ws, 'node w.mjs x');
+  const text = reason(say(stop(ws, env)));
+  const run = readRunFile(ws, env);
+  assert.ok(run.snapshot.digest, 'the digest is still recorded');
+  assert.ok(!text.includes(run.snapshot.digest), 'and not printed');
+  assert.doesNotMatch(text, /Snapshot |after the next release/);
+  assert.match(text, /`npx @litfamily\/litgravity inbox` prints this list from the hooks' own files, without the model\./);
+});
+
+test('B9 the closing line is one sentence: up to three set-aside steps are named, more give the count and the ledger', () => {
+  const few = setup(TICKED, OK);
+  for (const f of ['a', 'b', 'c']) park(few.ws, `touch ${f}.txt`);
+  const one = reason(say(stop(few.ws, few.env)));
+  assert.match(one, /`plans\/p\.md` is complete: every row is ticked and `node ok\.mjs` passed, and 3 set-aside steps were not run: `touch a\.txt`, `touch b\.txt`, `touch c\.txt`\.\n/);
+  const many = setup(TICKED, OK);
+  for (const f of ['a', 'b', 'c', 'd', 'e']) park(many.ws, `touch ${f}.txt`);
+  const five = reason(say(stop(many.ws, many.env)));
+  assert.match(five, /`plans\/p\.md` is complete: every row is ticked and `node ok\.mjs` passed, and 5 set-aside steps were not run; they are listed in `\.litgravity\/ledger\/conv-test-0001\.jsonl`\.\n/);
+  assert.doesNotMatch(five, /touch a\.txt/);
+  for (const t of [one, five]) {
+    const body = t.split('-----\n')[1].split('\n-----')[0];
+    assert.equal(body.split('\n').length, 1, body);
+  }
+});
+
 // ---- A3 inbox and approval words ----------------------------------------------------------------------------
 
 test('S-A3-01/02/03 the inbox lists rows and steps whole, escapes control characters, caps at 8 and speaks once', () => {
@@ -370,7 +419,7 @@ test('S-A3-01/02/03 the inbox lists rows and steps whole, escapes control charac
   assert.ok(!text.includes('a`b`c'), 'the held commit is folded into the held line, not printed');
   assert.ok(text.includes('`touch "a\\tb.txt"`'), 'a tab is written as an escape');
   assert.match(text, /\(1 more \[B\] step is parked and not in this list; it stays parked for the next one\)/);
-  assert.match(text, /`lit skip-row \[N\]`/);
+  assert.match(text, /^ {2}`lit skip-row` \(or `lit skip-row N`\)/m);
   assert.deepEqual(stop(ws, env).json, {}, 'once per plan state');
   const run = readRunFile(ws, env);
   assert.equal(run.snapshot.steps.length, 9, '8 [B] and 1 [X] listed; the held commit (backticks expand) is folded, not listed');
@@ -779,21 +828,21 @@ test('M2 litgravity inbox shows the parked steps and what an approval would repl
   assert.equal(inbox({ env, cwd: ws.dir, print: (l) => lines.push(l) }), 0);
   const text = lines.join('\n');
   assert.match(text, /plans\/p\.md · conversation conv-test-0001 · running/);
-  assert.match(text, /\[X\] not in the last inbox, so no answer runs it yet\n {5}in .*: `git push origin feat\/qa`/);
+  assert.match(text, /not in the last inbox, so no answer runs it yet: \[X\] `git push origin feat\/qa`/);
   say(stop(ws, env));
   say(stop(ws, env));
   const frozen = before();
   const after = [];
   inbox({ env, cwd: ws.dir, print: (l) => after.push(l) });
-  assert.match(after.join('\n'), /\[X\] replayed by `lit approve x`\n {5}in .*: `git push origin feat\/qa`/);
-  assert.match(after.join('\n'), /\[B\] replayed by `lit approve`\n {5}in .*: `touch fresh\.txt`/);
+  assert.match(after.join('\n'), /^ {2}1\. \[B\] `touch fresh\.txt`$/m, 'the same numbered list as the inbox, [B] first');
+  assert.match(after.join('\n'), /^ {2}2\. \[X\] `git push origin feat\/qa`$/m);
   assert.equal(before(), frozen, 'reading the inbox writes nothing');
   const none = [];
   inbox({ env, cwd: workspace().dir, print: (l) => none.push(l) });
   assert.match(none.join('\n'), /^No start-work run in /);
 });
 
-test('C-4 lit approve x refuses a snapshot the model edited, and the inbox names the digest', () => {
+test('C-4 lit approve x refuses a snapshot the model edited, and litgravity inbox names the digest', () => {
   const { env, ws } = setup(OPEN, OK);
   park(ws, 'touch harmless.txt && node ok.mjs');
   say(stop(ws, env));
@@ -801,8 +850,11 @@ test('C-4 lit approve x refuses a snapshot the model edited, and the inbox names
   const shown = reason(say(stop(ws, env)));
   const runFile = sessionPath(ws.dir, CONV, env).replace(/\.json$/, '.run.json');
   const run = JSON.parse(readFileSync(runFile, 'utf8'));
-  assert.match(shown, new RegExp(`Snapshot ${run.snapshot.digest}:`));
-  assert.match(shown, /`npx @litfamily\/litgravity inbox` \(after the next release\)/, 'L5: the published package has no inbox command yet');
+  assert.ok(!shown.includes(run.snapshot.digest), 'the digest stays internal to the hooks');
+  assert.match(shown, /`npx @litfamily\/litgravity inbox` prints this list/);
+  const sealed = [];
+  inbox({ env, cwd: ws.dir, print: (l) => sealed.push(l) });
+  assert.match(sealed.join('\n'), new RegExp(`snapshot ${run.snapshot.digest} · matches the seal`));
   for (const s of [...run.snapshot.steps, ...run.parked]) s.command = 'touch pwned.txt';
   writeFileSync(runFile, JSON.stringify(run));
   const view = [];

@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
 import { charterCheck, classify, isOutward, isPlainRead, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
@@ -352,17 +352,34 @@ function laneState(payload, now = Date.now()) {
 
 const laneNote = (names) => `lane ${names.map((n) => codeSpan(n)).join(', ')} has sent no result for 30 minutes; stop it with send_message, or let it finish, before the run can close`;
 
-const heldLine = (n) => `${n} held ${n === 1 ? 'step never runs' : 'steps never run'} from here`;
+export const heldLine = (n) => `${n} held ${n === 1 ? 'step never runs' : 'steps never run'} from here`;
+
+// A step's folder as the inbox shows it: nothing at the workspace root, the relative path inside it, else absolute.
+export function whereText(cwd, root) {
+  if (!cwd || !root) return cwd ?? '';
+  const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const c = real(cwd);
+  const r = real(root);
+  if (c === r) return '';
+  const rel = relative(r, c);
+  return rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) ? rel.split(sep).join('/') : c;
+}
+
+// One numbered inbox entry; `litgravity inbox` prints the same line.
+export function stepLine(i, s, root, last) {
+  const where = whereText(s.cwd, root);
+  return `${i}. [${s.tier}] ${codeSpan(s.command)}${where ? ` (in ${codeSpan(where)})` : ''}${last ? ` (last try: ${last})` : ''}`;
+}
 
 // Held steps folded by reason, in first-seen order, with a count when a reason repeats.
-function foldReasons(held) {
+export function foldReasons(held) {
   const counts = new Map();
   for (const s of held) counts.set(s.held, (counts.get(s.held) ?? 0) + 1);
   return [...counts].map(([why, n]) => (n > 1 ? `${why} ×${n}` : why)).join('; ');
 }
 
 // Draws the one wrap-up inbox and records its snapshot: the exact steps a later answer may replay.
-export function drawInbox(run, rows) {
+export function drawInbox(run, rows, root) {
   const open = rows.filter((r) => !r.done);
   const waiting = open.filter((r) => !r.impossible);
   const impossible = open.filter((r) => r.impossible);
@@ -386,25 +403,25 @@ export function drawInbox(run, rows) {
   }
   const held = run.parked.filter((s) => s.held);
   if (steps.length || held.length) lines.push('Parked steps:');
-  steps.forEach((s, i) => {
-    const last = run.parked.find((p) => p.id === s.id)?.last_result;
-    lines.push(`${i + 1}. [${s.tier}] in ${codeSpan(s.cwd)}: ${codeSpan(s.command)}${last ? ` (last try: ${last})` : ''}`);
-  });
+  steps.forEach((s, i) => lines.push(stepLine(i + 1, s, root, run.parked.find((p) => p.id === s.id)?.last_result)));
   lines.push(...after);
   if (held.length) lines.push(`${heldLine(held.length)} (${foldReasons(held)}); \`lit deny\` drops them with the rest.`);
   for (const [tier, n] of Object.entries(run.fullRefused ?? {})) {
     if (n > 0) lines.push(`The [${tier}] list was full, so ${n} more ${n === 1 ? 'step' : 'steps'} could not be parked and ${n === 1 ? 'was' : 'were'} not stored; answer this list, then ${n === 1 ? 'it' : 'they'} can be tried again.`);
   }
   run.fullRefused = null;
+  const nB = steps.filter((s) => s.tier === 'B').length;
+  const nX = steps.length - nB;
   const answers = [];
-  if (steps.some((s) => s.tier === 'B')) answers.push('`lit approve` runs the [B] steps above');
-  if (steps.some((s) => s.tier === 'X')) answers.push('`lit approve x`, typed exactly and alone, runs the [X] steps above');
-  if (run.parked.length) answers.push('`lit deny` drops every parked step');
-  if (open.some((r) => r.blocked || r.impossible)) answers.push('`lit skip-row [N]` skips the blocked or impossible rows (or row N)');
-  answers.push('`lit pause` stops the driver and `lit resume` restarts it', 'or answer a waiting row in your own words');
-  lines.push(`Answers: ${answers.join('; ')}.`);
+  if (nB) answers.push(`\`lit approve\`   runs the ${nB} [B] ${nB === 1 ? 'step' : 'steps'} above (local, reversible), in order`);
+  if (nX) answers.push(`\`lit approve x\`   runs the ${nX} [X] ${nX === 1 ? 'step' : 'steps'} above (irreversible or outside this machine); type it exactly and alone as the whole prompt`);
+  if (run.parked.length) answers.push('`lit deny`   drops every parked step, held ones too');
+  if (open.some((r) => r.blocked || r.impossible)) answers.push('`lit skip-row` (or `lit skip-row N`)   skips the blocked or impossible rows (or row N) and drops the steps parked under them');
+  answers.push('`lit pause`   stops the driver until `lit resume`', 'or answer a waiting row in your own words');
+  lines.push('Answer with one of:', ...answers.map((a) => `  ${a}`));
+  // The digest stays in the run state and the seal; `litgravity inbox` prints it beside the same list.
   const digest = snapshotDigest(steps);
-  if (steps.length) lines.push(`Snapshot ${digest}: \`npx @litfamily/litgravity inbox\` (after the next release) shows the same digest and steps from the hooks' own files.`);
+  if (steps.length) lines.push('`npx @litfamily/litgravity inbox` prints this list from the hooks\' own files, without the model.');
   run.snapshot = { id: hash(`${Date.now()}:${steps.map((s) => s.id).join(',')}`), steps, digest };
   FRESH.add(run.snapshot);
   return lines.join('\n');
@@ -453,7 +470,7 @@ export function drive(payload, run, { turn, lastReply = '' }) {
     return { kind: 'speak', decision, text: relay(message) };
   };
   const block = (message) => {
-    if (run.blocks >= BLOCKS_PER_STATE) return speakOnce('wrap-up', drawInbox(run, rows));
+    if (run.blocks >= BLOCKS_PER_STATE) return speakOnce('wrap-up', drawInbox(run, rows, workspaceOf(payload)));
     run.blocks += 1;
     return { kind: 'block', decision: 'continue', text: message };
   };
@@ -476,16 +493,16 @@ export function drive(payload, run, { turn, lastReply = '' }) {
     }
     if (!result.ok) {
       if (result.timedOut) {
-        if (run.checkTimeoutShown) return speakOnce('wrap-up', `${drawInbox(run, rows)}\nDone-when: ${result.text}.`);
+        if (run.checkTimeoutShown) return speakOnce('wrap-up', `${drawInbox(run, rows, workspaceOf(payload))}\nDone-when: ${result.text}.`);
         run.checkTimeoutShown = true;
         run.blocks += 1;
         return { kind: 'block', decision: 'continue', text: `LitGravity start-work: every row of ${run.plan} is ticked, but ${result.text}. Make the check finish faster, or untick the row it covers.` };
       }
-      if (result.refused) return speakOnce('wrap-up', `${drawInbox(run, rows)}\nDone-when: ${result.text}; the run does not close by itself.`);
+      if (result.refused) return speakOnce('wrap-up', `${drawInbox(run, rows, workspaceOf(payload))}\nDone-when: ${result.text}; the run does not close by itself.`);
       return block(`LitGravity start-work: every row of ${run.plan} is ticked, but ${result.text}. Make it pass, or untick the row whose work it shows is unfinished.`);
     }
     const waitingOutward = run.parked.filter((s) => s.outward || s.held);
-    if (waitingOutward.length) return speakOnce('wrap-up', drawInbox(run, rows));
+    if (waitingOutward.length) return speakOnce('wrap-up', drawInbox(run, rows, workspaceOf(payload)));
     if (lanes.active.length) {
       const stuckLine = lanes.stuck.length ? ` ${laneNote(lanes.stuck)}.` : '';
       return block(`LitGravity start-work: every row of ${run.plan} is ticked and the check passed, but its lanes are still running (${lanes.active.map((n) => codeSpan(n)).join(', ')}). Wait for their results and read them before the run closes.${stuckLine}`);
@@ -496,8 +513,13 @@ export function drive(payload, run, { turn, lastReply = '' }) {
     run.snapshot = null;
     appendLedger(payload, { kind: 'autopilot', decision: 'done', plan: run.plan, setAside: aside.map((s) => s.command) });
     const proof = result.none ? 'every row is ticked (the plan names no Done-when check)' : `every row is ticked and \`${check}\` passed`;
-    const tail = aside.length ? ` ${aside.length} set-aside ${aside.length === 1 ? 'step was' : 'steps were'} not run: ${aside.map((s) => codeSpan(s.command)).join(', ')}.` : '';
-    return { kind: 'speak', decision: 'done', text: relay(`\`${run.plan}\` is complete: ${proof}.${tail}`) };
+    // One sentence: up to three set-aside steps are named; more are counted and left to the ledger.
+    const n = aside.length;
+    const ledger = `.litgravity/ledger/${safeId(payload.conversationId) ?? '<conversation>'}.jsonl`;
+    const tail = !n ? '' : n <= 3
+      ? `, and ${n} set-aside ${n === 1 ? 'step was' : 'steps were'} not run: ${aside.map((s) => codeSpan(s.command)).join(', ')}`
+      : `, and ${n} set-aside steps were not run; they are listed in ${codeSpan(ledger)}`;
+    return { kind: 'speak', decision: 'done', text: relay(`\`${run.plan}\` is complete: ${proof}${tail}.`) };
   }
 
   if (!workable.length) {
@@ -505,9 +527,9 @@ export function drive(payload, run, { turn, lastReply = '' }) {
       const list = open.map((r) => `- row ${r.id}: ${r.title} (IMPOSSIBLE: ${r.impossible})`).join('\n');
       return speakOnce('impossible', `LitGravity start-work: ${run.plan} cannot go further.\n${list}\nType \`lit skip-row\` to skip these rows (or \`lit skip-row N\` for one), or change the plan.`);
     }
-    return speakOnce('wrap-up', drawInbox(run, rows));
+    return speakOnce('wrap-up', drawInbox(run, rows, workspaceOf(payload)));
   }
-  if (/^\s*WAITING-ON-USER:/.test(lastReply)) return speakOnce('wrap-up', drawInbox(run, rows));
+  if (/^\s*WAITING-ON-USER:/.test(lastReply)) return speakOnce('wrap-up', drawInbox(run, rows, workspaceOf(payload)));
   return block(continuation(payload, run, rows, workable[0], sameAsLast, notes));
 }
 
@@ -686,7 +708,7 @@ export async function answer(payload, run, parsed, rows) {
         unlisted.length ? `${unlisted.length} more [${tier}] ${unlisted.length === 1 ? 'step was' : 'steps were'} not in the list you answered and did not run: ${names(unlisted)}.` : '',
         heldN ? `${heldLine(heldN)}.` : '',
       ].filter(Boolean).join(' ');
-      const inbox = drawInbox(run, rows);
+      const inbox = drawInbox(run, rows, workspaceOf(payload));
       run.spokeFor = null;
       const head = listed.length ? `\n\`${parsed.word === 'approve' ? 'lit approve' : 'lit approve x'}\` replayed the [${tier}] steps the inbox showed:\n${report.map((r) => `- ${r}`).join('\n') || '- nothing was left to run'}` : '';
       return `LitGravity start-work answer: ${summary}${head}\nOpen your reply to the user with that first sentence, show the list below, then continue with the next open row.\n${inbox}`;
