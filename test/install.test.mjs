@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sandbox, collect, agyCalls, walk, PLUGIN } from './helpers.mjs';
-import { install } from '../lib/install.mjs';
+import { install, update } from '../lib/install.mjs';
+import { checkUpdate } from '../lib/update-check.mjs';
+import { packageVersion } from '../lib/bundle.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { paths } from '../lib/paths.mjs';
 import { bundleHashes, OWNER_FILE, destState } from '../lib/bundle.mjs';
@@ -311,4 +313,70 @@ test('uninstall in a terminal asks first and removes nothing on no', async () =>
   assert.equal(await uninstall({ env, flags: {}, cwd, interactive: true, ask: async (q) => { asked.push(q); return false; }, print: out.print }), 0);
   assert.equal(asked.length, 1);
   assert.ok(existsSync(join(cwd, '.agents', 'plugins', 'litgravity')));
+});
+
+// B12: `update` asks the registry each time. The registry is a stub; no test reaches the network.
+function cliOnPath(version) {
+  const root = mkdtempSync(join(tmpdir(), 'litgravity-cli-'));
+  const pkg = join(root, 'lib', 'node_modules', '@litfamily', 'litgravity');
+  mkdirSync(join(pkg, 'bin'), { recursive: true });
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@litfamily/litgravity', version }));
+  writeFileSync(join(pkg, 'bin', 'litgravity.mjs'), '');
+  mkdirSync(join(root, 'bin'));
+  symlinkSync(join(pkg, 'bin', 'litgravity.mjs'), join(root, 'bin', 'litgravity'));
+  return join(root, 'bin');
+}
+const registry = (latest, calls = []) => async (opts) => { calls.push(opts); return { latest }; };
+const runUpdate = async (env, cwd, latestOf) => {
+  const out = collect();
+  const code = await update({ env, flags: { yes: true, scope: 'project' }, cwd, print: out.print, latestOf });
+  return { code, text: out.text() };
+};
+
+test('B12 checkUpdate skips the day cache when asked fresh, and the default fetch stays off in tests', async () => {
+  const { env } = sandbox();
+  const p = paths(env);
+  mkdirSync(join(p.updateCache, '..'), { recursive: true });
+  writeFileSync(p.updateCache, JSON.stringify({ latest: '0.0.1', checkedAt: Date.now() }));
+  const fetchLatest = async () => '1.2.3';
+  assert.deepEqual(await checkUpdate(env, { fetchLatest }), { latest: '0.0.1' }, 'the cache answers within a day');
+  assert.deepEqual(await checkUpdate(env, { fresh: true, fetchLatest }), { latest: '1.2.3' }, 'fresh asks again');
+  assert.equal(JSON.parse(readFileSync(p.updateCache, 'utf8')).latest, '1.2.3');
+  assert.deepEqual(await checkUpdate(env, { fresh: true }), { latest: null }, 'LITGRAVITY_NO_UPDATE_CHECK keeps the network out');
+});
+
+test('B12 update asks the registry fresh, names what it found, and never reinstalls an older copy of itself', async () => {
+  const { env } = sandbox();
+  const cwd = project();
+  const calls = [];
+  const r = await runUpdate(env, cwd, registry('99.0.0', calls));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].fresh, true);
+  assert.match(r.text, /the npm registry has @litfamily\/litgravity 99\.0\.0/);
+  assert.match(r.text, new RegExp(`this copy is ${packageVersion().replace(/\./g, '\\.')}, older than 99\\.0\\.0, so it does not install itself`));
+  assert.match(r.text, /npx @litfamily\/litgravity@latest install/);
+  assert.equal(r.code, 1);
+  assert.ok(!existsSync(join(cwd, '.agents', 'plugins', 'litgravity')), 'nothing was installed');
+});
+
+test('B12 update closes with one line on whether the CLI on PATH and the installed plugin match, and what to type', async () => {
+  const v = packageVersion();
+  const { env } = sandbox();
+  const cwd = project();
+  const same = await runUpdate({ ...env, PATH: `${cliOnPath(v)}:${env.PATH}` }, cwd, registry(v));
+  assert.equal(same.code, 0, same.text);
+  assert.match(same.text, new RegExp(`the npm registry has @litfamily/litgravity ${v.replace(/\./g, '\\.')}`));
+  assert.match(same.text.trim().split('\n').at(-1), new RegExp(`^The litgravity CLI on PATH \\(${v.replace(/\./g, '\\.')}\\) and the installed plugin \\(${v.replace(/\./g, '\\.')}\\) match\\.$`));
+  const older = await runUpdate({ ...env, PATH: `${cliOnPath('0.0.9')}:${env.PATH}` }, cwd, registry(v));
+  assert.match(older.text.trim().split('\n').at(-1), new RegExp(`^The litgravity CLI on PATH \\(0\\.0\\.9\\) is older than the installed plugin \\(${v.replace(/\./g, '\\.')}\\); type npm install -g @litfamily/litgravity@latest$`));
+  const offline = await runUpdate({ ...env, PATH: `${cliOnPath(v)}:${env.PATH}` }, cwd, registry(null));
+  assert.equal(offline.code, 0);
+  assert.match(offline.text, /could not reach the npm registry/);
+});
+
+test('B12 install keeps its output: no registry line', async () => {
+  const { env } = sandbox();
+  const r = await run(env, { yes: true, scope: 'project' }, project());
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.text, /npm registry|CLI on PATH/);
 });

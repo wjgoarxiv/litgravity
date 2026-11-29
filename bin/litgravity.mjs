@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises';
-import { install } from '../lib/install.mjs';
+import { install, update } from '../lib/install.mjs';
 import { runAgentFileConfig, runAgentFileProject } from '../lib/agent-file.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { doctor } from '../lib/doctor.mjs';
@@ -25,7 +25,7 @@ Are you an agent? Run ${COMMAND} install --agent and follow what it prints.
 
 Commands
   install      Copy the plugin into agy's plugin folder (user scope by default) and validate it
-  update       The same as install: replaces the copy in place and keeps your settings
+  update       Asks the npm registry, then installs like install (keeps your settings); an older copy points to @latest
   doctor       Check install state, agy version, hooks, skills, agents and host tools
   status       Short version of doctor plus an update check
   models       List the models and efforts your agy offers
@@ -99,7 +99,7 @@ async function main() {
     case 'install':
     case 'update': {
       const cards = openCards({ env, flags });
-      return install({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, banner, cards, tty });
+      return (command === 'update' ? update : install)({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, banner, cards, tty });
     }
     case 'uninstall': {
       const cards = openCards({ env, flags });

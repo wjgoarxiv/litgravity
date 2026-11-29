@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { sandbox, collect } from './helpers.mjs';
 import { install } from '../lib/install.mjs';
 import { doctor } from '../lib/doctor.mjs';
+import { paths } from '../lib/paths.mjs';
+import { OWNER_FILE, packageVersion } from '../lib/bundle.mjs';
 
 const cwdOf = () => mkdtempSync(join(tmpdir(), 'litgravity-proj-'));
 async function installAt(env, scope, cwd) {
@@ -117,4 +119,21 @@ test('doctor runs the hook smoke with the environment it was given, never the ca
   const r = await check({ ...env, LITGRAVITY_HOOK_TRACE: trace }, cwd);
   assert.match(r.text, /PASS hook smoke/);
   assert.ok(existsSync(trace) && readFileSync(trace, 'utf8').trim().split('\n').length >= 6, 'every smoked hook saw the sandbox env');
+});
+
+test('B12 the version mismatch row says which side is older and what to type', async () => {
+  const { env } = sandbox();
+  const cwd = cwdOf();
+  await installAt(env, 'user', cwd);
+  const owner = join(paths(env, cwd).userPlugin, OWNER_FILE);
+  const v = packageVersion().replace(/\./g, '\\.');
+  const setVersion = (version) => writeFileSync(owner, JSON.stringify({ ...JSON.parse(readFileSync(owner, 'utf8')), version }));
+  setVersion('0.0.1');
+  const old = await check(env, cwd);
+  assert.match(old.text, new RegExp(`WARN plugin user.*the installed plugin \\(0\\.0\\.1\\) is older than this package \\(${v}\\)`));
+  assert.match(old.text, /npx @litfamily\/litgravity@latest install/);
+  setVersion('99.0.0');
+  const ahead = await check(env, cwd);
+  assert.match(ahead.text, new RegExp(`WARN plugin user.*this package \\(${v}\\) is older than the installed plugin \\(99\\.0\\.0\\)`));
+  assert.match(ahead.text, /npx @litfamily\/litgravity@latest doctor/);
 });
