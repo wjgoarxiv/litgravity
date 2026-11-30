@@ -19,7 +19,7 @@
 // records a consent whose condition is `<check>` exits 0 and the objective is done, and the same yes arms it, with no
 // start-work run. See offerLoopGoal and proposeLoopGoal.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { answerChoices, answerGuide } from './goal-guide.mjs';
 import { join } from 'node:path';
@@ -218,8 +218,22 @@ export const writeGoalRecord = (workspace, name, value) => {
   return true;
 };
 
+/**
+ * Takes a record away and answers true for exactly one caller. The record is moved to a name only this caller holds and that
+ * name is deleted afterwards: a plain delete is not exclusive on macOS (two simultaneous callers can both see it succeed),
+ * and a read followed by a delete lets both read it. A caller whose move finds the record gone lost; it must act as if
+ * the record had never been there.
+ */
 export const dropGoalRecord = (workspace, name) => {
-  try { unlinkSync(join(goalDir(workspace), `${name}.json`)); } catch { /* already gone */ }
+  const file = join(goalDir(workspace), `${name}.json`);
+  const mine = `${file}.claimed-${process.pid}-${randomBytes(6).toString('hex')}`;
+  try {
+    renameSync(file, mine);
+  } catch {
+    return false;
+  }
+  try { unlinkSync(mine); } catch { /* the unique name is never read again */ }
+  return true;
 };
 
 const setStatus = (workspace, kind, line, now) => writeGoalRecord(workspace, 'status', { kind, line, at: new Date(now).toISOString() });
@@ -246,7 +260,7 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
   const offered = !withGoal && typeof consent.offer === 'string';
   if (answer === 'yes goal' && !offered) return null;
   if (answer === 'edit') return { line: withGoal ? STATUS.edit(consent.condition) : STATUS.editStart(), start: null };
-  dropGoalRecord(workspace, 'consent');
+  if (!dropGoalRecord(workspace, 'consent')) return null;
   if (answer === 'no') {
     setStatus(workspace, 'declined', STATUS.declined(), now);
     return { line: STATUS.declined(), start: null };
@@ -278,7 +292,7 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
 // turn) leaves it alone, so a repeated call for that turn cannot spend it.
 const answerLoopConsent = (workspace, consent, answer, conversationId, now, turnId) => {
   if (Number.isInteger(turnId) && consent.turnId === turnId) return null;
-  dropGoalRecord(workspace, 'consent');
+  if (!dropGoalRecord(workspace, 'consent')) return null;
   if (!consentIsLive(consent, now) || consent.plan !== null || !LOOP_GOAL_ROUTES.has(consent.route) || GOAL_NEVER.has(consent.route)) return null;
   if (answer === 'no') {
     const line = STATUS.skipped('you answered no');
@@ -314,7 +328,7 @@ export const stampConsent = (workspace, conversationId, now = Date.now(), { maxA
 export const cancelOwnedGoal = (workspace, now = Date.now()) => {
   const owner = readGoalRecord(workspace, 'owner');
   if (!owner || owner.hash !== conditionHash(owner.condition)) return null;
-  dropGoalRecord(workspace, 'owner');
+  if (!dropGoalRecord(workspace, 'owner')) return null;
   setStatus(workspace, 'cancelled', STATUS.cancelled(owner.condition), now);
   return STATUS.cancelled(owner.condition);
 };
@@ -334,7 +348,7 @@ export const advisoryCheck = (workspace, { run = spawnSync, now = Date.now(), ti
   const { result } = runCheck(workspace, owner.check, timeoutMs, run);
   if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { state: 'slow', owner };
   if (result.status !== 0) return { state: 'failing', exit: result.status, owner };
-  dropGoalRecord(workspace, 'owner');
+  if (!dropGoalRecord(workspace, 'owner')) return null;
   setStatus(workspace, 'met', STATUS.met(owner.condition), now);
   return { state: 'met', owner, line: STATUS.met(owner.condition) };
 };
@@ -348,7 +362,7 @@ export const sweepGoal = (workspace, now = Date.now()) => {
   const loop = owner.kind === 'loop';
   const planGone = !loop && (typeof owner.plan !== 'string' || !existsSync(join(workspace, owner.plan)));
   if (!(planGone || !Number.isFinite(age) || age > (loop ? LOOP_OWNER_MAX_AGE_MS : OWNER_MAX_AGE_MS))) return null;
-  dropGoalRecord(workspace, 'owner');
+  if (!dropGoalRecord(workspace, 'owner')) return null;
   setStatus(workspace, 'swept', STATUS.swept(owner.condition), now);
   return STATUS.swept(owner.condition);
 };

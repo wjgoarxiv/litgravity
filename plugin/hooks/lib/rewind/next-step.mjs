@@ -11,6 +11,7 @@
 // is typed as `lit approve` when the run asks for it; agy keeps no record of a pending one for a
 // brief to offer.
 
+import { randomBytes } from 'node:crypto';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { safeId } from '../common.mjs';
@@ -54,12 +55,20 @@ export const isGoPrompt = (prompt) => typeof prompt === 'string' && prompt.lengt
 export const NEXT_STEP_MAX_AGE_MS = 30 * 60_000;
 const KINDS = new Set(['resume-frame', 'continue-work', 'start-plan', 'none']);
 
+// The record is consumed by whoever moves it to a name of their own first: a plain delete is not exclusive on macOS, and a read followed
+// by a delete lets two simultaneous `go` turns both read it. A caller whose move finds the record gone gets nothing.
 export const takeNextStep = (root, conversationId, now = Date.now()) => {
   const path = nextStepPath(root, conversationId);
   if (!path) return null;
+  const mine = `${path}.taken-${process.pid}-${randomBytes(6).toString('hex')}`;
+  try {
+    renameSync(path, mine);
+  } catch {
+    return null;
+  }
   let text;
   try {
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const fd = openSync(mine, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = fstatSync(fd);
       if (!stat.isFile() || stat.size > 16_384) return null;
@@ -70,7 +79,7 @@ export const takeNextStep = (root, conversationId, now = Date.now()) => {
   } catch {
     return null;
   } finally {
-    try { unlinkSync(path); } catch { /* nothing to consume */ }
+    try { unlinkSync(mine); } catch { /* the unique name is never read again */ }
   }
   try {
     const record = JSON.parse(text);
