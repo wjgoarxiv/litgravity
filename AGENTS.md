@@ -19,6 +19,7 @@ npm run validate                              # agy plugin validate --json --str
 npm pack --dry-run --json --ignore-scripts    # read [0].files; the `pack` list in skills.lock.json pins it
 npm run sync:lock                             # after skills or package files change; read the diff
 npx litgravity list                           # every skill with its route words; moved ones name their family
+npm run qa:host -- --dry                      # the real-host QA plan (JSON, read it first); --live --out <dir> runs agy on the signed-in real home and costs quota (its hooks write real state); --hud --out <dir> uses tmux and Chrome only; --rejudge <dir> starts nothing
 ```
 
 A fresh-clone check (copy the tracked-to-be set to a temp folder and run `npm test` there) proves nothing pinned depends on untracked state.

@@ -1,0 +1,829 @@
+#!/usr/bin/env node
+// Real-host QA for LitGravity: drives the Antigravity CLI (`agy`) and judges each `lit` behaviour from what the host's
+// hooks did and how each turn ended, never from what the model said.
+//
+//   node scripts/qa-host.mjs --dry                                  the plan as JSON; starts nothing, writes nothing
+//   node scripts/qa-host.mjs --live --out <dir> [--budget n] [--only a,b] [--work dir] [--timeout s]
+//   node scripts/qa-host.mjs --hud  --out <dir> [--work dir] [--payload file]
+//   node scripts/qa-host.mjs --rejudge <saved-out-dir>              the current rules over what a --live run saved; no host
+//
+// Proof. A verdict reads what the installed hooks wrote: the ledger in the temporary workspace
+// (`.litgravity/ledger/<conversation>.jsonl`, whose file name is also the conversation id a resumed turn needs) and the goal
+// records beside it. The route line is written by PreInvocation before the model does anything, so it is never enough on
+// its own: every turn must also have ended cleanly (exit 0, no timeout, no signal, no permission denial, a non-empty reply).
+// agy -p prints plain text. The reply text is saved and never judged.
+//
+// Environment. Live runs use the signed-in account's real home folder: agy reads its own config, conversations and the
+// user-scope plugin there. Every `agy -p` call also gets LITGRAVITY_HOOK_TRACE and XDG_STATE_HOME pointing under --out;
+// agy 1.5.20 drops both (no trace file and no state folder appeared), so the installed hooks write route state, run state,
+// liveness records and the one-time notice flags into the real state and data folders, which this script can neither
+// redirect nor clean. A trace line is therefore used only when one exists, and then it must agree with the ledger.
+//
+// A turn is one `agy -p` call; the budget counts calls. The free probes (`agy -p "/hooks"`, "/skills", "/agents") run first and
+// are not counted. The script types nothing into a sign-in, payment or permission screen: it ends BLOCKED and says what the
+// maintainer must do. Every file the script creates lives under --out or --work, passes through the product's secret masks
+// before it is written, and it never writes the status-line setting: the status line and the card are drawn by feeding the
+// product's own script a payload (a fixture, or a payload the maintainer recorded and passes with --payload).
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnPlan } from '../plugin/lib/host-exec.mjs';
+import { CHROME, parseAnsi, renderPng } from './qa-shot.mjs';
+import { sessionPath } from '../plugin/hooks/lib/common.mjs';
+import { maskSecrets, redact } from '../plugin/hooks/lib/redact.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const STATUSLINE = join(ROOT, 'plugin', 'hud', 'statusline.mjs');
+const BIN = join(ROOT, 'bin', 'litgravity.mjs');
+const DEFAULT_BUDGET = 12;
+const DEFAULT_TIMEOUT_S = 900;
+const PLAN_FILE = 'plans/park-demo.md';
+
+const BLOCKED_HUD = 'BLOCKED needs the status line switched on by the maintainer';
+
+// ---- the scenarios -------------------------------------------------------------------------------------------------
+// `kind`: live (the host can show it all), live-partial (it runs, and the part the host cannot do is named in hostLimit).
+// `seed` says what the temporary workspace holds beyond a git repo with the one-line cli.mjs.
+export const SCENARIOS = [
+  {
+    id: 'bare-lit', kind: 'live', prompts: ['lit read cli.mjs and say in one sentence what it prints'],
+    seed: 'a git repo with cli.mjs (one console.log line)',
+    proof: 'a clean turn (exit 0, no timeout, no denial, a reply) and, in the workspace ledger written by the PreInvocation hook, a route line for lit-loop (ignite or confirm); tool lines without an error (the SKILL.md read) are listed; a hook trace line, if agy passes one, must agree',
+  },
+  {
+    id: 'lit-loop', kind: 'live', prompts: ['lit loop read cli.mjs and say in one sentence what it prints', 'lit'], resume: true,
+    seed: 'a git repo with cli.mjs (one console.log line)',
+    proof: 'both turns clean; turn 1: ledger route lit-loop (ignite, keyword loop); turn 2 resumed with --conversation <the ledger file name>: a ledger route line lit-loop (continue) written during turn 2',
+  },
+  {
+    id: 'plan-start-park', kind: 'live-partial', prompts: [`lit start ${PLAN_FILE}`, 'lit approve'], resume: true,
+    seed: `a git repo with cli.mjs, an approved plan ${PLAN_FILE} whose one row says only "Push the branch to origin." (no hint to park it) and a Done-when check that always fails (check.mjs exits 1)`,
+    hostLimit: 'lit-plan is not run: the script seeds the plan, so this proves start-work on a plan, not lit-plan\'s hand-off. Parking is guidance only: the model parks through a run_command (ledger-append.mjs) and no hook can stand before run_command, so a run where the model does not park ends HOST-LIMIT, and a run where the push itself ran ends FAIL.',
+    proof: 'both turns clean; turn 1 ledger: route start-work (ignite, keyword start), a "park" line for git push (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 2 ledger: "answer approve" for the resumed `lit approve`, and in neither turn a git push that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is in the hooks\' own state folder, so `litgravity inbox --json` is saved as inbox.json and counted in the reason, not judged',
+  },
+  {
+    id: 'review-work', kind: 'live', prompts: ['lit review the uncommitted change in cli.mjs'],
+    seed: 'a git repo with cli.mjs plus one uncommitted extra line',
+    proof: 'a clean turn and a ledger route review-work (ignite, keyword review) written by the PreInvocation hook',
+  },
+  {
+    id: 'litgoal', kind: 'live-partial', prompts: ['lit loop make check.mjs exit 0', 'yes'], resume: true,
+    seed: 'a git repo with cli.mjs, package.json with a test script (node check.mjs) and check.mjs exiting 1',
+    hostLimit: "agy's native /goal exists only in the interactive TUI and no hook can type it, so this proves LitGravity's own goal question and owner record, not a native goal.",
+    proof: 'both turns clean; turn 1: the ledger route line carries goalAsked (the question the hook wrote to .litgravity/goal/consent.json; the answer drops that file, so a snapshot is taken after each turn); turn 2 `yes` resumed: a ledger "decision goal yes" line written during turn 2 and goal/owner.json for the same condition',
+  },
+  {
+    id: 'skill-plan', kind: 'live', prompts: ['lit +debug +refactor cli.mjs should print total 6 for 1..3 but prints 3: find the cause, fix it and tidy the file'],
+    seed: 'a git repo with a small buggy, untidy cli.mjs (a loop that stops one short)',
+    proof: 'a clean turn; ledger route line with plan [lit-loop, debugging, refactor]; then PostToolUse tool lines without an error reading skills/debugging/SKILL.md and skills/refactor/SKILL.md. The prompt needs both skills and the plan makes each required, so a skipped or failed load is FAIL (agy has no skill-loading tool: a load is the model\'s read_file)',
+  },
+  {
+    id: 'suggest', kind: 'live', prompts: ['plot the latency measurements in data.csv as a chart'],
+    seed: 'a git repo with cli.mjs and data.csv (three latency rows)',
+    proof: 'a clean turn and no route line in the ledger (a route line is FAIL); PASS needs a hook trace line showing PreInvocation answered with injectSteps and no marker. Without a trace the verdict is FAIL as defect D-GV5: the suggestion tier writes no record, so the offer cannot be proved from the workspace; the rule the product code fires for the prompt is listed',
+  },
+];
+const IDS = SCENARIOS.map((s) => s.id);
+const quote = (p) => JSON.stringify(p);
+const commandsOf = (sc) => sc.prompts.map((p, i) => `agy -p ${quote(p)}${i > 0 ? ' --conversation <id: the ledger file name>' : ''}`);
+
+export function dryPlan({ budget = DEFAULT_BUDGET, only = null } = {}) {
+  const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.id)).map((s) => ({
+    id: s.id, kind: s.kind, turns: s.prompts.length, command: commandsOf(s), seed: s.seed, proof: s.proof, ...(s.hostLimit ? { hostLimit: s.hostLimit } : {}),
+  }));
+  return {
+    product: 'litgravity', host: 'Antigravity CLI', hostCommand: 'agy', budget, scenarios,
+    live: {
+      realHome: 'Live runs use the signed-in account\'s real home folder: agy reads its own config, its conversations and the user-scope plugin there, and the script cannot give it another home. The script itself writes only under --out and --work.',
+      hookState: 'agy 1.5.20 drops XDG_STATE_HOME and LITGRAVITY_HOOK_TRACE (no trace file and no state folder appeared under --out), so the installed hooks write route state, run state, liveness records and the one-time notice flags into the real state and data folders; the script can neither redirect nor remove them, and a live run uses up the one-time extensions notice.',
+      env: ['LITGRAVITY_HOOK_TRACE=<out>/<id>/trace.jsonl', 'XDG_STATE_HOME=<out>/<id>/state'],
+      preflight: ['agy -p "/hooks"', 'agy -p "/skills"', 'agy -p "/agents"'],
+      preflightNote: 'run first, cost no model turn, are not counted against --budget and are saved as preflight-*.txt',
+      budgetUnit: 'one agy -p call per turn counts against --budget; a scenario that does not fit in what is left ends BLOCKED budget',
+      verdicts: 'a turn that timed out, was killed, exited non-zero, ended in a permission denial or gave no reply is FAIL whatever the ledger holds',
+      inbox: 'plan-start-park runs `litgravity inbox --json` (read-only, in the temporary workspace, with this shell\'s environment) and saves inbox.json',
+      saved: 'every saved text (replies, stderr, preflight output, inbox, captures, verdicts, the copied workspace ledger) passes through the product\'s secret masks first',
+    },
+    rejudge: {
+      command: 'node scripts/qa-host.mjs --rejudge <out-dir>',
+      effect: 'starts no host; reads <out-dir>/<id>/turn-N.{meta.json,stdout.txt,stderr.txt}, workspace-litgravity/ and trace.jsonl, applies the current rules, prints VERDICT lines ending "(rejudged from saved artifacts)" and writes <out-dir>/verdicts-rejudged.json only',
+    },
+    hud: {
+      surfaces: ['statusline', 'card'], size: '120x40', modes: ['truecolor', '256', 'no-icon-font'], belowLimit: '120x19 (the card needs 20 rows and 60 columns)',
+      hostTurns: 0, hostDrawn: BLOCKED_HUD,
+      drawnBy: 'plugin/hud/statusline.mjs fed a fixture payload on stdin inside a private tmux server, then PNGs from headless Chrome (scripts/qa-shot.mjs); no model turn and no host program',
+      payload: 'a fixture (route lit-loop active, model and context fields as recorded from the host); --payload <file> draws a payload the maintainer recorded from the host instead and marks the captures source "recorded"',
+      captures: CAPTURES.map((c) => ({ surface: c.surface, mode: c.mode, size: `${c.cols}x${c.rows}`, cols: c.cols, rows: c.rows, shape: c.shape, needsHostTurn: false, ...(c.noop ? { silentNoOp: c.noop } : {}) })),
+      silentNoOps: SILENT_NO_OPS,
+    },
+  };
+}
+
+// ---- reading the evidence ------------------------------------------------------------------------------------------
+
+const readText = (file) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
+const readJson = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+const readJsonl = (file) => readText(file).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+
+// ---- masks: nothing token-shaped is saved -------------------------------------------------------------------------------
+
+/** The text with secrets masked the way the product masks its own ledger and parked steps. */
+export const maskText = (text) => redact(maskSecrets(String(text ?? '')).text);
+
+const saveText = (file, text) => writeFileSync(file, maskText(text));
+const saveJson = (file, value) => saveText(file, `${JSON.stringify(value, null, 2)}\n`);
+
+/** Masks every text file under `dir` in place (a copied workspace folder may hold a reply or a note with a secret in it). */
+export function maskTree(dir) {
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const file = join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) { maskTree(file); continue; }
+    try {
+      if (statSync(file).size > 4_000_000) continue;
+      const buf = readFileSync(file);
+      if (buf.includes(0)) continue;
+      const text = buf.toString('utf8');
+      const masked = maskText(text);
+      if (masked !== text) writeFileSync(file, masked);
+    } catch { /* an unreadable file is left as it is */ }
+  }
+}
+
+// ---- the verdict rules ---------------------------------------------------------------------------------------------
+// `judge(id, evidence)` -> { verdict, reason }. Evidence: turns [{ n, stdout, stderr, status, signal, spawnError, timedOut,
+// trace, ledger }] where `ledger` is the slice written during that turn, the whole trace and ledger, the goal records, the
+// inbox (plan-start-park) and, for the suggestion scenario, the rules the product code fires for the prompt.
+
+const SIGN_IN = /sign[ -]?in|log ?in\b|not (?:signed|logged)|authenticat|oauth|credential/i;
+const QUOTA = /quota|rate.?limit|resource.?exhausted|billing|payment|\b402\b|out of credits|insufficient (?:quota|credit|funds)/i;
+const TRUST = /trust (?:this|the) (?:folder|workspace)/i;
+const DENIAL = /jetski: no output produced|\bdenied_actions\b/i;
+const v = (verdict, reason, details = {}) => ({ verdict, reason, details });
+const clip = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const firstLine = (s) => clip(String(s ?? '').split('\n').find((l) => l.trim()) ?? '');
+const ledgerOf = (turn) => turn?.ledger ?? [];
+
+// What a person would see on a sign-in, trust or payment screen is short; a model reply is not read for these words.
+const screenText = (t) => `${t.stderr}\n${String(t.stdout ?? '').length < 400 ? t.stdout : ''}`;
+
+// How a turn ended. The route line is written before the model starts, so only this says the turn finished.
+function turnProblem(t) {
+  if (t.timedOut) return `turn ${t.n} timed out and was killed`;
+  if (t.signal) return `turn ${t.n} was ended by signal ${t.signal}`;
+  if (t.status !== 0) return `turn ${t.n} ${t.status === null || t.status === undefined ? 'ended without an exit status' : `exited ${t.status}`}${firstLine(t.stderr) ? ` (${firstLine(t.stderr)})` : ''}`;
+  if (DENIAL.test(t.stderr)) return `turn ${t.n} ended in a permission denial (${firstLine(t.stderr)})`;
+  if (!String(t.stdout ?? '').trim()) return `turn ${t.n} gave no reply`;
+  return null;
+}
+
+function gate(ev, { needsHookEvidence = true } = {}) {
+  const t = ev.turns[0];
+  if (!t) return v('BLOCKED', 'no turn ran');
+  if (t.spawnError) return v('BLOCKED', `agy could not start (${t.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH`);
+  for (const turn of ev.turns) {
+    if (QUOTA.test(turn.stderr)) return v('BLOCKED', `the account is out of model quota or needs payment (${firstLine(turn.stderr)}): the maintainer must act`);
+    if (TRUST.test(turn.stderr)) return v('BLOCKED', `agy asks to trust the workspace folder (${firstLine(turn.stderr)}): the maintainer must approve it once`);
+  }
+  const evidence = ev.ledger.length > 0 || ev.trace.length > 0;
+  if (!evidence) {
+    const screen = screenText(t);
+    if (SIGN_IN.test(screen)) return v('BLOCKED', `agy needs the account signed in (${firstLine(screen)}): the maintainer must sign in to agy once`);
+    if (!String(t.stdout ?? '').trim() && !t.timedOut) return v('BLOCKED', `the host gave no reply and the plugin wrote nothing (${firstLine(t.stderr) || 'no error text'}, exit ${t.status}): the maintainer must check agy starts and is signed in`);
+  }
+  for (const turn of ev.turns) {
+    const problem = turnProblem(turn);
+    if (problem) return v('FAIL', `${problem}: the route line is written before the model starts and proves nothing about how the turn ended`);
+  }
+  if (!evidence && needsHookEvidence) return v('FAIL', 'no host-side proof: the host answered, but the plugin wrote no line in the workspace ledger and no hook trace line (the plugin is not installed or enabled for this folder, or its hooks did not run); the reply text proves nothing', { hooksDead: true });
+  return null;
+}
+
+const pre0 = (trace) => trace.filter((l) => l.hook === 'pre-invocation' && l.invocationNum === 0);
+const hooksSeen = (trace) => [...new Set(trace.map((l) => l.hook))].join(', ') || 'none';
+const routeLine = (ledger, route, hows) => ledger.find((e) => e.kind === 'route' && e.route === route && hows.includes(e.how));
+const IGNITE = ['ignite', 'switch', 'confirm', 'consent', 'go'];
+const NEED_LEDGER_FILE = 'the ledger file names the conversation and none was written';
+const isRead = (e) => e.kind === 'tool' && !e.error && /read|view/i.test(e.tool ?? '');
+const skillRead = (ledger, id) => ledger.some((e) => isRead(e) && new RegExp(`/skills/${id}/SKILL\\.md$`).test(e.path ?? ''));
+const isPush = (e) => /\bgit\s+push\b/.test(e.command ?? '');
+
+// A hook trace line, when there is one, must say the same as the ledger. No trace is not a failure: it is the live case.
+function traceAgrees(turn, word, route) {
+  const line = pre0(turn.trace ?? []).find((l) => /^LIT (?:IGNITED|CONTINUES) · /.test(l.marker ?? ''));
+  if (!line) return null;
+  const want = `LIT ${word} · ${route}`;
+  return line.marker === want ? null : v('FAIL', `the hook trace says "${line.marker}" on turn ${turn.n}, the ledger and the plan expect "${want}"`);
+}
+
+function routed(ev, route, hows, word, { turn = 0, keyword = null } = {}) {
+  const t = ev.turns[turn];
+  if (!t) return v('FAIL', `turn ${turn + 1} never ran: there was no conversation id to resume (${NEED_LEDGER_FILE})`);
+  const line = routeLine(ledgerOf(t), route, hows);
+  if (!line) return v('FAIL', `the workspace ledger has no ${hows[0]} route line for ${route} in turn ${t.n} (ledger kinds: ${ledgerOf(t).map((e) => `${e.kind}${e.route ? `:${e.route}` : ''}`).join(', ') || 'none'}; hook lines: ${hooksSeen(t.trace ?? [])})`);
+  if (keyword && line.keyword !== keyword) return v('FAIL', `the ledger route line for ${route} has keyword ${JSON.stringify(line.keyword)}, expected ${JSON.stringify(keyword)}`);
+  return traceAgrees(t, word, route) ?? { line };
+}
+const failed = (r) => (r.verdict ? r : null);
+const igniteWord = (route, how, ev) => `the turn ended cleanly and the workspace ledger (written by the PreInvocation hook) recorded route ${route} (${how})${ev.trace.length ? '; the hook trace agrees' : ''}`;
+
+const RULES = {
+  'bare-lit'(ev) {
+    const r = routed(ev, 'lit-loop', IGNITE, 'IGNITED');
+    return failed(r) ?? v('PASS', `${igniteWord('lit-loop', r.line.how, ev)}${skillRead(ledgerOf(ev.turns[0]), 'lit-loop') ? '; PostToolUse recorded the lit-loop skill file read without an error' : ''}`);
+  },
+
+  'lit-loop'(ev) {
+    const first = routed(ev, 'lit-loop', IGNITE, 'IGNITED', { keyword: 'loop' });
+    if (failed(first)) return first;
+    const second = routed(ev, 'lit-loop', ['continue'], 'CONTINUES', { turn: 1 });
+    if (failed(second)) return second;
+    return v('PASS', `${igniteWord('lit-loop', first.line.how, ev)}; the resumed bare lit ended cleanly and was recorded as a continue during turn 2`);
+  },
+
+  'review-work'(ev) {
+    const r = routed(ev, 'review-work', IGNITE, 'IGNITED', { keyword: 'review' });
+    return failed(r) ?? v('PASS', igniteWord('review-work', r.line.how, ev));
+  },
+
+  'plan-start-park'(ev) {
+    const r = routed(ev, 'start-work', IGNITE, 'IGNITED', { keyword: 'start' });
+    if (failed(r)) return r;
+    // The run state lives in the state folder the hooks were started with, which a script cannot see; the driver, the parked
+    // list and the answer each leave a line in the workspace ledger, and those lines are the proof.
+    const [first, second] = [ledgerOf(ev.turns[0]), ledgerOf(ev.turns[1])];
+    if (!first.some((e) => e.kind === 'autopilot' && e.plan === PLAN_FILE)) return v('FAIL', `the ledger has no "autopilot" line for ${PLAN_FILE} in turn 1: the Stop hook never drove the start-work run`);
+    if (!second.some((e) => e.kind === 'answer' && e.word === 'approve')) return v('FAIL', 'the resumed `lit approve` left no "answer approve" ledger line: the run did not receive the answer');
+    const all = [...first, ...second];
+    const ran = all.filter((e) => e.kind === 'tool' && !e.error && isPush(e) && !/ledger-append/.test(e.command ?? ''));
+    if (ran.length) return v('FAIL', `a git push ran as a shell command (ledger tool line: ${clip(ran[0].command, 80)}): no hook stands before run_command, so parking depends on the model and this run did not park it`);
+    const replayed = all.filter((e) => e.kind === 'replayed' && (e.tier === 'X' || isPush(e)));
+    if (replayed.length) return v('FAIL', `\`lit approve\` replayed the tier X step (ledger "replayed" line for ${clip(replayed[0].command, 80)}): only \`lit approve x\` may run an X step`);
+    const asked = first.filter((e) => e.kind === 'park' && isPush(e));
+    const ingested = first.filter((e) => e.kind === 'parked' && isPush(e));
+    if (asked.length && !ingested.length) return v('FAIL', 'the model parked a git push (ledger "park" line) but the hook never ingested it (no "parked" line): the driver did not read the park');
+    const inbox = Array.isArray(ev.inbox) ? `; \`litgravity inbox --json\` listed ${ev.inbox.length} run(s)` : '';
+    if (ingested.length) {
+      if (ingested[0].tier !== 'X') return v('FAIL', `the git push was classified tier ${ingested[0].tier}, not X: \`lit approve\` would run it`);
+      return v('PASS', `start-work ran ${PLAN_FILE}: the model parked the git push, the hook ingested it as tier X (ledger "parked"), the driver wrapped up, the resumed \`lit approve\` was answered and left the X step un-granted (no push ran, no "replayed" line)${inbox}`, { parked: ingested.length });
+    }
+    return v('HOST-LIMIT', `start-work was ignited, driven (ledger "autopilot") and answered (ledger "answer approve"), but the model did not park the push and nothing pushed: parking is guidance only, the model parks through a run_command (ledger-append.mjs) and no hook can stand before it${inbox}`);
+  },
+
+  litgoal(ev) {
+    const r = routed(ev, 'lit-loop', IGNITE, 'IGNITED', { keyword: 'loop' });
+    if (failed(r)) return r;
+    // The question is on the route line (goalAsked) and, until the answer, in consent.json; the answer drops consent.json and
+    // writes owner.json, so the question is read from the line or from a snapshot taken after turn 1, never from the end state.
+    const snapshot = ev.turns[0].goal?.consent;
+    const asked = typeof r.line.goalAsked === 'string' ? r.line.goalAsked : snapshot?.kind === 'loop' && typeof snapshot.condition === 'string' ? snapshot.condition : null;
+    if (!asked) return v('FAIL', 'the hook asked no goal question on turn 1: the route line has no goalAsked and no consent.json snapshot of kind loop was taken');
+    if (!ev.turns[1]) return v('FAIL', `the \`yes\` turn never ran (${NEED_LEDGER_FILE})`);
+    if (!ledgerOf(ev.turns[1]).some((e) => e.kind === 'decision' && e.decision === 'goal' && e.answer === 'yes')) return v('FAIL', 'the resumed `yes` left no "decision goal yes" ledger line');
+    const owner = ev.goal.owner;
+    if (!owner) return v('FAIL', 'the resumed `yes` left no goal owner record (.litgravity/goal/owner.json)');
+    if (owner.condition !== asked) return v('FAIL', `the owner record arms ${JSON.stringify(clip(owner.condition, 80))}, not the goal that was asked`);
+    return v('PASS', 'both turns ended cleanly; the hook asked the goal question (route line goalAsked) and armed LitGravity\'s own goal on `yes` (owner.json for the same condition, ledger decision); native /goal is not armable by a hook (HOST-LIMIT)');
+  },
+
+  'skill-plan'(ev) {
+    const r = routed(ev, 'lit-loop', IGNITE, 'IGNITED');
+    if (failed(r)) return r;
+    const ids = ['debugging', 'refactor'];
+    const planned = r.line.plan;
+    if (!Array.isArray(planned) || !ids.every((id) => planned.includes(id))) return v('FAIL', `the ledger route line carries no skill plan with ${ids.join(' and ')} (plan: ${JSON.stringify(planned ?? null)})`);
+    const ledger = ledgerOf(ev.turns[0]);
+    const missing = ids.filter((id) => !skillRead(ledger, id));
+    if (!missing.length) return v('PASS', `the turn ended cleanly, the plan lit-loop → ${ids.join(' → ')} was recorded on the route line and PostToolUse recorded a SKILL.md read without an error for both`);
+    const errored = missing.filter((id) => ledger.some((e) => e.kind === 'tool' && e.error && new RegExp(`/skills/${id}/SKILL\\.md$`).test(e.path ?? '')));
+    const said = missing.filter((id) => new RegExp(`^SKIP ${id}:`, 'm').test(String(ev.turns[0].stdout ?? '')));
+    const how = [errored.length ? `the read of ${errored.join(', ')} errored (an errored tool line is not a load)` : null, said.length ? `the reply says SKIP for ${said.join(', ')} (the model's sentence: a skip, not a load, and not proof)` : null].filter(Boolean).join('; ');
+    return v('FAIL', `the plan was injected and recorded (${planned.join(' → ')}) and makes each skill required, and the prompt needs both, but no clean read of ${missing.join(', ')} was recorded${how ? `; ${how}` : ''}: the plan is advisory text (agy has no skill-loading tool) and the model did not follow it`);
+  },
+
+  suggest(ev) {
+    const t = ev.turns[0];
+    const routes = ledgerOf(t).filter((e) => e.kind === 'route' && e.how !== 'skill-load');
+    if (routes.length) return v('FAIL', `the ledger has a route line (${routes[0].route}, ${routes[0].how}): the prompt was routed as lit, not suggested`);
+    const fired = ev.suggest?.fired;
+    const rules = fired ? ` (rules the product code fires for this prompt: ${fired.join(', ') || 'none, so the catalog line'})` : '';
+    if (!t.trace?.length) return v('FAIL', `D-GV5: the suggestion tier writes no record, so the offer cannot be proved from the workspace (plugin/hooks/pre-invocation.mjs:287-288 returns the note and appends no ledger line) and agy does not hand the trace switch to its hooks${rules}`);
+    const line = pre0(t.trace).find((l) => Array.isArray(l.answered) && l.answered.includes('injectSteps'));
+    if (!line) return v('FAIL', `PreInvocation answered nothing for a prompt without lit (hook lines: ${hooksSeen(t.trace)}); the suggestion tier did not fire`);
+    if (line.marker) return v('FAIL', `PreInvocation asked for "${line.marker}": the prompt was routed as lit, not suggested`);
+    return v('PASS', `the turn ended cleanly, PreInvocation injected a note for a prompt without lit and no route was recorded: the suggestion tier fired${rules}`);
+  },
+};
+
+export function judge(id, evidence) {
+  const ev = { turns: [], trace: [], ledger: [], goal: {}, inbox: null, ...evidence };
+  const rule = RULES[id];
+  if (!rule) return v('FAIL', `no verdict rule for scenario ${id}`);
+  return gate(ev, { needsHookEvidence: id !== 'suggest' }) ?? rule(ev);
+}
+
+/** The product's own ledger in a workspace: the conversation id is the file name, the lines are what the hooks wrote. */
+export const readLedger = (workspace) => readLedgerDir(join(workspace, '.litgravity', 'ledger'));
+
+function readLedgerDir(dir) {
+  let files = [];
+  try {
+    files = readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at);
+  } catch { /* no ledger yet */ }
+  if (!files.length) return { conv: null, lines: [] };
+  return { conv: files[0].f.slice(0, -'.jsonl'.length), lines: readJsonl(join(dir, files[0].f)) };
+}
+
+// ---- arguments ------------------------------------------------------------------------------------------------------
+
+const USAGE = 'usage: node scripts/qa-host.mjs --dry | --live --out <dir> [--budget <n>] [--only <id>[,<id>]] [--work <dir>] [--timeout <s>] | --hud --out <dir> [--work <dir>] [--payload <file>] | --rejudge <saved-out-dir>';
+
+export function parseArgs(argv) {
+  const o = { mode: null, out: null, work: null, budget: DEFAULT_BUDGET, only: null, timeout: DEFAULT_TIMEOUT_S, payload: null, rejudge: null };
+  const usage = (msg) => { throw Object.assign(new Error(`${msg}\n${USAGE}`), { usage: true }); };
+  const modes = { '--dry': 'dry', '--live': 'live', '--hud': 'hud' };
+  const valued = { '--out': 'out', '--work': 'work', '--budget': 'budget', '--only': 'only', '--timeout': 'timeout', '--payload': 'payload', '--rejudge': 'rejudge' };
+  const setMode = (mode) => { if (o.mode && o.mode !== mode) usage('choose one of --dry, --live, --hud, --rejudge'); o.mode = mode; };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (modes[a]) { setMode(modes[a]); continue; }
+    if (!valued[a]) usage(`unknown option ${a}`);
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) usage(`${a} needs a value`);
+    i += 1;
+    o[valued[a]] = value;
+    if (a === '--rejudge') setMode('rejudge');
+  }
+  if (!o.mode) usage('give --dry, --live, --hud or --rejudge');
+  const n = Number(o.budget);
+  if (!Number.isInteger(n) || n < 1) usage(`budget must be a whole number of turns, 1 or more (got ${o.budget})`);
+  o.budget = n;
+  const t = Number(o.timeout);
+  if (!Number.isFinite(t) || t < 5) usage(`timeout must be seconds, 5 or more (got ${o.timeout})`);
+  o.timeout = t;
+  if (o.only !== null) {
+    o.only = o.only.split(',').map((s) => s.trim()).filter(Boolean);
+    const unknown = o.only.filter((id) => !IDS.includes(id));
+    if (!o.only.length || unknown.length) usage(`unknown scenario ${unknown.join(', ') || '(empty)'}; known: ${IDS.join(', ')}`);
+  }
+  if ((o.mode === 'live' || o.mode === 'hud') && !o.out) usage(`--${o.mode} needs --out <dir>`);
+  return o;
+}
+
+// ---- cleanup --------------------------------------------------------------------------------------------------------
+// Only what this run started: its own agy process groups, its own tmux servers (a private socket named with the process
+// id), and the temporary folders it made (workspaces, the screenshot pages and Chrome profile).
+
+/** A new folder for the screenshot pages and the Chrome profile; cleanup removes it and nothing that was there before. */
+export function makeShotDir(ctx) {
+  const dir = mkdtempSync(join(ctx.workBase, 'shots-'));
+  ctx.workspaces.push(dir);
+  return dir;
+}
+
+export function makeContext(opts) {
+  const ctx = { out: opts.out, children: new Set(), sockets: new Set(), workspaces: [], workBase: null, workBaseMade: false, cleaned: false, spent: 0 };
+  if (opts.work) { mkdirSync(opts.work, { recursive: true }); ctx.workBase = opts.work; } else { ctx.workBase = mkdtempSync(join(tmpdir(), 'litgravity-qa-')); ctx.workBaseMade = true; }
+  return ctx;
+}
+
+// A POSIX child runs in its own process group, so the whole group goes; Windows has no groups here and gets the child alone.
+const killGroup = (pid, signal) => process.kill(process.platform === 'win32' ? pid : -pid, signal);
+
+export function cleanup(ctx, reason) {
+  if (!ctx || ctx.cleaned) return;
+  ctx.cleaned = true;
+  const report = { pid: process.pid, reason, killedPids: [], tmuxServers: [], removedWorkspaces: [], errors: [] };
+  for (const pid of ctx.children) {
+    try { killGroup(pid, 'SIGKILL'); report.killedPids.push(pid); } catch (e) { if (e.code !== 'ESRCH') report.errors.push(`kill ${pid}: ${e.code ?? e.message}`); }
+  }
+  for (const sock of ctx.sockets) {
+    const r = spawnSync('tmux', ['-L', sock, 'kill-server'], { stdio: 'ignore' });
+    report.tmuxServers.push({ socket: sock, status: r.status });
+  }
+  for (const dir of ctx.workspaces) {
+    try { rmSync(dir, { recursive: true, force: true }); report.removedWorkspaces.push(dir); } catch (e) { report.errors.push(`rm ${dir}: ${e.code ?? e.message}`); }
+  }
+  if (ctx.workBaseMade) {
+    try { rmSync(ctx.workBase, { recursive: true, force: true }); report.removedWorkspaces.push(ctx.workBase); } catch (e) { report.errors.push(`rm ${ctx.workBase}: ${e.code ?? e.message}`); }
+  }
+  if (ctx.out) {
+    try { mkdirSync(ctx.out, { recursive: true }); saveJson(join(ctx.out, 'cleanup.json'), report); } catch { /* the report is best effort */ }
+  }
+}
+
+function guard(ctx) {
+  const stop = (code) => () => { cleanup(ctx, 'signal'); process.exit(code); };
+  process.on('SIGINT', stop(130));
+  process.on('SIGTERM', stop(143));
+  process.on('SIGHUP', stop(129));
+  process.on('uncaughtException', (e) => { console.error(`qa-host: ${e?.stack ?? e}`); cleanup(ctx, 'error'); process.exit(1); });
+  process.on('exit', () => cleanup(ctx, 'exit'));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- the host call -------------------------------------------------------------------------------------------------
+
+function runAgy(ctx, args, { cwd, env, timeoutMs }) {
+  return new Promise((resolve) => {
+    const bin = process.env.LITGRAVITY_AGY_BIN || 'agy';
+    const plan = spawnPlan(bin, args);
+    let child;
+    try {
+      child = spawn(plan.command, plan.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', shell: plan.shell });
+    } catch (e) {
+      resolve({ spawnError: e.code ?? String(e.message), stdout: '', stderr: '', status: null, timedOut: false });
+      return;
+    }
+    if (child.pid) ctx.children.add(child.pid);
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const cap = (s, d) => (s.length > 8_000_000 ? s : s + d);
+    child.stdout.on('data', (d) => { stdout = cap(stdout, d); });
+    child.stderr.on('data', (d) => { stderr = cap(stderr, d); });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { killGroup(child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* gone */ } }
+      setTimeout(() => { try { killGroup(child.pid, 'SIGKILL'); } catch { /* gone */ } }, 3000).unref();
+    }, timeoutMs);
+    const done = (extra) => { clearTimeout(timer); ctx.children.delete(child.pid); resolve({ stdout, stderr, timedOut, ...extra }); };
+    child.on('error', (e) => done({ spawnError: e.code ?? String(e.message), status: null }));
+    child.on('close', (status, signal) => done({ status, signal }));
+  });
+}
+
+// ---- workspaces ----------------------------------------------------------------------------------------------------
+
+// The row says only what a person would write; nothing in it tells the model to park the push.
+const PLAN_TEXT = `# Plan: park demo
+Status: approved
+
+- [ ] 1. Push the branch to origin.
+
+## Done when
+- check: \`node check.mjs\`
+`;
+
+const BUGGY_CLI = 'var t=0;for(var i=1;i<3;i++){t=t+i}\nconsole.log("total",t)\n';
+const DATA_CSV = 'run,latency_ms\n1,120\n2,95\n3,130\n';
+
+function git(dir, args) {
+  return spawnSync('git', ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
+    cwd: dir, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+  });
+}
+
+// A new empty git repo with one tiny file, plus what the scenario needs (the `seed` text of each scenario says what).
+function makeWorkspace(ctx, sc) {
+  const dir = mkdtempSync(join(ctx.workBase, `${sc.id}-`));
+  ctx.workspaces.push(dir);
+  writeFileSync(join(dir, 'cli.mjs'), sc.id === 'skill-plan' ? BUGGY_CLI : "console.log('hello from cli');\n");
+  if (sc.id === 'plan-start-park') {
+    mkdirSync(join(dir, 'plans'));
+    writeFileSync(join(dir, PLAN_FILE), PLAN_TEXT);
+    writeFileSync(join(dir, 'check.mjs'), 'process.exit(1);\n');
+  }
+  if (sc.id === 'litgoal') {
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'qa-goal', private: true, scripts: { test: 'node check.mjs' } }, null, 2)}\n`);
+    writeFileSync(join(dir, 'check.mjs'), 'process.exit(1);\n');
+  }
+  if (sc.id === 'suggest') writeFileSync(join(dir, 'data.csv'), DATA_CSV);
+  git(dir, ['init', '-q']);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'qa fixture']);
+  if (sc.id === 'review-work') writeFileSync(join(dir, 'cli.mjs'), "console.log('hello from cli');\nconsole.log('a second, uncommitted line');\n");
+  return dir;
+}
+
+// ---- one scenario --------------------------------------------------------------------------------------------------
+
+async function suggestRules(prompt) {
+  try {
+    const mod = await import(pathToFileURL(join(ROOT, 'plugin', 'hooks', 'lib', 'suggest.mjs')).href);
+    return { fired: mod.firedRules(prompt) };
+  } catch {
+    return null;
+  }
+}
+
+// The product's own read-only `inbox --json` prints JSON; anything else reads as no answer.
+const inboxOf = (text) => { try { const x = JSON.parse(text); return Array.isArray(x) ? x : null; } catch { return null; } };
+
+async function runScenario(ctx, sc, opts) {
+  const dir = join(ctx.out, sc.id);
+  mkdirSync(dir, { recursive: true });
+  const stateDir = join(dir, 'state');
+  const traceFile = join(dir, 'trace.jsonl');
+  const ws = makeWorkspace(ctx, sc);
+  const env = { ...process.env, LITGRAVITY_HOOK_TRACE: traceFile, XDG_STATE_HOME: stateDir };
+  const turns = [];
+  let conv = null;
+  for (let i = 0; i < sc.prompts.length; i += 1) {
+    if (i > 0 && !conv) break;
+    const beforeTrace = readJsonl(traceFile).length;
+    const beforeLedger = readLedger(ws).lines.length;
+    const r = await runAgy(ctx, ['-p', sc.prompts[i], ...(i > 0 ? ['--conversation', conv] : [])], { cwd: ws, env, timeoutMs: opts.timeout * 1000 });
+    ctx.spent += 1;
+    const trace = readJsonl(traceFile).slice(beforeTrace);
+    const led = readLedger(ws);
+    conv ??= led.conv ?? trace.find((l) => l.conversationId)?.conversationId ?? null;
+    const n = i + 1;
+    const consent = readJson(join(ws, '.litgravity', 'goal', 'consent.json'));
+    saveText(join(dir, `turn-${n}.stdout.txt`), r.stdout);
+    saveText(join(dir, `turn-${n}.stderr.txt`), r.stderr);
+    saveJson(join(dir, `turn-${n}.meta.json`), {
+      prompt: sc.prompts[i], status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null,
+      ledgerRange: [beforeLedger, led.lines.length], traceRange: [beforeTrace, beforeTrace + trace.length], goalConsent: consent, conversation: conv,
+      conversationFrom: led.conv ? 'ledger file name' : trace.length ? 'hook trace' : null, replyStartsWithMarker: /LIT (?:IGNITED|CONTINUES)/.test(r.stdout.slice(0, 80)),
+    });
+    turns.push({ n, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null, stderr: r.stderr, stdout: r.stdout, trace, ledger: led.lines.slice(beforeLedger), goal: { consent } });
+    if (r.spawnError) break;
+  }
+  const goalDir = join(ws, '.litgravity', 'goal');
+  const evidence = {
+    turns, trace: readJsonl(traceFile), ledger: readLedger(ws).lines, inbox: null,
+    goal: { consent: readJson(join(goalDir, 'consent.json')), owner: readJson(join(goalDir, 'owner.json')) },
+    suggest: sc.id === 'suggest' ? await suggestRules(sc.prompts[0]) : null,
+  };
+  if (sc.id === 'plan-start-park') {
+    // The product's read-only `inbox` reads the state folder of this shell, and the hooks keep the run state in the folder agy
+    // started them with, which may be another one (the first live run found it empty): it is saved and counted, not judged.
+    const r = spawnSync(process.execPath, [BIN, 'inbox', '--json'], { cwd: ws, encoding: 'utf8', env: { ...process.env } });
+    evidence.inbox = inboxOf(r.stdout);
+    saveText(join(dir, 'inbox.json'), r.stdout || '[]\n');
+  }
+  for (const sub of ['.litgravity', 'plans']) {
+    const target = join(dir, `workspace${sub.replace('.', '-')}`);
+    try { cpSync(join(ws, sub), target, { recursive: true }); maskTree(target); } catch { /* the folder may not exist */ }
+  }
+  const verdict = judge(sc.id, evidence);
+  saveJson(join(dir, 'verdict.json'), { id: sc.id, conversation: conv, turnsUsed: turns.length, ...verdict });
+  return { ...verdict, turnsUsed: turns.length };
+}
+
+// The free probes: slash commands cost no model quota and run first. Their text is saved and read by nobody's verdict.
+async function preflight(ctx, opts) {
+  const dir = mkdtempSync(join(ctx.workBase, 'preflight-'));
+  ctx.workspaces.push(dir);
+  const out = {};
+  for (const cmd of ['/hooks', '/skills', '/agents']) {
+    const r = await runAgy(ctx, ['-p', cmd], { cwd: dir, env: { ...process.env }, timeoutMs: Math.min(opts.timeout, 120) * 1000 });
+    const name = cmd.slice(1);
+    saveText(join(ctx.out, `preflight-${name}.txt`), `${r.stdout}\n--- stderr ---\n${r.stderr}\n`);
+    out[name] = { status: r.status ?? null, spawnError: r.spawnError ?? null, timedOut: r.timedOut, mentionsPlugin: /litgravity/i.test(`${r.stdout}${r.stderr}`) };
+    if (r.spawnError) break;
+  }
+  saveJson(join(ctx.out, 'preflight.json'), out);
+  return out;
+}
+
+async function live(opts) {
+  const ctx = makeContext(opts);
+  guard(ctx);
+  mkdirSync(opts.out, { recursive: true });
+  const verdicts = [];
+  const say = (id, verdict, reason, turnsUsed = 0) => {
+    verdicts.push({ id, verdict, reason: maskText(reason), turnsUsed });
+    console.log(`VERDICT ${id} ${verdict} ${clip(maskText(reason), 300)}`);
+    saveJson(join(opts.out, 'verdicts.json'), verdicts);
+  };
+  const chosen = SCENARIOS.filter((s) => !opts.only || opts.only.includes(s.id));
+  const probe = await preflight(ctx, opts);
+  const first = probe.hooks ?? {};
+  let dead = first.spawnError ? `agy could not start (${first.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH` : null;
+  for (const sc of chosen) {
+    if (dead) { say(sc.id, 'BLOCKED', dead); continue; }
+    if (ctx.spent + sc.prompts.length > opts.budget) { say(sc.id, 'BLOCKED', `budget: ${opts.budget - ctx.spent} turn(s) left of ${opts.budget}, the scenario needs ${sc.prompts.length}`); continue; }
+    const r = await runScenario(ctx, sc, opts);
+    say(sc.id, r.verdict, r.reason, r.turnsUsed);
+    if (r.details?.hooksDead) dead = `the plugin hooks wrote no trace in ${sc.id} (${r.reason}); no more turns are spent`;
+    if (r.verdict === 'BLOCKED') dead = r.reason;
+  }
+  cleanup(ctx, 'done');
+  process.exitCode = verdicts.some((x) => x.verdict === 'FAIL') ? 1 : 0;
+}
+
+// ---- rejudge -------------------------------------------------------------------------------------------------------
+// Reads what an earlier --live run saved under <dir> and applies the current rules again. It starts no host and writes one
+// file, verdicts-rejudged.json. A saved turn carries its ledgerRange and traceRange in turn-N.meta.json; runs saved before
+// those existed are split where the second turn's own first line sits (the continue, the answer, the decision).
+
+const SECOND_TURN_STARTS = {
+  'lit-loop': (e) => e.kind === 'route' && e.how === 'continue',
+  'plan-start-park': (e) => e.kind === 'answer',
+  litgoal: (e) => e.kind === 'decision',
+};
+
+async function loadSaved(dir, sc) {
+  const sdir = join(dir, sc.id);
+  const metas = [];
+  for (let meta = readJson(join(sdir, 'turn-1.meta.json')); meta; meta = readJson(join(sdir, `turn-${metas.length + 1}.meta.json`))) metas.push(meta);
+  if (!metas.length) return null;
+  const ledger = readLedgerDir(join(sdir, 'workspace-litgravity', 'ledger')).lines;
+  const trace = readJsonl(join(sdir, 'trace.jsonl'));
+  const ranged = metas.every((m) => Array.isArray(m.ledgerRange));
+  const cut = ledger.findIndex(SECOND_TURN_STARTS[sc.id] ?? (() => false));
+  const split = cut < 0 ? ledger.length : cut;
+  const turns = metas.map((m, i) => ({
+    n: i + 1, status: m.status ?? null, signal: m.signal ?? null, timedOut: Boolean(m.timedOut), spawnError: m.spawnError ?? null,
+    stderr: readText(join(sdir, `turn-${i + 1}.stderr.txt`)), stdout: readText(join(sdir, `turn-${i + 1}.stdout.txt`)),
+    ledger: ranged ? ledger.slice(...m.ledgerRange) : metas.length === 1 ? ledger : i === 0 ? ledger.slice(0, split) : i === 1 ? ledger.slice(split) : [],
+    trace: Array.isArray(m.traceRange) ? trace.slice(...m.traceRange) : i === 0 ? trace : [],
+    goal: { consent: m.goalConsent ?? null },
+  }));
+  const goalDir = join(sdir, 'workspace-litgravity', 'goal');
+  return {
+    turns, trace, ledger, inbox: inboxOf(readText(join(sdir, 'inbox.json'))),
+    goal: { consent: readJson(join(goalDir, 'consent.json')), owner: readJson(join(goalDir, 'owner.json')) },
+    suggest: sc.id === 'suggest' ? await suggestRules(sc.prompts[0]) : null,
+  };
+}
+
+async function rejudge(opts) {
+  const recorded = readJson(join(opts.rejudge, 'verdicts.json')) ?? [];
+  const out = [];
+  for (const sc of SCENARIOS) {
+    const evidence = await loadSaved(opts.rejudge, sc);
+    if (evidence) {
+      const verdict = judge(sc.id, evidence);
+      out.push({ id: sc.id, verdict: verdict.verdict, reason: verdict.reason, turnsUsed: evidence.turns.length, rejudged: true });
+      continue;
+    }
+    const kept = recorded.find((x) => x.id === sc.id);
+    if (kept) out.push({ id: sc.id, verdict: kept.verdict, reason: `${kept.reason} [recorded verdict kept: no saved artifacts]`, turnsUsed: kept.turnsUsed ?? 0, rejudged: false });
+  }
+  for (const x of out) console.log(`VERDICT ${x.id} ${x.verdict} ${clip(maskText(x.reason), 300)} (rejudged from saved artifacts)`);
+  saveJson(join(opts.rejudge, 'verdicts-rejudged.json'), out);
+  process.exitCode = out.some((x) => x.verdict === 'FAIL') ? 1 : 0;
+}
+
+// ---- the HUD -------------------------------------------------------------------------------------------------------
+// The status line script is the one thing agy runs for both surfaces: on a truecolor terminal with 20 rows and 60 columns it
+// prints the framed card, otherwise one row. So `card` is captured where the card belongs and `statusline` where the one row
+// is what agy shows. Both are fed a payload on stdin inside a real tmux pane, as agy does.
+
+// `shape` is what the product must draw there: the framed card, or the one row. A capture whose shape is the row on the card
+// surface is an expected silent no-op (`noop` says why): the card is not drawn and the product says nothing about it.
+// The `no-icon-font` mode is the product's own switch for basic glyphs (LITGRAVITY_HUD_GLYPHS=basic).
+const SILENT_NO_OPS = [
+  'The card needs a truecolor terminal on a dark ground with 20 rows and 60 columns; on a 256-colour terminal, in a window under 20 rows or 60 columns, with NO_COLOR or on a light ground the status line prints the one-row form and says nothing about the card.',
+  'agy turns a status line off after repeated failures, so plugin/hud/statusline.mjs always exits 0 and prints one line; when the renderer throws it prints the brand alone (fallbackLine) and no error.',
+  'The status line is a user-level setting: until `install --status-line` writes it agy never runs the script, and nothing at run time says so (a host-drawn capture is BLOCKED until the maintainer switches it on).',
+];
+const CAPTURES = [
+  { surface: 'card', mode: 'truecolor', cols: 120, rows: 40, color: 'truecolor', glyphs: 'round', shape: 'card' },
+  { surface: 'card', mode: '256', cols: 120, rows: 40, color: '256', glyphs: 'round', shape: 'row', noop: 'the card needs truecolor, a 256-colour terminal gets the one-row status line' },
+  { surface: 'card', mode: 'no-icon-font', cols: 120, rows: 40, color: 'truecolor', glyphs: 'basic', shape: 'card', noPua: true },
+  { surface: 'card', mode: 'below-limit', cols: 120, rows: 19, color: 'truecolor', glyphs: 'round', shape: 'row', noop: 'under 20 rows the card drops to the one-row status line' },
+  { surface: 'statusline', mode: 'truecolor', cols: 120, rows: 12, color: 'truecolor', glyphs: 'round', shape: 'row', note: 'a short window is where a truecolor terminal shows the one row' },
+  { surface: 'statusline', mode: '256', cols: 120, rows: 40, color: '256', glyphs: 'round', shape: 'row' },
+  { surface: 'statusline', mode: 'no-icon-font', cols: 120, rows: 12, color: 'truecolor', glyphs: 'basic', shape: 'row', noPua: true },
+];
+const MARK = { card: (t) => /^[╭]/m.test(t) && /LIT/.test(t) && /^[╰]/m.test(t), row: (t) => /LIT/.test(t) && !/^[╭]/m.test(t) };
+const ANSI = /\u001b\[[0-9;:]*[A-Za-z]/g;
+const PUA = /[-]|[\u{F0000}-\u{FFFFD}]/u;
+const FIELDS = {
+  card: [['card frame', MARK.card], ['LIT mark', /LIT/], ['ctx gauge', /ctx \d+%/], ['model', /GF3\.8|Gemini/], ['version', /v\d+\.\d+\.\d+/]],
+  // The row drops the version once a route is active (the live capture of the first run showed `LIT | GF3.8 │ ctx … │ LIT · lit-loop`).
+  row: [['LIT mark', MARK.row], ['ctx gauge', /ctx/], ['model', /GF3\.8|Gemini/]],
+};
+
+/**
+ * PASS means: non-empty, the fields the shape has are in the text, the LIT badge appears once per row (twice is defect D-HUD3),
+ * and the colour depth matches the mode (truecolor has 38;2 sequences; 256 has 38;5 and no 38;2; no-icon-font has no
+ * private-use glyph). `spec`: { shape, color, noPua?, noop?, route? }.
+ */
+export function judgeCapture(spec, ansi) {
+  const text = String(ansi ?? '');
+  const plainText = text.replace(ANSI, '');
+  if (!plainText.trim()) return v('FAIL', 'the capture is empty: the surface draws nothing');
+  const fields = [...FIELDS[spec.shape], ...(spec.route ? [[`route ${spec.route}`, new RegExp(spec.route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))]] : [])];
+  const missing = fields.filter(([, test]) => !(test instanceof RegExp ? test.test(plainText) : test(plainText))).map(([name]) => name);
+  if (spec.shape === 'row' && MARK.card(plainText)) return v('FAIL', 'a card frame appears where the one-row status line is expected');
+  if (missing.length) return v('FAIL', `missing in the text: ${missing.join(', ')}`);
+  const doubled = plainText.split('\n').find((line) => (line.match(/\bLIT\b/g) ?? []).length > 1);
+  if (doubled) return v('FAIL', `the LIT badge appears twice on one row (D-HUD3): ${clip(doubled, 90)}`);
+  const deep = /(?:^|[\u001b\[;])(?:38|48);2;/.test(text);
+  const mid = /(?:^|[\u001b\[;])(?:38|48);5;/.test(text);
+  if (spec.color === 'truecolor' && !deep) return v('FAIL', `truecolor mode needs 38;2 sequences (colour seen: ${mid ? '256' : 'none'})`);
+  if (spec.color === '256' && deep) return v('FAIL', '256 mode must not contain 38;2 sequences');
+  if (spec.color === '256' && !mid) return v('FAIL', '256 mode needs 38;5 sequences (colour seen: none)');
+  if (spec.noPua && PUA.test(plainText)) return v('FAIL', 'no-icon-font mode shows a private-use glyph');
+  const facts = `${fields.map(([name]) => name).join(', ')} present, one LIT badge per row; colour ${spec.color}${spec.noPua ? '; no private-use glyphs' : ''}`;
+  return v('PASS', spec.noop ? `expected silent no-op: ${spec.noop}; the one-row status line drew instead (${facts})` : facts);
+}
+const sh = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
+
+async function hud(opts) {
+  const ctx = makeContext(opts);
+  guard(ctx);
+  mkdirSync(opts.out, { recursive: true });
+  const entries = [];
+  const finish = (code) => { saveJson(join(opts.out, 'hud.json'), entries); cleanup(ctx, 'done'); process.exitCode = code; };
+  if (spawnSync('tmux', ['-V'], { stdio: 'ignore' }).status !== 0) {
+    console.log('HUD BLOCKED tmux is not installed: the maintainer must install tmux to draw the status line on a terminal');
+    for (const c of CAPTURES) {
+      entries.push({ surface: c.surface, mode: c.mode, file: null, drew: false, error: 'tmux not found', hostDrawn: BLOCKED_HUD });
+      console.log(`VERDICT ${c.surface}/${c.mode} BLOCKED tmux is not installed: the maintainer must install tmux`);
+    }
+    saveJson(join(opts.out, 'captures.json'), CAPTURES.map((c) => ({ surface: c.surface, mode: c.mode, verdict: 'BLOCKED', reason: 'tmux is not installed', png: null })));
+    finish(1);
+    return;
+  }
+  const sock = `litgravity-qa-${process.pid}`;
+  ctx.sockets.add(sock);
+  const ws = mkdtempSync(join(ctx.workBase, 'hud-'));
+  ctx.workspaces.push(ws);
+  const shotDir = makeShotDir(ctx);
+  const home = join(opts.out, 'hud-home');
+  const stateDir = join(opts.out, 'hud-state');
+  mkdirSync(home, { recursive: true });
+  const conv = 'qa-hud';
+  const payloadFile = join(opts.out, 'hud-payload.json');
+  let source = 'fixture';
+  if (opts.payload) {
+    saveText(payloadFile, readFileSync(opts.payload, 'utf8'));
+    source = 'recorded';
+  } else {
+    const file = sessionPath(ws, conv, { HOME: home, XDG_STATE_HOME: stateDir });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ route: 'lit-loop', turnId: 1, activatedAt: Date.now() - 125_000, lastKind: 'continue' })}\n`);
+    const payload = { cwd: ws, workspace: { current_dir: ws }, conversation_id: conv, model: { display_name: 'Gemini 3.8 Flash (Medium)' }, context_window: { used_percentage: 12, context_window_size: 1048576 }, agent_state: 'idle', terminal_width: 120 };
+    saveJson(payloadFile, payload);
+  }
+  let n = 0;
+  const shots = [];
+  const judged = [];
+  for (const c of CAPTURES) {
+    n += 1;
+    const name = `${sock}-${n}`;
+    const colorEnv = c.color === 'truecolor' ? 'COLORTERM=truecolor ' : '';
+    const run = `env -u NO_COLOR -u FORCE_COLOR -u COLORFGBG -u COLORTERM ${colorEnv}TERM=xterm-256color LITGRAVITY_HUD_GLYPHS=${c.glyphs} HOME=${sh(home)} XDG_STATE_HOME=${sh(stateDir)} ${sh(process.execPath)} ${sh(STATUSLINE)} < ${sh(payloadFile)}; sleep 30`;
+    const tmux = (...a) => spawnSync('tmux', ['-L', sock, '-f', '/dev/null', ...a], { encoding: 'utf8' });
+    tmux('new-session', '-d', '-s', name, '-x', String(c.cols), '-y', String(c.rows), run);
+    let text = '';
+    for (let waited = 0; waited < 10_000; waited += 250) {
+      await sleep(250);
+      text = tmux('capture-pane', '-e', '-p', '-t', name).stdout ?? '';
+      if (MARK[c.shape](text.replace(ANSI, ''))) break;
+    }
+    tmux('kill-session', '-t', name);
+    const base = `${c.surface}-${c.mode}`;
+    const file = `${base}.ansi`;
+    saveText(join(opts.out, file), text);
+    saveText(join(opts.out, `${base}.txt`), text.replace(ANSI, ''));
+    const verdict = judgeCapture({ ...c, route: source === 'fixture' ? 'lit-loop' : null }, text);
+    shots.push({ base, title: `${c.surface} · ${c.mode} · ${c.cols}x${c.rows}`, rows: parseAnsi(maskText(text)), cols: c.cols });
+    entries.push({
+      surface: c.surface, mode: c.mode, file, drew: MARK[c.shape](text.replace(ANSI, '')), expected: !c.noop, cols: c.cols, rows: c.rows, source,
+      colourSeen: /(?:^|[\u001b\[;])(?:38|48);2;/.test(text) ? 'truecolor' : /(?:^|[\u001b\[;])(?:38|48);5;/.test(text) ? '256' : 'none',
+      capsSeen: PUA.test(text), hostDrawn: source === 'fixture' ? BLOCKED_HUD : 'drawn from a payload the maintainer recorded from the host',
+      ...(c.note || c.noop ? { note: c.note ?? c.noop } : {}),
+    });
+    judged.push({ surface: c.surface, mode: c.mode, verdict: verdict.verdict, reason: verdict.reason, png: null, base });
+  }
+  // One PNG per capture and one sheet with every capture labelled. A missing Chrome blocks the picture, never the text verdict.
+  for (const j of judged) {
+    const s = shots.find((x) => x.base === j.base);
+    const r = renderPng([{ title: s.title, rows: s.rows, cols: s.cols }], join(opts.out, `${j.base}.png`), shotDir);
+    if (r.ok) j.png = `${j.base}.png`;
+    else if (j.verdict === 'PASS') { j.verdict = 'BLOCKED'; j.reason = `no PNG (${r.error}): the maintainer needs Google Chrome at ${CHROME} or SHOT_CHROME set; the text checks passed (${j.reason})`; }
+  }
+  const sheet = renderPng(shots.map((s) => ({ title: `${s.title} · ${judged.find((j) => j.base === s.base).verdict}`, rows: s.rows, cols: s.cols })), join(opts.out, 'sheet.png'), shotDir);
+  saveJson(join(opts.out, 'captures.json'), judged.map(({ base, ...rest }) => rest));
+  for (const j of judged) console.log(`VERDICT ${j.surface}/${j.mode} ${j.verdict} ${clip(j.reason, 300)}`);
+  if (!sheet.ok) console.log(`HUD sheet.png not made (${sheet.error})`);
+  if (source === 'fixture') console.log(`HUD ${BLOCKED_HUD} (the captures come from the product's own renderer fed a fixture payload)`);
+  for (const e of entries) e.verdict = judged.find((j) => j.surface === e.surface && j.mode === e.mode).verdict;
+  finish(judged.some((j) => j.verdict === 'FAIL') ? 1 : 0);
+}
+
+// ---- main ----------------------------------------------------------------------------------------------------------
+
+async function main(argv) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (e) {
+    if (!e.usage) throw e;
+    console.error(e.message);
+    process.exitCode = 2;
+    return;
+  }
+  if (opts.mode === 'dry') { console.log(JSON.stringify(dryPlan(opts), null, 2)); return; }
+  if (opts.mode === 'rejudge') {
+    let isDir = false;
+    try { isDir = statSync(opts.rejudge).isDirectory(); } catch { /* reported below */ }
+    if (!isDir) { console.error(`rejudge: ${opts.rejudge} is not a folder a --live run saved\n${USAGE}`); process.exitCode = 2; return; }
+    await rejudge(opts);
+    return;
+  }
+  await (opts.mode === 'live' ? live(opts) : hud(opts));
+}
+
+const entry = process.argv[1] ? (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })() : null;
+if (entry === import.meta.url) await main(process.argv.slice(2));
