@@ -4,7 +4,7 @@ import { realStateDir, readSession, safeId, workspaceOf } from './common.mjs';
 import { activePlan, openGoal, planRows } from './continuation.mjs';
 import { clip, redact } from './redact.mjs';
 import { lastModelText, lastUserRequest } from './transcript.mjs';
-import { noticeOnce } from './shown.mjs';
+import { noticeOnceKept } from './shown.mjs';
 
 // agy has no compaction event, so the handoff is saved when a turn ends (Stop) for any conversation a lit route has
 // touched, and the next conversation's SessionStart carries it. `LITGRAVITY_AUTO_HANDOFF=0` turns both halves off.
@@ -96,9 +96,9 @@ export function handoffNotice(payload, env = process.env) {
     const file = join(cwd, '.litgravity', 'handoff', 'auto.md');
     if (!lstatSync(file).isFile()) return null;
     const note = readText(file);
-    if (!note || !note.split('\n').includes(`Conversation: ${id}`)) return null;
-    if (!noticeOnce(payload, 'handoff-saved', `handoff saved ${id}`)) return null;
-    return `LitGravity saved a handoff note for this conversation and refreshes it after each turn. Tell the user this line once, verbatim, at the end of your reply, then go on with the request: ${HANDOFF_LINE}`;
+    if (!note || !note.split('\n').slice(0, 6).includes(`Conversation: ${id}`)) return null;
+    if (!noticeOnceKept(payload, 'handoff-saved', `handoff saved ${id}`)) return null;
+    return `LitGravity saved a handoff note for this conversation and refreshes it after each turn. Tell the user this line once, verbatim, at the end of your reply, then answer as asked: ${HANDOFF_LINE}`;
   } catch {
     return null;
   }

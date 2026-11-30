@@ -49,6 +49,16 @@ export function noticeOnce(payload, kind, text) {
   return true;
 }
 
+/** Like noticeOnce, but false when the record cannot be kept (no state folder, a link, a failed write): a notice that cannot be remembered would repeat every turn. */
+export function noticeOnceKept(payload, kind, text) {
+  const file = recordFile(payload);
+  if (!file) return false;
+  const hash = hashOf(text);
+  if (seen(file, hash)) return false;
+  append(file, { kind, hash });
+  return seen(file, hash);
+}
+
 /** How a work run's turn ended: `waiting` on the user, `nothing` (open work left, nobody asked), or `sent` (nothing left open). */
 export function recordRunEnd(payload, state, waiting) {
   try {

@@ -178,7 +178,7 @@ function withHandoffLine(payload, out) {
   const note = handoffNotice(payload);
   if (!note) return out;
   const first = out?.injectSteps?.[0]?.ephemeralMessage;
-  if (typeof first !== 'string') return { ...(out ?? {}), ...inject(note) };
+  if (typeof first !== 'string') return { ...(out ?? {}), injectSteps: [...(out?.injectSteps ?? []), ...inject(note).injectSteps] };
   return { ...out, injectSteps: [{ ...out.injectSteps[0], ephemeralMessage: `${first}\n\n${note}` }, ...out.injectSteps.slice(1)] };
 }
 

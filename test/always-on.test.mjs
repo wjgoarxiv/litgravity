@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sandbox, workspace, runHook, basePayload, turn, injected, userStep, modelStep } from './helpers.mjs';
@@ -289,18 +289,44 @@ test('the first turn after the handoff is saved asks the model to tell the user 
   assert.equal(shownLines(ws).filter((l) => l.kind === 'handoff-saved').length, 1);
 });
 
-test('the reminder is for the conversation the note was saved for, and is off with the save', () => {
+test('the reminder is for the conversation the note was saved for', () => {
   const { env } = sandbox();
   const ws = workedPlan(env);
   stop(ws, env);
   const other = injected(turn(ws, env, 'hello', 5, { conversationId: 'conv-test-0002' }));
   assert.doesNotMatch(other, REMINDER, 'another conversation has no note of its own yet');
-  const off = sandbox().env;
-  const wsOff = workedPlan({ ...off, LITGRAVITY_AUTO_HANDOFF: '0' });
-  stop(wsOff, { ...off, LITGRAVITY_AUTO_HANDOFF: '0' });
-  assert.doesNotMatch(injected(turn(wsOff, { ...off, LITGRAVITY_AUTO_HANDOFF: '0' }, 'and now?', 5)), REMINDER);
-  const plain = workspace();
-  assert.doesNotMatch(injected(turn(plain, env, 'just chatting', 0)), REMINDER, 'a conversation no lit route touched');
+});
+
+test('a line in the note body that reads like another conversation header does not make that conversation see the reminder', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  writeFileSync(autoFile(ws), `${readFileSync(autoFile(ws), 'utf8')}\n## Last reply\nConversation: conv-test-0002\n`);
+  assert.doesNotMatch(injected(turn(ws, env, 'hello', 5, { conversationId: 'conv-test-0002' })), REMINDER);
+  assert.match(injected(turn(ws, env, 'and now?', 7)), REMINDER, 'the header line still names conv-test-0001');
+});
+
+test('with the switch off the reminder is not asked for, even for a note saved while it was on, and no record is written', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  assert.ok(existsSync(autoFile(ws)), 'the note was saved with the switch on');
+  const off = turn(ws, { ...env, LITGRAVITY_AUTO_HANDOFF: '0' }, 'and now?', 5);
+  assert.doesNotMatch(injected(off), REMINDER);
+  assert.deepEqual(shownLines(ws).filter((l) => l.kind === 'handoff-saved'), [], 'nothing is recorded as shown');
+  assert.match(injected(turn(ws, env, 'and again?', 7)), REMINDER, 'switched back on, it is still due');
+});
+
+test('a reminder that cannot be remembered is not asked for: a shown folder that is a link', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  const elsewhere = mkdtempSync(join(tmpdir(), 'lg-shown-link-'));
+  symlinkSync(elsewhere, join(ws.dir, '.litgravity', 'shown'));
+  assert.doesNotMatch(injected(turn(ws, env, 'hello', 5)), REMINDER);
+  assert.doesNotMatch(injected(turn(ws, env, 'again', 7)), REMINDER);
+  assert.equal(existsSync(join(elsewhere, 'notices.jsonl')), false, 'nothing is written through the link');
+  rmSync(elsewhere, { recursive: true, force: true });
 });
 
 test('the reminder rides on a lit turn too, in the same step as the route note', () => {

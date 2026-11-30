@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -257,11 +257,45 @@ test('lit-humanizer: the internal-path skip reads the path inside the project, n
   const rules = parseRules(readFileSync(join(PLUGIN, 'skills', 'lit-humanizer', 'rules.json'), 'utf8'));
   const text = 'I hope this helps.\n';
   const base = mkdtempSync(join(tmpdir(), 'lg-internal-path-'));
-  const project = join(base, 'plans', '.litscratch', 'evidence', 'ledgers', 'HANDOFF-old', 'proj');
-  mkdirSync(join(project, '.git'), { recursive: true });
-  for (const sub of ['docs', 'plans', 'evidence', '.litgravity', 'ledgers']) mkdirSync(join(project, sub), { recursive: true });
-  assert.ok(scanText(text, rules, join(project, 'docs', 'note.md')).length > 0, 'a project file under odd ancestor names is scanned');
-  for (const sub of ['plans', 'evidence', '.litgravity', 'ledgers']) assert.deepEqual(scanText(text, rules, join(project, sub, 'note.md')), [], `${sub}/ inside the project stays skipped`);
-  const loose = join(base, 'plans', 'loose', 'note.md');
-  assert.deepEqual(scanText(text, rules, loose), [], 'with no project root above it, the whole path counts as before');
+  try {
+    const project = join(base, 'plans', '.litscratch', 'evidence', 'ledgers', 'HANDOFF-old', 'proj');
+    mkdirSync(join(project, '.git'), { recursive: true });
+    const inside = ['plans', 'evidence', '.litgravity', 'ledgers', '.gemini', 'HANDOFF-notes'];
+    for (const sub of ['docs', ...inside]) mkdirSync(join(project, sub), { recursive: true });
+    assert.ok(scanText(text, rules, join(project, 'docs', 'note.md')).length > 0, 'a project file under odd ancestor names is scanned');
+    for (const sub of inside) assert.deepEqual(scanText(text, rules, join(project, sub, 'note.md')), [], `${sub}/ inside the project stays skipped`);
+    const loose = join(base, 'plans', 'loose', 'note.md');
+    assert.deepEqual(scanText(text, rules, loose), [], 'an absolute path with no project root above it counts whole, as before');
+    assert.deepEqual(scanText(text, rules, 'plans/note.md'), [], 'a relative name that says plans/ is judged as written');
+    assert.ok(scanText(text, rules, 'docs/note.md').length > 0 && scanText(text, rules).length > 0, 'other relative names and stdin are scanned');
+    // A `.git` put inside an internal folder does not make that folder a project root, so its files stay skipped.
+    for (const sub of ['plans', '.litgravity']) {
+      mkdirSync(join(project, sub, '.git'), { recursive: true });
+      assert.deepEqual(scanText(text, rules, join(project, sub, 'note.md')), [], `a .git inside ${sub}/ does not open it up`);
+    }
+    // A repository checked out under another project's plans/ is its own project and is scanned.
+    const nested = join(project, 'plans', 'nested-repo');
+    mkdirSync(join(nested, '.git'), { recursive: true });
+    assert.ok(scanText(text, rules, join(nested, 'note.md')).length > 0, 'a nested repository under plans/ is scanned');
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// A relative name, `-` and `<stdin>` are judged as the text given, never against the shell's folder: a loose scan run from a folder under
+// plans/ or a `.lit…` state folder with no `.git` above it reports what it reported before.
+test('lit-humanizer: stdin and a relative file are judged as written, from a shell folder under plans with no .git above', () => {
+  const detect = join(PLUGIN, 'skills', 'lit-humanizer', 'scripts', 'detect.mjs');
+  const base = mkdtempSync(join(tmpdir(), 'lg-internal-rel-'));
+  try {
+    const shell = join(base, 'plans', '.litx', 'evidence');
+    mkdirSync(shell, { recursive: true });
+    writeFileSync(join(shell, 'note.md'), 'I hope this helps.\n');
+    const stdin = spawnSync(process.execPath, [detect, '--json', '-'], { cwd: shell, input: 'I hope this helps.\n', encoding: 'utf8' });
+    assert.equal(stdin.status, 1, `stdin reports its finding: ${stdin.stdout}${stdin.stderr}`);
+    const relative = spawnSync(process.execPath, [detect, '--json', 'note.md'], { cwd: shell, encoding: 'utf8' });
+    assert.equal(relative.status, 1, `a relative file reports its finding: ${relative.stdout}${relative.stderr}`);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
