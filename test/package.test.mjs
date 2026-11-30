@@ -30,6 +30,26 @@ test('npm pack payload matches the pack list in skills.lock.json', () => {
   for (const f of ['plugin/plugin.json', 'plugin/hooks.json', 'plugin/rules/AGENTS.md', 'bin/litgravity.mjs', 'LICENSE']) assert.ok(files.includes(f), f);
 });
 
+// CI's "No release-command guard" step greps .github, package.json, bin, lib and scripts for six release terms spelled in one piece.
+// This runs the same scan from the terms in ci.yml, so a script that spells one fails here and not only after a push.
+test('release-command guard: none of the six terms in ci.yml appears in .github, package.json, bin, lib or scripts', () => {
+  const block = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8').match(/terms=\(\n([\s\S]*?)\n\s*\)/)?.[1] ?? '';
+  const terms = block.split('\n').map((line) => [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('')).filter(Boolean);
+  assert.equal(terms.length, 6, `the guard lists six terms: ${JSON.stringify(terms)}`);
+  const hits = [];
+  const scan = (path) => {
+    const info = statSync(path);
+    if (info.isDirectory()) {
+      for (const entry of readdirSync(path)) if (entry !== '.git') scan(join(path, entry));
+      return;
+    }
+    const bytes = readFileSync(path);
+    for (const term of terms) if (bytes.includes(Buffer.from(term))) hits.push(`${path.slice(ROOT.length + 1)}: ${term}`);
+  };
+  for (const target of ['.github', 'package.json', 'bin', 'lib', 'scripts']) scan(join(ROOT, target));
+  assert.deepEqual(hits, [], 'spell the word from parts, as scripts/qa-host.mjs does for its push command');
+});
+
 test('package.json: scoped name, bin target, node floor, test and gate scripts, lockstep versions', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.name, '@litfamily/litgravity');

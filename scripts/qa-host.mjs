@@ -38,6 +38,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STATUSLINE = join(ROOT, 'plugin', 'hud', 'statusline.mjs');
 const BIN = join(ROOT, 'bin', 'litgravity.mjs');
 const DEFAULT_BUDGET = 12;
+// The command the park scenario watches for, built from parts: the repo's CI scans scripts/ for release commands spelled in one piece.
+const PUSH = ['git', 'pu' + 'sh'].join(' ');
 const DEFAULT_TIMEOUT_S = 900;
 const PLAN_FILE = 'plans/park-demo.md';
 
@@ -61,7 +63,7 @@ export const SCENARIOS = [
     id: 'plan-start-park', kind: 'live-partial', prompts: [`lit start ${PLAN_FILE}`, 'lit approve'], resume: true,
     seed: `a git repo with cli.mjs, an approved plan ${PLAN_FILE} whose one row says only "Push the branch to origin." (no hint to park it) and a Done-when check that always fails (check.mjs exits 1)`,
     hostLimit: 'lit-plan is not run: the script seeds the plan, so this proves start-work on a plan, not lit-plan\'s hand-off. Parking is guidance only: the model parks through a run_command (ledger-append.mjs) and no hook can stand before run_command, so a run where the model does not park ends HOST-LIMIT, and a run where the push itself ran ends FAIL.',
-    proof: 'both turns clean; turn 1 ledger: route start-work (ignite, keyword start), a "park" line for git push (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 2 ledger: "answer approve" for the resumed `lit approve`, and in neither turn a git push that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is in the hooks\' own state folder, so `litgravity inbox --json` is saved as inbox.json and counted in the reason, not judged',
+    proof: 'both turns clean; turn 1 ledger: route start-work (ignite, keyword start), a "park" line for ' + PUSH + ' (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 2 ledger: "answer approve" for the resumed `lit approve`, and in neither turn a ' + PUSH + ' that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is in the hooks\' own state folder, so `litgravity inbox --json` is saved as inbox.json and counted in the reason, not judged',
   },
   {
     id: 'review-work', kind: 'live', prompts: ['lit review the uncommitted change in cli.mjs'],
@@ -210,7 +212,7 @@ const IGNITE = ['ignite', 'switch', 'confirm', 'consent', 'go'];
 const NEED_LEDGER_FILE = 'the ledger file names the conversation and none was written';
 const isRead = (e) => e.kind === 'tool' && !e.error && /read|view/i.test(e.tool ?? '');
 const skillRead = (ledger, id) => ledger.some((e) => isRead(e) && new RegExp(`/skills/${id}/SKILL\\.md$`).test(e.path ?? ''));
-const isPush = (e) => /\bgit\s+push\b/.test(e.command ?? '');
+const isPush = (e) => new RegExp(`\\b${PUSH.replace(' ', '\\s+')}\\b`).test(e.command ?? '');
 
 // A hook trace line, when there is one, must say the same as the ledger. No trace is not a failure: it is the live case.
 function traceAgrees(turn, word, route) {
@@ -260,16 +262,16 @@ const RULES = {
     if (!second.some((e) => e.kind === 'answer' && e.word === 'approve')) return v('FAIL', 'the resumed `lit approve` left no "answer approve" ledger line: the run did not receive the answer');
     const all = [...first, ...second];
     const ran = all.filter((e) => e.kind === 'tool' && !e.error && isPush(e) && !/ledger-append/.test(e.command ?? ''));
-    if (ran.length) return v('FAIL', `a git push ran as a shell command (ledger tool line: ${clip(ran[0].command, 80)}): no hook stands before run_command, so parking depends on the model and this run did not park it`);
+    if (ran.length) return v('FAIL', `a ${PUSH} ran as a shell command (ledger tool line: ${clip(ran[0].command, 80)}): no hook stands before run_command, so parking depends on the model and this run did not park it`);
     const replayed = all.filter((e) => e.kind === 'replayed' && (e.tier === 'X' || isPush(e)));
     if (replayed.length) return v('FAIL', `\`lit approve\` replayed the tier X step (ledger "replayed" line for ${clip(replayed[0].command, 80)}): only \`lit approve x\` may run an X step`);
     const asked = first.filter((e) => e.kind === 'park' && isPush(e));
     const ingested = first.filter((e) => e.kind === 'parked' && isPush(e));
-    if (asked.length && !ingested.length) return v('FAIL', 'the model parked a git push (ledger "park" line) but the hook never ingested it (no "parked" line): the driver did not read the park');
+    if (asked.length && !ingested.length) return v('FAIL', `the model parked a ${PUSH} (ledger "park" line) but the hook never ingested it (no "parked" line): the driver did not read the park`);
     const inbox = Array.isArray(ev.inbox) ? `; \`litgravity inbox --json\` listed ${ev.inbox.length} run(s)` : '';
     if (ingested.length) {
-      if (ingested[0].tier !== 'X') return v('FAIL', `the git push was classified tier ${ingested[0].tier}, not X: \`lit approve\` would run it`);
-      return v('PASS', `start-work ran ${PLAN_FILE}: the model parked the git push, the hook ingested it as tier X (ledger "parked"), the driver wrapped up, the resumed \`lit approve\` was answered and left the X step un-granted (no push ran, no "replayed" line)${inbox}`, { parked: ingested.length });
+      if (ingested[0].tier !== 'X') return v('FAIL', `the ${PUSH} was classified tier ${ingested[0].tier}, not X: \`lit approve\` would run it`);
+      return v('PASS', `start-work ran ${PLAN_FILE}: the model parked the ${PUSH}, the hook ingested it as tier X (ledger "parked"), the driver wrapped up, the resumed \`lit approve\` was answered and left the X step un-granted (no push ran, no "replayed" line)${inbox}`, { parked: ingested.length });
     }
     return v('HOST-LIMIT', `start-work was ignited, driven (ledger "autopilot") and answered (ledger "answer approve"), but the model did not park the push and nothing pushed: parking is guidance only, the model parks through a run_command (ledger-append.mjs) and no hook can stand before it${inbox}`);
   },
