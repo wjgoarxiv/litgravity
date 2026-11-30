@@ -101,18 +101,21 @@ test('colour carries only the bands: context and quota turn yellow at 70% and re
   assert.equal(quotaPct(95), '38;5;167');
 });
 
-test('an active route shows the pink 🔥 LIT chip, the route in the accent and its clock', () => {
+test('an active route shows the route in the accent and its clock, after the one LIT mark and never behind a second LIT badge (D-HUD3)', () => {
   const f = fixture();
   setRoute(f, { route: 'lit-loop', activatedAt: NOW - (12 * 60 + 5) * 1000, lastKind: 'ignite' });
   const out = render(f);
-  assert.ok(out.includes('\u001b[1;38;2;11;15;20;48;2;255;45;149m 🔥 LIT \u001b[0m'), 'pink chip with dark ink');
-  assert.match(strip(out), / 🔥 LIT  · lit-loop 12:05 │ /);
+  assert.ok(out.includes('\u001b[1;38;2;255;99;55mlit-loop\u001b[0m'), 'the route in the accent');
+  assert.match(strip(out), / │ lit-loop 12:05 │ /);
+  assert.equal((strip(out).match(/\bLIT\b/g) ?? []).length, 1, strip(out));
+  assert.match(strip(out), /LIT v[\d.]+/, 'the version stays while a route runs');
 });
 
-test('the first 90 seconds read as the family ignition mark, then the chip settles', () => {
+test('the first 90 seconds read as the family ignition mark in pink, then the line settles', () => {
   const f = fixture();
   setRoute(f, { route: 'lit-loop', activatedAt: NOW - 20_000, lastKind: 'ignite' });
-  assert.match(strip(render(f)), / 🔥 LIT  IGNITED · lit-loop 🔥/);
+  assert.match(strip(render(f)), /IGNITED · lit-loop 🔥/);
+  assert.ok(render(f).includes('\u001b[1;38;2;255;45;149mIGNITED'), 'IGNITED in the pink');
   setRoute(f, { route: 'lit-loop', activatedAt: NOW - 120_000, lastKind: 'ignite' });
   assert.doesNotMatch(strip(render(f)), /IGNITED/);
 });
@@ -233,7 +236,7 @@ test('colour off and ASCII fallbacks', () => {
   assert.doesNotMatch(plain, ESC);
   const ascii = render(f, { vcs: { branch: 'main' }, quota: { used_percentage: 20 } }, { env: { ...f.env, LITGRAVITY_HUD_ASCII: '1' } });
   assert.match(ascii, /^[\x20-\x7e\u001b]*$/, ascii);
-  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx \[#\.-\] 42%\/1049k \| quota \[:-\]20% \| \[LIT\] \. litwork 10:00/);
+  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx \[#\.-\] 42%\/1049k \| quota \[:-\]20% \| litwork 10:00/);
   const c256 = render(f, {}, { env: { ...f.env, COLORTERM: '', TERM: 'xterm-256color' } });
   assert.match(c256, /\u001b\[38;5;202m/, '256-colour accent');
   assert.doesNotMatch(c256, /38;2;/);

@@ -164,7 +164,7 @@ test('the E badge: a sunset pill on truecolor only (the chrome pill on a light g
   assert.match(tc, /^\u001b\[0m\u001b\[1;38;2;11;14;20m\u001b\[48;2;255;160;51m \u001b\[48;2;\d+;\d+;\d+m🔥/);
   assert.match(tc, /48;2;255;51;136m \u001b\[0m/, 'the pill ends on the sunset pink');
   for (const mode of [{ COLORTERM: '', TERM: 'xterm-256color' }, { LITGRAVITY_HUD_COLOR: '16' }, { NO_COLOR: '1' }]) {
-    const out = renderStatus(input, { env: { ...base, ...mode }, width: 120 });
+    const out = renderStatus(input, { env: { ...base, ...mode }, width: 120, ...ONE_ROW });
     assert.doesNotMatch(out, /48;2;147;197;253|48;2;255;160;51/);
     assert.match(out.replace(/\u001b\[[0-9;]*m/g, ''), /^\[🔥LIT v[\d.]+\]/);
   }

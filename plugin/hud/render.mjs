@@ -2,24 +2,28 @@
 // the route record the hooks keep per conversation, and the goal, plan, evidence and team files a lit route writes into
 // the workspace. Pure apart from those reads and one cached `git status`; statusline.mjs owns stdin and stdout.
 //
-//   [🔥LIT v0.1.0] | GF3.8 [medium] │ ctx [█▎░] 42%/1049k │ quota [▌░]28% ↻ 2h5m │  🔥 LIT  · litwork 14:03 │
+//   [🔥LIT v0.1.0] | GF3.8 [medium] │ ctx [█▎░] 42%/1049k │ quota [▌░]28% ↻ 2h5m │ litwork 14:03 │
 //     PIN ✓ ━ RED ✓ ━  GREEN  ━ VERIFY · ─ REVIEW · ─ RECORD · · goal 1/3 │ git feat/hud +3 ✓
 //
 // The look is the family's: the bold `[🔥LIT v…]` mark (on truecolor the ` 🔥LIT v… ` pill on the blue chrome), then every
 // segment in ONE product accent (LitGravity's flame orange, 255 99 55 from the v7 armory), `|` after the mark and `│`
 // between segments, bracketed block gauges, model [effort] first, then context, then quota. Colour means something
-// only in the warning bands (context and quota at 70% and 90%), the pink `🔥 LIT` chip and the current-stage chip.
+// only in the warning bands (context and quota at 70% and 90%), the pink IGNITED word and the current-stage chip. The mark
+// is the row's one LIT badge: the route is shown by its name, and the mark keeps its version while a route runs.
 //
-// On a truecolor dark terminal with the room, the same facts are drawn as a framed card (card.mjs) with a sunset in its
-// free cells; a narrow or short one gets the row above in the card's colours, round where the terminal draws round ends
-// (glyphs.mjs). Every other depth, ASCII mode and a light terminal get the one row exactly as above.
+// On a dark terminal with 256 colours or truecolor and the room (hudForm), the same facts are drawn as a framed card
+// (card.mjs, in the nearest 256 colours on a 256-colour terminal) with a sunset in its free cells; a narrow or short one
+// gets the row above in the card's colours (truecolor) or the 256-colour row, round where the terminal draws round ends
+// (glyphs.mjs). 16 colours, ASCII mode and a light terminal get the one row exactly as above. The row carries no reason
+// for being a row: `litgravity doctor` prints it.
 //
 // Only model and context_window were seen live on agy 1.4.3; quota, cost, vcs, agent_state, task_count and
 // conversation_title come from agy's changelog and binary, so each one is optional and a field of the wrong type is
 // skipped instead of printed.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pluginVersion, sessionPath, stateRoot } from '../hooks/lib/common.mjs';
 import { activePlan, openGoal, planRows } from '../hooks/lib/continuation.mjs';
@@ -28,7 +32,8 @@ import { readLanes } from '../hooks/lib/lanes.mjs';
 import { listLive } from '../hooks/lib/liveness.mjs';
 import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf } from './looks.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame } from './card.mjs';
-import { CAPS, roundGlyphs } from './glyphs.mjs';
+import { CAPS, hasIconFont, keptIconFont, roundGlyphs } from './glyphs.mjs';
+import { maskSecrets, redact } from '../hooks/lib/redact.mjs';
 import { along } from './sunset.mjs';
 
 export { NEON };
@@ -531,13 +536,18 @@ function segments(input, ctx) {
     const at = num(route.state.activatedAt);
     const timer = at !== null && now >= at ? [sp(` ${clock(now - at)}`, 'dim')] : [];
     const live = state === 'live' ? [sp(` ${g.now}`, 'accent', { b: true })] : [];
-    const chip = g.fire ? sp(` ${g.fire} LIT `, 'ink', { bg: 'pink', b: true }) : sp('[LIT]', 'pink', { b: true });
+    // The mark at the start of the row is the one LIT badge: the route is shown by its name, never by a second badge. The
+    // cells the old chip took stay on each form as its ghost (see fit), so no other part of the row moves.
+    const chip = g.fire ? 8 : 5; // ' 🔥 LIT ' or '[LIT]'
     const forms = [];
+    const ghosts = [];
     if (route.state.lastKind === 'ignite' && at !== null && now - at < IGNITION_MS) {
-      forms.push([chip, sp(` IGNITED ${g.mid} ${name}${g.fire ? ` ${g.fire}` : ''}`, 'accent', { b: true })]);
+      forms.push([sp('IGNITED', 'pink', { b: true }), sp(` ${g.mid} ${name}${g.fire ? ` ${g.fire}` : ''}`, 'accent', { b: true })]);
+      ghosts.push(chip + 1);
     }
-    forms.push([chip, sp(` ${g.mid} `, 'dim'), sp(name, 'accent', { b: true }), ...timer, ...live], [chip, sp(` ${g.mid} `, 'dim'), sp(name, 'accent', { b: true })], [sp(name, 'accent', { b: true })]);
-    segs.push({ id: 'lit', prio: 1, forms });
+    forms.push([sp(name, 'accent', { b: true }), ...timer, ...live], [sp(name, 'accent', { b: true })], [sp(name, 'accent', { b: true })]);
+    ghosts.push(chip + 3, chip + 3, 0);
+    segs.push({ id: 'lit', prio: 1, forms, ghosts });
     const flow = flowSegment(route, ctx);
     if (flow) segs.push(flow);
     const threads = threadSegment(route, ctx);
@@ -802,11 +812,18 @@ const spanWidth = (spans) => spans.reduce((w, s) => w + visibleWidth(spanText(s)
 // their shortest form are kept; each then grows to the richest form the width allows, the mark's version after the
 // others; the extras (quota, git, tasks, cost, title) fill what is left. A narrow terminal loses the title long before
 // the route or the context gauge.
+//
+// The route used to carry a second badge, and the cells that badge took are `ghosts` of the route's forms. The three passes
+// count them, so every segment is chosen exactly as in the released row; a last pass without them gives the freed cells to
+// the mark's version and to nothing else. At every width the row therefore shows what the released row showed, minus the
+// duplicate badge, and the version where it fits.
 const CORE_PRIO = 5;
 
 function fit(segs, width, g) {
   const pick = new Map(segs.map((s) => [s, null]));
-  const fits = () => spanWidth(layout(segs, pick, g)) <= width;
+  let ghosted = true;
+  const ghost = () => segs.reduce((n, s) => n + (pick.get(s) === null ? 0 : s.ghosts?.[pick.get(s)] ?? 0), 0);
+  const fits = () => spanWidth(layout(segs, pick, g)) + (ghosted ? ghost() : 0) <= width;
   const byImportance = [...segs].sort((a, b) => a.prio - b.prio);
   const core = byImportance.filter((s) => s.prio <= CORE_PRIO);
   for (const s of core) {
@@ -825,6 +842,8 @@ function fit(segs, width, g) {
   for (const s of core.filter((x) => !x.keep)) if (pick.get(s) !== null) grow(s, pick.get(s));
   for (const s of mark) grow(s, pick.get(s));
   for (const s of byImportance.filter((x) => x.prio > CORE_PRIO)) grow(s, s.forms.length);
+  ghosted = false;
+  for (const s of mark) grow(s, pick.get(s));
   const spans = layout(segs, pick, g);
   if (spanWidth(spans) <= width) return spans;
   const out = [];
@@ -947,6 +966,73 @@ function widthOf(input, env, override, columns) {
 
 const asciiOnly = (env) => env.LITGRAVITY_HUD_ASCII === '1' || /^dumb$/i.test(env.TERM ?? '');
 
+/**
+ * Which form the status line takes: the framed card, or the one row, and when it is the row, the reason in one line
+ * (`doctor` prints it, the row itself never carries it). The card needs a dark ground, 256 colours or truecolor, the unicode
+ * glyphs, and a terminal of CARD_MIN_WIDTH x CARD_MIN_HEIGHT; `depth` is the depth to draw it in.
+ */
+export function hudForm({ env = process.env, width = null, rows = null } = {}) {
+  const depth = colorDepth(env);
+  const need = `${CARD_MIN_WIDTH}x${CARD_MIN_HEIGHT}`;
+  const row = (reason) => ({ form: 'row', depth, reason });
+  if (asciiOnly(env)) return row(`the card needs the unicode glyphs and ASCII mode is on (LITGRAVITY_HUD_ASCII or TERM=dumb); card needs ${need}`);
+  if (depth === 'plain') return row('the card needs colour and it is off (NO_COLOR, FORCE_COLOR=0 or LITGRAVITY_HUD_COLOR)');
+  if (depth === '16') return row('the card needs 256 colours or truecolor and the terminal announces 16 (set COLORTERM=truecolor or use a 256color TERM)');
+  if (lightGround(env)) return row('the card is drawn for a dark ground and COLORFGBG says the ground is light');
+  // Terminal.app is 256-colour only and its default profile is light: without a background hint it keeps the row, and
+  // LITGRAVITY_HUD_COLOR=256 opts in to the card.
+  if (env.TERM_PROGRAM === 'Apple_Terminal' && depth === '256' && !env.COLORFGBG && String(env.LITGRAVITY_HUD_COLOR ?? '').toLowerCase() !== '256') {
+    return row('Terminal.app announces 256 colours and no background, and its default profile is light: the card is held back (set LITGRAVITY_HUD_COLOR=256 to draw it)');
+  }
+  if (width === null) return row(`card needs ${need}, the terminal width is unknown (agy sent no terminal_width and there is no terminal)`);
+  if (width < CARD_MIN_WIDTH || (rows !== null && rows < CARD_MIN_HEIGHT)) return row(`card needs ${need}, terminal is ${width}x${rows ?? '?'}`);
+  return { form: 'card', depth, reason: null };
+}
+
+const FAILURE_FILE = (env) => join(stateRoot(env), 'hud', 'last-error.json');
+// A failure note older than this is history: `doctor` stops reporting it.
+const FAILURE_TTL_MS = 24 * 60 * 60_000;
+
+// The note is local state, but the message may quote a host string: secrets are masked and the home folder reads as `~`.
+function noteText(error, env) {
+  const home = env.HOME || homedir();
+  let text = String(error?.message ?? error).replace(/\s+/g, ' ');
+  if (home && home !== '/') text = text.split(home).join('~');
+  return redact(maskSecrets(text).text).slice(0, 200);
+}
+
+/** The status line script calls this when drawing throws: one small file, so `doctor` can say why only the brand showed. */
+export function recordFailure(error, env = process.env, now = Date.now()) {
+  try {
+    const file = FAILURE_FILE(env);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.${process.pid}`, `${JSON.stringify({ at: now, message: noteText(error, env) })}\n`);
+    renameSync(`${file}.${process.pid}`, file);
+  } catch {
+    // a read-only state folder only costs the note
+  }
+}
+
+/** The next successful draw (and uninstall) clears the note, so a fixed bug stops showing as a warning. */
+export function clearFailure(env = process.env) {
+  try {
+    const file = FAILURE_FILE(env);
+    if (existsSync(file)) rmSync(file, { force: true });
+  } catch {
+    // nothing to clear, or a read-only folder
+  }
+}
+
+/** The last drawing failure the status line script recorded within a day: { at, message }, or null. */
+export function lastFailure(env = process.env, now = Date.now()) {
+  try {
+    const hit = JSON.parse(readFileSync(FAILURE_FILE(env), 'utf8'));
+    return typeof hit.at === 'number' && typeof hit.message === 'string' && now - hit.at <= FAILURE_TTL_MS ? hit : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- the card's facts -------------------------------------------------------------------------------------------------
 
 // The conversation's ledger, newest first: the last tool call and the skill plan of the latest activation.
@@ -1068,15 +1154,18 @@ export function renderStatus(input, opts = {}) {
   const done = route ? doneOf(route, now) : false;
   const look = lookOf({ route: route?.state.route ?? null, waiting, done });
   const sunset = depth === 'truecolor' && g !== GLYPHS.ascii && !lightGround(env);
-  const round = sunset && roundGlyphs(env, { now });
+  // `persist: false` (doctor's sample draw) looks at the fonts without keeping the answer, so it writes nothing.
+  const glyphOpts = { now, ...(opts.persist === false ? { iconFont: () => keptIconFont(env, now) ?? hasIconFont(env) } : {}) };
+  const round = sunset && roundGlyphs(env, glyphOpts);
   const amber = look === 'your-turn';
   const ctx = { g, env, now, route, waiting, done, look, caps: round ? CAPS : null };
   const width = widthOf(data, env, opts.width, opts.columns);
   const height = num(opts.rows) || null; // a pty that was never sized says 0
-  if (sunset && width !== null && width >= CARD_MIN_WIDTH && (height === null || height >= CARD_MIN_HEIGHT)) {
+  const form = hudForm({ env, width, rows: height });
+  if (form.form === 'card') {
     const turn = Math.floor(now / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
     const hue = look === 'rewind' ? (x, light) => hslToRgb((Math.floor(x / 2) * RAINBOW_STEP + turn) % 360, 0.8, light) : null;
-    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round, hue, now }).join('\n');
+    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now, depth: form.depth }).join('\n');
   }
   const rainbow = look === 'rewind' && depth !== 'plain' ? { now } : null;
   return paint(fit(segments(data, ctx), width ?? 120, g), depth, { rainbow, amber, sunset, round });

@@ -261,8 +261,9 @@ test('rainbow paint: every cell takes its own hue, pills included, and the plain
   const line = render(env, cwd, convId);
   const fgs = new Set([...line.matchAll(/38;2;(\d+;\d+;\d+)/g)].map((m) => m[1]).filter((c) => c !== '20;20;24'));
   assert.ok(fgs.size >= 12, `cells should spread round the wheel, saw ${fgs.size} colours`);
-  // A pill turns too: its ground is a rainbow step under the dark ink.
-  assert.match(line, /38;2;20;20;24;48;2;\d+;\d+;\d+m/);
+  // The one pill left on the row is the LIT mark in its own sunset ground; the route chip that turned with the rainbow is gone (D-HUD3).
+  assert.doesNotMatch(line, /38;2;20;20;24;48;2;\d+;\d+;\d+m/);
+  assert.equal((plain(line).match(/\bLIT\b/g) ?? []).length, 1);
 });
 
 test('rainbow paint: at 60 to 160 columns and across 40 buckets the line measures what the plain line does', () => {

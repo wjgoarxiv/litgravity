@@ -664,25 +664,27 @@ async function rejudge(opts) {
 }
 
 // ---- the HUD -------------------------------------------------------------------------------------------------------
-// The status line script is the one thing agy runs for both surfaces: on a truecolor terminal with 20 rows and 60 columns it
-// prints the framed card, otherwise one row. So `card` is captured where the card belongs and `statusline` where the one row
-// is what agy shows. Both are fed a payload on stdin inside a real tmux pane, as agy does.
+// The status line script is the one thing agy runs for both surfaces: on a dark terminal with 256 colours or truecolor, 20 rows
+// and 60 columns it prints the framed card, otherwise one row. So `card` is captured where the card belongs and `statusline`
+// where the one row is what agy shows. Both are fed a payload on stdin inside a real tmux pane, as agy does.
 
 // `shape` is what the product must draw there: the framed card, or the one row. A capture whose shape is the row on the card
-// surface is an expected silent no-op (`noop` says why): the card is not drawn and the product says nothing about it.
+// surface (`noop` says why) is the compact form: the card is too big for the window, and the row says nothing about it. The
+// reason is in `litgravity doctor` ("status line form"), not in the row.
 // The `no-icon-font` mode is the product's own switch for basic glyphs (LITGRAVITY_HUD_GLYPHS=basic).
 const SILENT_NO_OPS = [
-  'The card needs a truecolor terminal on a dark ground with 20 rows and 60 columns; on a 256-colour terminal, in a window under 20 rows or 60 columns, with NO_COLOR or on a light ground the status line prints the one-row form and says nothing about the card.',
-  'agy turns a status line off after repeated failures, so plugin/hud/statusline.mjs always exits 0 and prints one line; when the renderer throws it prints the brand alone (fallbackLine) and no error.',
-  'The status line is a user-level setting: until `install --status-line` writes it agy never runs the script, and nothing at run time says so (a host-drawn capture is BLOCKED until the maintainer switches it on).',
+  'The card needs a dark ground, 256 colours or truecolor and 60 columns by 20 rows; below that, with 16 colours, NO_COLOR, ASCII mode or a light ground the status line prints the one-row form and the row itself says nothing about why. `litgravity doctor` names the reason in its "status line form" row.',
+  'agy turns a status line off after repeated failures, so plugin/hud/statusline.mjs always exits 0 and prints one line; when drawing throws it prints the brand alone (fallbackLine) and records the failure, which `litgravity doctor` reports in its "status line draws" row.',
+  'The status line is a user-level setting: until `install --status-line` writes it agy never runs the script; `litgravity doctor` says so in its "status line" row (a host-drawn capture is BLOCKED until the maintainer switches it on).',
 ];
 const CAPTURES = [
   { surface: 'card', mode: 'truecolor', cols: 120, rows: 40, color: 'truecolor', glyphs: 'round', shape: 'card' },
-  { surface: 'card', mode: '256', cols: 120, rows: 40, color: '256', glyphs: 'round', shape: 'row', noop: 'the card needs truecolor, a 256-colour terminal gets the one-row status line' },
+  { surface: 'card', mode: '256', cols: 120, rows: 40, color: '256', glyphs: 'round', shape: 'card' },
   { surface: 'card', mode: 'no-icon-font', cols: 120, rows: 40, color: 'truecolor', glyphs: 'basic', shape: 'card', noPua: true },
-  { surface: 'card', mode: 'below-limit', cols: 120, rows: 19, color: 'truecolor', glyphs: 'round', shape: 'row', noop: 'under 20 rows the card drops to the one-row status line' },
+  { surface: 'card', mode: 'below-limit', cols: 120, rows: 19, color: 'truecolor', glyphs: 'round', shape: 'row', noop: 'under 20 rows the card gives way to the compact one-row form (doctor says why)' },
+  { surface: 'card', mode: 'narrow', cols: 50, rows: 40, color: '256', glyphs: 'round', shape: 'row', noop: 'under 60 columns the card gives way to the compact one-row form (doctor says why)' },
   { surface: 'statusline', mode: 'truecolor', cols: 120, rows: 12, color: 'truecolor', glyphs: 'round', shape: 'row', note: 'a short window is where a truecolor terminal shows the one row' },
-  { surface: 'statusline', mode: '256', cols: 120, rows: 40, color: '256', glyphs: 'round', shape: 'row' },
+  { surface: 'statusline', mode: '256', cols: 120, rows: 12, color: '256', glyphs: 'round', shape: 'row' },
   { surface: 'statusline', mode: 'no-icon-font', cols: 120, rows: 12, color: 'truecolor', glyphs: 'basic', shape: 'row', noPua: true },
 ];
 const MARK = { card: (t) => /^[╭]/m.test(t) && /LIT/.test(t) && /^[╰]/m.test(t), row: (t) => /LIT/.test(t) && !/^[╭]/m.test(t) };
@@ -690,8 +692,8 @@ const ANSI = /\u001b\[[0-9;:]*[A-Za-z]/g;
 const PUA = /[-]|[\u{F0000}-\u{FFFFD}]/u;
 const FIELDS = {
   card: [['card frame', MARK.card], ['LIT mark', /LIT/], ['ctx gauge', /ctx \d+%/], ['model', /GF3\.8|Gemini/], ['version', /v\d+\.\d+\.\d+/]],
-  // The row drops the version once a route is active (the live capture of the first run showed `LIT | GF3.8 │ ctx … │ LIT · lit-loop`).
-  row: [['LIT mark', MARK.row], ['ctx gauge', /ctx/], ['model', /GF3\.8|Gemini/]],
+  // The version stays on the row while a route runs (the first live capture lost it, defect D-HUD3).
+  row: [['LIT mark', MARK.row], ['version', /LIT v\d+\.\d+\.\d+/], ['ctx gauge', /ctx/], ['model', /GF3\.8|Gemini/]],
 };
 
 /**
@@ -703,7 +705,9 @@ export function judgeCapture(spec, ansi) {
   const text = String(ansi ?? '');
   const plainText = text.replace(ANSI, '');
   if (!plainText.trim()) return v('FAIL', 'the capture is empty: the surface draws nothing');
-  const fields = [...FIELDS[spec.shape], ...(spec.route ? [[`route ${spec.route}`, new RegExp(spec.route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))]] : [])];
+  // Under the card's 60 columns the row is the compact form and gives up its version before the route, the stage and the context.
+  const compact = spec.shape === 'row' && spec.cols && spec.cols < 60;
+  const fields = [...FIELDS[spec.shape].filter(([name]) => !(compact && name === 'version')), ...(spec.route ? [[`route ${spec.route}`, new RegExp(spec.route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))]] : [])];
   const missing = fields.filter(([, test]) => !(test instanceof RegExp ? test.test(plainText) : test(plainText))).map(([name]) => name);
   if (spec.shape === 'row' && MARK.card(plainText)) return v('FAIL', 'a card frame appears where the one-row status line is expected');
   if (missing.length) return v('FAIL', `missing in the text: ${missing.join(', ')}`);
@@ -764,7 +768,10 @@ async function hud(opts) {
     n += 1;
     const name = `${sock}-${n}`;
     const colorEnv = c.color === 'truecolor' ? 'COLORTERM=truecolor ' : '';
-    const run = `env -u NO_COLOR -u FORCE_COLOR -u COLORFGBG -u COLORTERM ${colorEnv}TERM=xterm-256color LITGRAVITY_HUD_GLYPHS=${c.glyphs} HOME=${sh(home)} XDG_STATE_HOME=${sh(stateDir)} ${sh(process.execPath)} ${sh(STATUSLINE)} < ${sh(payloadFile)}; sleep 30`;
+    // agy sends the real terminal_width, so each pane gets the payload with its own width (a narrow pane must not be told 120).
+    const sized = join(shotDir, `payload-${n}.json`);
+    writeFileSync(sized, JSON.stringify({ ...JSON.parse(readFileSync(payloadFile, 'utf8')), terminal_width: c.cols }));
+    const run = `env -u NO_COLOR -u FORCE_COLOR -u COLORFGBG -u COLORTERM ${colorEnv}TERM=xterm-256color LITGRAVITY_HUD_GLYPHS=${c.glyphs} HOME=${sh(home)} XDG_STATE_HOME=${sh(stateDir)} ${sh(process.execPath)} ${sh(STATUSLINE)} < ${sh(sized)}; sleep 30`;
     const tmux = (...a) => spawnSync('tmux', ['-L', sock, '-f', '/dev/null', ...a], { encoding: 'utf8' });
     tmux('new-session', '-d', '-s', name, '-x', String(c.cols), '-y', String(c.rows), run);
     let text = '';

@@ -1,4 +1,5 @@
-// The status line as a framed card, for a truecolor dark terminal: the title edge with the mark, the route and the state
+// The status line as a framed card, for a dark terminal with 256 colours or truecolor (the same card in both, the 256 one
+// in the nearest colours): the title edge with the mark, the route and the state
 // word; the stage map; the task and the last tool; threads and lanes; skill chips; context, limits and git on the bottom
 // edge; the sunset in the cells left over. Pure: render.mjs hands it a model made of recorded facts, and a part with no
 // fact behind it is left out. Every row is exactly `width` cells, whatever the host's strings hold.
@@ -199,15 +200,28 @@ function cellsRow(inner, left, right) {
   return row;
 }
 
-function emit(cells) {
+// The nearest of the 256 colours to an RGB value: the 6x6x6 cube or the grey ramp, whichever is closer.
+const CUBE = [0, 95, 135, 175, 215, 255];
+const cubeStep = (v) => CUBE.reduce((best, c, i) => (Math.abs(c - v) < Math.abs(CUBE[best] - v) ? i : best), 0);
+export function xterm256([r, g, b]) {
+  const [i, j, k] = [cubeStep(r), cubeStep(g), cubeStep(b)];
+  const grey = Math.max(0, Math.min(23, Math.round(((r + g + b) / 3 - 8) / 10)));
+  const dist = ([x, y, z]) => (x - r) ** 2 + (y - g) ** 2 + (z - b) ** 2;
+  const level = 8 + grey * 10;
+  return dist([level, level, level]) < dist([CUBE[i], CUBE[j], CUBE[k]]) ? 232 + grey : 16 + 36 * i + 6 * j + k;
+}
+
+// `depth` is the colour depth the terminal announced: truecolor writes `38;2`, 256 the nearest `38;5` of the same card.
+function emit(cells, depth) {
   let out = '';
   let run = '';
   let key = '';
   const flush = () => { if (run) out += key ? `\u001b[${key}m${run}\u001b[0m` : run; run = ''; };
+  const colour = (rgb, ground) => (depth === '256' ? `${ground};5;${xterm256(rgb)}` : `${ground};2;${rgb.join(';')}`);
   for (const c of cells) {
     if (c === false) continue;
     if (c === null && !key.includes('48;')) { run += ' '; continue; } // a blank joins the run it stands in
-    const k = c ? `${c.b ? '1;' : ''}38;2;${c.fg.join(';')}${c.bg ? `;48;2;${c.bg.join(';')}` : ''}` : '';
+    const k = c ? `${c.b ? '1;' : ''}${colour(c.fg, 38)}${c.bg ? `;${colour(c.bg, 48)}` : ''}` : '';
     if (k !== key) { flush(); key = k; }
     run += c?.ch ?? ' ';
   }
@@ -216,7 +230,7 @@ function emit(cells) {
 }
 
 /** The card's rows, each `width` cells. `bodyRows` caps the rows between the edges; `now` (ms) moves the scene. */
-export function drawCard(model, { width, bodyRows, round, hue = null, now = Date.now() }) {
+export function drawCard(model, { width, bodyRows, round, hue = null, now = Date.now(), depth = 'truecolor' }) {
   const inner = width - 4;
   const amber = model.look === 'your-turn';
   const opts = { round, amber };
@@ -294,5 +308,5 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
 
   const wall = (x) => ({ ch: '│', fg: border(x) });
   const paintHue = (row) => (hue ? row.map((c, x) => (c && c.fg !== C.ink && !c.cap && c.ch !== '│' && !'╭╮╰╯─'.includes(c.ch) && !c.bg ? { ...c, fg: hue(x, 0.66) } : c)) : row);
-  return [top, ...grid.map((row) => [wall(0), null, ...row, null, wall(width - 1)]), bottom].map((row) => emit(paintHue(row)));
+  return [top, ...grid.map((row) => [wall(0), null, ...row, null, wall(width - 1)]), bottom].map((row) => emit(paintHue(row), depth));
 }

@@ -221,10 +221,10 @@ test('round everywhere or square everywhere, in the same cells', () => {
   }
 });
 
-test('NO_COLOR, 256 and 16 colours, ASCII and a light ground keep the one row, with no card and no cap', () => {
+test('NO_COLOR, 16 colours, ASCII and a light ground keep the one row, with no card and no cap (256 colours draw the card: test/hud-fix.test.mjs)', () => {
   for (const name of NAMES) {
     const s = scene(name);
-    for (const env of [{ NO_COLOR: '1' }, { COLORTERM: '', TERM: 'xterm-256color' }, { LITGRAVITY_HUD_COLOR: '16' }, { LITGRAVITY_HUD_ASCII: '1' }, { COLORFGBG: '0;15' }, { COLORFGBG: '0;default;7' }, { TERM: 'dumb' }]) {
+    for (const env of [{ NO_COLOR: '1' }, { LITGRAVITY_HUD_COLOR: '16' }, { LITGRAVITY_HUD_ASCII: '1' }, { COLORFGBG: '0;15' }, { COLORFGBG: '0;default;7' }, { TERM: 'dumb' }]) {
       const out = s.draw(140, { env });
       assert.ok(!out.includes('\n'), `${name} ${JSON.stringify(env)}`);
       assert.doesNotMatch(out, /48;2;255;160;51|180;140;255|[╭╰]/, `${name} ${JSON.stringify(env)}`);

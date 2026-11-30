@@ -4,7 +4,7 @@
 // renders as an empty payload, and an error anywhere prints the brand alone.
 import { openSync, readFileSync } from 'node:fs';
 import { WriteStream } from 'node:tty';
-import { fallbackLine, renderStatus } from './render.mjs';
+import { clearFailure, fallbackLine, recordFailure, renderStatus } from './render.mjs';
 
 let input = {};
 try {
@@ -24,7 +24,10 @@ try {
 let line;
 try {
   line = renderStatus(input, size);
-} catch {
+  clearFailure(); // a drawing that works again ends the doctor's warning
+} catch (error) {
+  // The row stays the brand alone; `litgravity doctor` reads this note and says why.
+  recordFailure(error);
   line = fallbackLine();
 }
 process.stdout.write(`${line}\n`);

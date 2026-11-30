@@ -507,16 +507,21 @@ test('judgeCapture: an empty capture is FAIL "draws nothing"; a missing field, t
   assert.match(shallow.reason, /38;2/);
 });
 
-test('judgeCapture: the one row keeps its mark, ctx gauge and model but not the version once a route is active; a fixture route must be named in the text', () => {
-  const routed = '\u001b[38;2;1;2;3m🔥 | GF3.8 │ ctx ▍   12%/1049k │ LIT · lit-loop 2:26 │ PIN RED · GREEN\u001b[0m\n';
+test('judgeCapture: the one row keeps its mark, version, ctx gauge and model while a route runs; a fixture route must be named in the text', () => {
+  const routed = '\u001b[38;2;1;2;3m🔥LIT v0.1.22 | GF3.8 │ ctx ▍   12%/1049k │ lit-loop 2:26 │ PIN RED · GREEN\u001b[0m\n';
   assert.equal(rules.judgeCapture(spec({ surface: 'statusline', shape: 'row', route: 'lit-loop' }), routed).verdict, 'PASS');
   const idle = rules.judgeCapture(spec({ surface: 'statusline', shape: 'row', route: 'lit-loop' }), rowText(TC));
   assert.equal(idle.verdict, 'FAIL');
   assert.match(idle.reason, /route lit-loop/);
+  const lost = rules.judgeCapture(spec({ surface: 'statusline', shape: 'row', route: 'lit-loop' }), routed.replace(' v0.1.22', ''));
+  assert.equal(lost.verdict, 'FAIL');
+  assert.match(lost.reason, /version/);
+  const narrow = rules.judgeCapture(spec({ surface: 'card', mode: 'narrow', shape: 'row', cols: 50, route: 'lit-loop' }), routed.replace(' v0.1.22', ''));
+  assert.equal(narrow.verdict, 'PASS', 'the compact form under 60 columns may leave the version out');
 });
 
 test('judgeCapture: a LIT badge twice on one row is FAIL (D-HUD3), in a status line and in the card\'s one-row fallback too', () => {
-  const doubled = '\u001b[38;2;1;2;3m🔥LIT | GF3.8 │ ctx ▍   12%/1049k │ 🔥 LIT · lit-loop 2:26 │ PIN RED · GREEN\u001b[0m\n';
+  const doubled = '\u001b[38;2;1;2;3m🔥LIT v0.1.22 | GF3.8 │ ctx ▍   12%/1049k │ 🔥 LIT · lit-loop 2:26 │ PIN RED · GREEN\u001b[0m\n';
   const v = rules.judgeCapture(spec({ surface: 'statusline', shape: 'row', route: 'lit-loop' }), doubled);
   assert.equal(v.verdict, 'FAIL');
   assert.match(v.reason, /LIT badge appears twice on one row \(D-HUD3\)/);
