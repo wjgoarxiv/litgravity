@@ -153,6 +153,7 @@ test('`go` after a saved plan does nothing in another conversation or after 30 m
   const otherWs = { dir: ws.dir, transcript: join(ws.dir, 'other.jsonl') };
   assert.deepEqual(turn(otherWs, env, 'go', 0, { conversationId: 'conv-test-0002' }).json, {}, 'another conversation has no record');
 
+  turn(ws, env, 'hello', 5); // the once-per-conversation handoff line goes out on this turn, so the `go` below shows only what `go` does
   const record = join(env.XDG_STATE_HOME, 'litgravity', 'adhd', 'next-conv-test-0001.json');
   const stale = JSON.parse(readFileSync(record, 'utf8'));
   writeFileSync(record, JSON.stringify({ ...stale, at: new Date(Date.now() - 31 * 60_000).toISOString() }));

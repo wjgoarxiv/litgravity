@@ -9,6 +9,7 @@ import { PAUSE_WORD, planRows, currentRun } from './lib/continuation.mjs';
 import { answer, codeSpan as codeSpanPath, endUnreadableRun, ingestParks, parseAnswer, parseCharter, parseRows, readPlanText, readRun, runUnreadable, writeRun } from './lib/autopilot.mjs';
 import { suggestionNote } from './lib/suggest.mjs';
 import { saveSnapshot } from './lib/boundary.mjs';
+import { handoffNotice } from './lib/auto-handoff.mjs';
 import { applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { isGoPrompt, takeNextStep } from './lib/rewind/next-step.mjs';
 import { buildSkillPlan, requiredIds, skillPlanContext, skillPlanIds } from './lib/skill-plan.mjs';
@@ -171,7 +172,22 @@ function approveText(word) {
   return 'LitGravity: the user typed `lit deny`. This is a denial. Stop the work and explain what was denied.';
 }
 
+// The saved-handoff line joins the turn's one injected step, whatever the router answered.
+function withHandoffLine(payload, out) {
+  if (payload.invocationNum !== 0) return out;
+  const note = handoffNotice(payload);
+  if (!note) return out;
+  const first = out?.injectSteps?.[0]?.ephemeralMessage;
+  if (typeof first !== 'string') return { ...(out ?? {}), ...inject(note) };
+  return { ...out, injectSteps: [{ ...out.injectSteps[0], ephemeralMessage: `${first}\n\n${note}` }, ...out.injectSteps.slice(1)] };
+}
+
 run((payload) => {
+  const out = route(payload);
+  return out && typeof out.then === 'function' ? out.then((r) => withHandoffLine(payload, r)) : withHandoffLine(payload, out);
+});
+
+function route(payload) {
   if (payload.invocationNum !== 0 || !safeId(payload.conversationId) || !workspaceOf(payload)) return {};
   const request = lastUserRequest(payload.transcriptPath);
   if (!request) return {};
@@ -330,7 +346,7 @@ run((payload) => {
     ...(goalExtra.loopGoal ? { goalAsked: goalExtra.loopGoal.condition } : {}),
   });
   return inject(`${textFor(decision, hit, payload, skillPlan, goalExtra)}${charterLine(workspace, planPath)}`);
-});
+}
 
 // A typed start approves the plan as it stands, charter included; the model quotes the charter so the user sees it.
 function charterLine(workspace, planPath) {

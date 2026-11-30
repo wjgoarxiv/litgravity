@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After the handoff note is saved, nothing told you so. The first turn after the first save now asks the model to say one line, once per conversation: `Handoff saved (.litgravity/handoff/auto.md). This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.` agy has no way for a plugin to compact a conversation, and the line is the model's to say, so it is advisory. `LITGRAVITY_AUTO_HANDOFF=0` turns it off with the save.
 - lit-humanizer's scanner skipped every file whose full path had a folder named `plans`, `evidence`, `ledgers`, `.lit…` or `.gemini` above the project, so a repository checked out under such a folder was never scanned and reported nothing. It now reads the path from the project root (the nearest folder with a `.git`) down, so only those folders inside the project count as internal; with no `.git` above the file the whole path counts, as before.
 
 ## 0.1.23 — 2026-12-01

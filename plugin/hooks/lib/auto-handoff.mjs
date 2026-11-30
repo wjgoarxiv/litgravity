@@ -4,6 +4,7 @@ import { realStateDir, readSession, safeId, workspaceOf } from './common.mjs';
 import { activePlan, openGoal, planRows } from './continuation.mjs';
 import { clip, redact } from './redact.mjs';
 import { lastModelText, lastUserRequest } from './transcript.mjs';
+import { noticeOnce } from './shown.mjs';
 
 // agy has no compaction event, so the handoff is saved when a turn ends (Stop) for any conversation a lit route has
 // touched, and the next conversation's SessionStart carries it. `LITGRAVITY_AUTO_HANDOFF=0` turns both halves off.
@@ -74,6 +75,32 @@ export function saveAutoHandoff(payload, env = process.env) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// agy offers no way to compact from a plugin and no hook text reaches the person, so the one thing that tells them the note exists and
+// the conversation is unchanged is a line the model says. PreInvocation asks for it on the first turn after a save, once per conversation.
+export const HANDOFF_LINE = "Handoff saved (.litgravity/handoff/auto.md). This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.";
+
+/** The instruction PreInvocation adds when a note saved for this conversation has not been announced yet, or null. */
+export function handoffNotice(payload, env = process.env) {
+  try {
+    const id = safeId(payload.conversationId);
+    const cwd = workspaceOf(payload);
+    if (!autoHandoffOn(env) || !id || !cwd) return null;
+    for (const d of [join(cwd, '.litgravity'), join(cwd, '.litgravity', 'handoff')]) {
+      try {
+        if (lstatSync(d).isSymbolicLink()) return null;
+      } catch { /* absent: the read below finds no note */ }
+    }
+    const file = join(cwd, '.litgravity', 'handoff', 'auto.md');
+    if (!lstatSync(file).isFile()) return null;
+    const note = readText(file);
+    if (!note || !note.split('\n').includes(`Conversation: ${id}`)) return null;
+    if (!noticeOnce(payload, 'handoff-saved', `handoff saved ${id}`)) return null;
+    return `LitGravity saved a handoff note for this conversation and refreshes it after each turn. Tell the user this line once, verbatim, at the end of your reply, then go on with the request: ${HANDOFF_LINE}`;
+  } catch {
+    return null;
   }
 }
 

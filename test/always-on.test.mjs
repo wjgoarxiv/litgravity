@@ -269,3 +269,46 @@ test('a held turn is not a run end, and a plan-only route records no run end', (
   stop(b, env);
   assert.deepEqual(shownLines(b).filter((l) => l.kind === 'run-end'), []);
 });
+
+// --- the reminder: agy cannot be told to compact, and no hook text reaches the user, so the first turn after a save asks the model
+// to say one plain line, once per conversation ---
+
+const REMINDER = /Handoff saved \(\.litgravity\/handoff\/auto\.md\)\. This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note\./;
+
+test('the first turn after the handoff is saved asks the model to tell the user one plain line, and later turns stay quiet', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  assert.doesNotMatch(injected(turn(ws, env, 'what is left?', 3)), REMINDER, 'nothing is saved yet, so nothing to say');
+  stop(ws, env);
+  const first = injected(turn(ws, env, 'and now?', 5));
+  assert.match(first, REMINDER);
+  assert.match(first, /Tell the user this line once, verbatim/);
+  assert.equal(shownLines(ws).filter((l) => l.kind === 'handoff-saved').length, 1);
+  stop(ws, env);
+  assert.doesNotMatch(injected(turn(ws, env, 'one more', 7)), REMINDER, 'once per conversation');
+  assert.equal(shownLines(ws).filter((l) => l.kind === 'handoff-saved').length, 1);
+});
+
+test('the reminder is for the conversation the note was saved for, and is off with the save', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  const other = injected(turn(ws, env, 'hello', 5, { conversationId: 'conv-test-0002' }));
+  assert.doesNotMatch(other, REMINDER, 'another conversation has no note of its own yet');
+  const off = sandbox().env;
+  const wsOff = workedPlan({ ...off, LITGRAVITY_AUTO_HANDOFF: '0' });
+  stop(wsOff, { ...off, LITGRAVITY_AUTO_HANDOFF: '0' });
+  assert.doesNotMatch(injected(turn(wsOff, { ...off, LITGRAVITY_AUTO_HANDOFF: '0' }, 'and now?', 5)), REMINDER);
+  const plain = workspace();
+  assert.doesNotMatch(injected(turn(plain, env, 'just chatting', 0)), REMINDER, 'a conversation no lit route touched');
+});
+
+test('the reminder rides on a lit turn too, in the same step as the route note', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  const r = turn(ws, env, 'lit continue', 5);
+  assert.equal(r.json.injectSteps.length, 1, 'one injected step');
+  assert.match(injected(r), REMINDER);
+  assert.match(injected(r), /LIT (IGNITED|CONTINUES)|start-work/);
+});
