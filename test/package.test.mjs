@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, PLUGIN } from './helpers.mjs';
 
@@ -46,10 +46,12 @@ test('READMEs: both languages, the seven-member cover and family picture, instal
   for (const f of ['README.md', 'README_ko-KR.md']) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     assert.doesNotMatch(text, /TODO\(cover\)/, `${f}: cover slot still open`);
-    for (const asset of ['cover-motion.webp', 'cover-motion-still.webp', 'cover.webp', 'litfamily-machines.png']) {
+    for (const asset of ['cover-motion.webp', 'cover-motion-still.webp', 'cover.webp']) {
       assert.ok(text.includes(`./docs/assets/${asset}`), `${f}: ${asset}`);
       assert.ok(existsSync(join(ROOT, 'docs', 'assets', asset)), `docs/assets/${asset}`);
     }
+    assert.ok(!text.includes('litfamily-machines.png'), `${f}: the old seven-machines picture is gone`);
+    assert.ok(!existsSync(join(ROOT, 'docs', 'assets', 'litfamily-machines.png')), 'docs/assets/litfamily-machines.png is deleted');
     assert.match(text, /prefers-reduced-motion: reduce\)" srcset="\.\/docs\/assets\/cover-motion-still\.webp"/, `${f}: still under reduced motion`);
     assert.match(text, /\bseven\b|일곱/, `${f}: seven-member family`);
     assert.doesNotMatch(text, /\b(five|다섯) (LitFamily|armored|products|robots|machines)|(다섯 제품|로봇 다섯|기계 다섯)/i, `${f}: five-member family wording`);
@@ -59,17 +61,36 @@ test('READMEs: both languages, the seven-member cover and family picture, instal
   for (const f of ['AGENTS.md', 'CHANGELOG.md', 'RELEASE_CHECKLIST.md', 'LICENSE']) assert.ok(statSync(join(ROOT, f)).size > 100, f);
 });
 
-test('READMEs: the gallery shows real outputs, each image present, described and small', () => {
-  const shared = ['deck-themes', 'pid-dosing-skid', 'schematics', 'motion-film'];
-  for (const [f, anchor, brief] of [['README.md', '#what-you-can-make', 'adhd-brief-en'], ['README_ko-KR.md', '#만들-수-있는-것', 'adhd-brief-ko']]) {
+test('READMEs: the showcase shows LitGravity own output, each image present, described and small, none orphaned', () => {
+  const own = ['card-work', 'card-lanes', 'card-states', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
+  const moved = ['deck-themes', 'pid-dosing-skid', 'schematics', 'motion-film'];
+  for (const [f, anchor] of [['README.md', '#what-you-can-see'], ['README_ko-KR.md', '#볼-수-있는-것']]) {
     const text = readFileSync(join(ROOT, f), 'utf8');
-    assert.ok(text.includes(`href="${anchor}"`), `${f}: nav link to the gallery`);
-    for (const name of [...shared, brief]) {
+    assert.ok(text.includes(`href="${anchor}"`), `${f}: nav link to the showcase`);
+    for (const name of [...own, ...moved]) {
       const rel = `docs/assets/litgravity/showcase/${name}.webp`;
       assert.match(text, new RegExp(`src="\\./${rel.replace(/[./]/g, '\\$&')}" width="\\d+" alt="[^"]{60,}"`), `${f}: ${name} with alt text`);
       assert.ok(statSync(join(ROOT, rel)).size < 100_000, `${rel} stays under 100 KB`);
     }
+    assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
+    for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
+      assert.ok(text.includes(`showcase/${file}`), `${f}: showcase/${file} is shown`);
+    }
   }
+});
+
+test('social preview: a 1280x640 PNG on the GitHub page that stays out of the package', () => {
+  const png = readFileSync(join(ROOT, 'docs/assets/social-preview.png'));
+  assert.equal(png.subarray(1, 4).toString('latin1'), 'PNG');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 640]);
+  assert.ok(!pinned().includes('docs/assets/social-preview.png'));
+});
+
+test('cover: the fallback still is the reduced-motion still, and the motion cover is animated', () => {
+  const still = readFileSync(join(ROOT, 'docs/assets/cover-motion-still.webp'));
+  assert.ok(still.equals(readFileSync(join(ROOT, 'docs/assets/cover.webp'))), 'cover.webp equals cover-motion-still.webp');
+  const motion = readFileSync(join(ROOT, 'docs/assets/cover-motion.webp'));
+  assert.ok(motion.includes(Buffer.from('ANIM')), 'cover-motion.webp is animated');
 });
 
 // The repository is renamed to litgravity before the first publish; GitHub redirects the old name.

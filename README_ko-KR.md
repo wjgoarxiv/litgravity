@@ -16,7 +16,7 @@ agy에게 기능을 하나 부탁하면 코드를 쓰고 끝났다고 말합니�
 
 LitGravity를 쓰면 같은 요청 앞에 `lit`만 붙이면 됩니다. agy는 먼저 이 작업에서 "끝났다"가 무슨 뜻인지 적고, 실패하는 테스트를 추가해 통과시킨 뒤, 무엇을 확인했고 무엇을 확인하지 못했는지 알려 줍니다. 작업을 멈출 때 `lit handoff`라고 치면 agy가 기록을 남기고, 다음 대화가 그 기록을 찾아 이어서 합니다.
 
-<p align="center"><a href="#설치"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> 설치</a> &nbsp; <a href="#데모"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> 데모</a> &nbsp; <a href="#안전과-제거"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> 업데이트·제거</a> &nbsp; <a href="#빠른-시작">빠른 시작</a> &nbsp; <a href="#만들-수-있는-것">만들 수 있는 것</a> &nbsp; <a href="#들어-있는-것">들어 있는 것</a> &nbsp; <a href="#지금-agy가-막아-두는-것">agy의 한계</a> &nbsp; <a href="./README.md">English</a></p>
+<p align="center"><a href="#설치"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> 설치</a> &nbsp; <a href="#데모"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> 데모</a> &nbsp; <a href="#안전과-제거"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> 업데이트·제거</a> &nbsp; <a href="#빠른-시작">빠른 시작</a> &nbsp; <a href="#볼-수-있는-것">볼 수 있는 것</a> &nbsp; <a href="#들어-있는-것">들어 있는 것</a> &nbsp; <a href="#지금-agy가-막아-두는-것">agy의 한계</a> &nbsp; <a href="./README.md">English</a></p>
 
 ## 두 가지 사용법
 
@@ -79,19 +79,57 @@ agy에서 요청 하나가 지나가는 모습입니다. 상태줄은 LitGravity
 
 `npx @litfamily/litgravity list`는 모든 스킬과 그 스킬에 닿는 단어를 출력합니다.
 
-## 만들 수 있는 것
+## 볼 수 있는 것
 
-아래 그림은 모두 이 Mac에서 나온 실제 결과물입니다. `lit-adhd` 브리프는 실제 agy 대화 세 개를 수집기가 읽어 그렸고, 나머지는 각 스킬의 예제를 그 스킬의 엔진이 만든 것입니다. 덱, P&ID, 장치도, 영상은 이제 wjgoarxiv-skills에 있는 스킬이 만든 것이며([확장](#확장) 참고), 그 확장을 설치하면 agy가 같은 방식으로 만듭니다.
+LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가 바꾸는 것은 agy가 일하는 동안 보여 주는 화면과, 돌아왔을 때 찾게 되는 것입니다. 아래 그림은 모두 LitGravity가 직접 낸 출력을 임시 프로젝트에서 갈무리한 것입니다. 상태 카드, 설치기, 훅, lit-adhd 수집기가 그 출력입니다. 실제 agy 세션을 녹화한 그림은 없습니다. 상태 카드는 기록된 상태 파일로 그렸고, 설치기는 이 저장소의 agy 테스트 대역으로 돌렸습니다.
 
-| 그림 | 스킬 | 보여 주는 것 |
-|---|---|---|
-| <img src="./docs/assets/litgravity/showcase/deck-themes.webp" width="480" alt="물류 플랫폼을 다룬 같은 한국어 덱을 네 가지 톤으로 그린 그림. 호박색 연도가 있는 어두운 표지, KPI 네 개가 있는 남색 표지, 크림 바탕의 코발트 표지, 청록 표지가 있고, 각 표지 아래에 월별 화물 막대 차트와 요점 두 줄, 데이터 표가 있는 차트 슬라이드가 있습니다." /> | `lit-pptx` | 한 덱을 네 가지 톤으로 만든 모습입니다. 차트와 KPI 줄은 편집할 수 있는 원본 그대로이고, Pretendard가 들어 있으며, 넘침·대비·빈 슬라이드 검사를 통과했습니다. |
-| <img src="./docs/assets/litgravity/showcase/pid-dosing-skid.webp" width="480" alt="차아염소산나트륨 주입 스키드의 P&amp;ID. 레벨 전송기와 경보가 달린 저장 탱크 TK-101, 필터와 체크 밸브 뒤의 주·예비 정량 펌프 P-101A와 P-101B, 탱크로 돌아가는 안전 밸브 PSV-101, 펌프로 신호를 보내는 FE-101·FT-101·FIC-101 유량 루프, 범례, 노트, 표제란이 있습니다." /> | `lit-schematic` | ISA-5.1 태그, 라인 번호, 범례, 표제란을 갖춘 P&amp;ID입니다. 선 위 글자, 기호를 지나는 선, 끊긴 선이 없다는 검사를 통과했습니다. |
-| <img src="./docs/assets/litgravity/showcase/schematics.webp" width="480" alt="두 그림. 구리 튜브 다발과 배플, 새들 받침이 보이는 셸앤튜브 열교환기 등각 절단도에 부품 이름이 달려 있고, 옆에는 논문용 두 패널 흡착 장치 그림이 있습니다. a는 가스 실린더, 질량 유량 조절기, 오븐 안의 컬럼, 질량 분석기의 흐름도, b는 흡착층과 열전대가 있는 컬럼입니다." /> | `lit-schematic` | 같은 스킬이 장치를 등각 절단도로, 그리고 논문용 두 패널 그림으로 그린 예입니다. |
-| <img src="./docs/assets/litgravity/showcase/motion-film.webp" width="480" alt="어두운 한 가지 스타일로 된 12초 영상의 네 장면. 작게 시작해서 끝까지 옆에 그려지는 고리, One clock for every frame 옆의 막대 차트, 한 화면에 한 가지 생각 옆의 점을 잇는 선, Same house, every film 위의 청록과 호박색 타일." /> | `lit-typographic-motion` | 한 줄짜리 한국어 요청으로 만든 12초 영상의 네 장면입니다. 스킬이 먼저 트리트먼트를 쓰고, 사운드와 함께 한 프레임씩 렌더링한 뒤, 깜빡임·가독성·루프 검사를 거쳤습니다. |
-| <img src="./docs/assets/litgravity/showcase/adhd-brief-ko.webp" width="480" alt="어두운 대화 창에 뜬 lit adhd 브리프. 세션 세 개를 세는 제목, P&amp;ID와 랜딩 페이지를 만들던 진행 중 카드 두 장과 각각 쓴 파일, 다음 단계, 끝난 덱 세션 한 줄짜리 표, 로드맵 한 줄, 추천 다음 단계 상자가 있습니다." /> | `lit-adhd` | 정신없던 하루 끝에 `lit adhd`를 입력하면 KPI 보드가 나옵니다. 그림 속 세션별 브리프는 `lit adhd 자세히`로 보드 아래에 붙습니다. |
+### 실행 지켜보기
 
-lit-adhd 보드에는 지금 할 일 하나와 입력할 말, 끝난 마일스톤과 남은 마일스톤의 진행 막대, `할 일 → 어떻게` 모양의 알림이 들어갑니다. 알림은 나를 기다리는 대화, 커밋 안 된 변경, 아직 도는 레인, 일주일 넘게 멈춘 계획을 다룹니다.
+상태 카드는 선택형 상태 표시줄입니다(`install --status-line`). 경로 이름을 보여 주고, 루프의 단계를 PIN에서 RECORD까지 그리며, 목표의 기준을 세고 다음 기준을 알려 줍니다. 쓰고 있는 도구를 보여 주고, 아래쪽 가장자리에 컨텍스트와 쿼터를 둡니다. 빈 칸의 노을은 시계를 따라 움직이므로 agy가 다시 그릴 때마다 움직이고, 다시 그리지 않으면 멈춰 있습니다.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-work.webp" width="860" alt="몇 초 간격으로 세 번 다시 그린 상태 카드를 위아래로 쌓은 그림. lit-loop이 GREEN이고 PIN과 RED에 체크가 있으며, 기준 1/2와 다음 기준이 적혀 있고, run_command가 쓰이는 중이며, 스킬 lit-loop와 review-work, 컨텍스트 42%, 쿼터 28%, 브랜치 main이 보입니다. 바다의 반짝임과 별은 다시 그릴 때마다 다르고 해는 그대로입니다." /><br /><b>상태 카드</b> · 한 가지 상태, 시계가 다른 세 순간</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-lanes.webp" width="860" alt="도우미 레인 세 개 lit-executor, qa-runner, lit-verifier가 모두 실행 중이고 그중 둘은 단계 수가 적혀 있는 상태 카드. 위쪽은 GREEN 단계의 lit-loop입니다." /><br /><b>상태 카드</b> · 도우미 레인 세 개</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-states.webp" width="860" alt="상태 카드 두 장을 위아래로 쌓은 그림. 위쪽은 호박색이고 모서리에 YOUR TURN이 있으며 기다리는 질문과 기준 1/2가 보입니다. 아래쪽은 PIN, RED, GREEN, VERIFY, REVIEW, RECORD가 모두 체크되어 있고 모서리에 DONE이 있습니다." /><br /><b>YOUR TURN과 DONE</b> · 당신에게 물었을 때, 그리고 모든 단계에 체크가 들어갔을 때</td></tr>
+</table>
+
+### 설치와 확인
+
+`npx @litfamily/litgravity install`은 LIT 마크로 시작해 쓸 위치를 모두 보여 준 뒤, 한 번에 질문 하나씩 묻고 기본값은 No입니다. `doctor`는 확인마다 한 줄을 출력합니다. 아래 두 그림은 이 저장소의 agy 테스트 대역으로 갈무리했으므로, 그림 속 agy 버전과 검증 수치는 그 대역이 낸 값입니다.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="신스웨이브 LIT 마크, 호스트·범위·플러그인 폴더·에이전트 파일·영수증·검증·승인을 나열한 설치 계획, 그리고 Yes와 No(기본값)가 있는 첫 질문." /><br /><b>install</b> · 계획을 보여 주고 질문 하나</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-done.webp" width="860" alt="설치기의 마지막 카드. 무엇을 설치하고 확인했는지, 저장된 설정, 그다음에 실행할 명령이 차례로 적혀 있습니다." /><br /><b>install</b> · 무엇을 썼고 다음에 무엇을 할지</td></tr>
+</table>
+
+### 실행시켜 두고 한 번만 답하기
+
+계획된 실행(`lit plan`, 그다음 `yes`) 중에는 에이전트가 당신 없이 계속 갑니다. 되돌릴 수 없거나 기기 밖으로 나가는 단계(버전 올리기, 태그, 배포, push 등)는 실행하지 않고 보류합니다. 훅이 보류한 단계를 하나씩 적어 두고, 실행이 할 수 있는 일을 마치면 보류한 단계를 모두 전체 명령과, 그것을 처리하는 답과 함께 한 목록으로 보여 줍니다. (agy에는 사람에게 글을 그려 주는 훅이 없어서 이 메시지는 모델에게 가고, 모델이 목록을 되풀이해 알려 줍니다.)
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-park.webp" width="860" alt="모델에게 전달되는 훅 메시지 하나. 계획의 3번 행이 아직 열려 있는 동안 보류한 단계를 적어 두었다고 알려 줍니다." /><br /><b>start-work</b> · 행이 열려 있는 동안 적어 둔 보류 단계</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end.webp" width="860" alt="차례로 나온 훅 메시지 둘. 기다리는 행, 보류한 단계 넷, 답 lit approve x, lit deny, lit skip-row, lit pause가 든 실행 끝 목록과, 모든 행에 체크가 들어가고 node ok.mjs가 통과해 계획이 끝났다는 마지막 줄입니다." /><br /><b>start-work</b> · 마지막 목록, 그리고 닫는 줄</td></tr>
+</table>
+
+### 쉬고 돌아왔을 때
+
+`lit adhd`는 대화, 계획, Git을 읽고 몇 줄로 답합니다. 마지막으로 본 뒤 달라진 것, 지금 할 일 하나, 입력할 말과 그 이유입니다. 쓰는 언어로 답합니다.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="한국어로 쓴 lit adhd 판정 카드. 처음 봄, 지금 할 일, 입력, 이유, 읽음 2/2 세션 줄이 차례로 있습니다." /><br /><b>lit-adhd</b> · 한국어 판정 카드<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="같은 카드를 영어로 쓴 그림. Since 08:04, 0 finished, 1 waiting on you; Do now: answer the question in greet-cli; Type: nothing; Read 2/2 sessions." /><br /><b>lit-adhd</b> · 영어로<br /><code>lit adhd</code></td></tr>
+</table>
+
+이 모든 것을 LitGravity 하나만으로 얻습니다. 덱, Word 보고서, 그림, 도면, 영상은 LitFamily 확장에서 옵니다. 아래 네 파일은 확장 묶음(wjgoarxiv-skills)으로 만든 파일입니다. 이 묶음은 LitGravity와 따로 설치하며, 더하는 방법은 [확장](#확장)에 있습니다.
+
+<table>
+<tr>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/deck-themes.webp" width="210" alt="물류 플랫폼을 다룬 같은 한국어 덱을 네 가지 톤으로 그린 그림. 호박색 연도가 있는 어두운 표지, KPI 네 개가 있는 남색 표지, 크림 바탕의 코발트 표지, 청록 표지가 있고, 각 표지 아래에 월별 화물 막대 차트와 요점 두 줄, 데이터 표가 있는 차트 슬라이드가 있습니다." /><br /><code>lit-pptx</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/pid-dosing-skid.webp" width="210" alt="차아염소산나트륨 주입 스키드의 P&amp;ID. 레벨 전송기와 경보가 달린 저장 탱크 TK-101, 필터와 체크 밸브 뒤의 주·예비 정량 펌프 P-101A와 P-101B, 탱크로 돌아가는 안전 밸브 PSV-101, 펌프로 신호를 보내는 FE-101·FT-101·FIC-101 유량 루프, 범례, 노트, 표제란이 있습니다." /><br /><code>lit-schematic</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/schematics.webp" width="210" alt="두 그림. 구리 튜브 다발과 배플, 새들 받침이 보이는 셸앤튜브 열교환기 등각 절단도에 부품 이름이 달려 있고, 옆에는 논문용 두 패널 흡착 장치 그림이 있습니다. a는 가스 실린더, 질량 유량 조절기, 오븐 안의 컬럼, 질량 분석기의 흐름도, b는 흡착층과 열전대가 있는 컬럼입니다." /><br /><code>lit-schematic</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/motion-film.webp" width="210" alt="어두운 한 가지 스타일로 된 12초 영상의 네 장면. 작게 시작해서 끝까지 옆에 그려지는 고리, One clock for every frame 옆의 막대 차트, 한 화면에 한 가지 생각 옆의 점을 잇는 선, Same house, every film 위의 청록과 호박색 타일." /><br /><code>lit-typographic-motion</code></td>
+</tr>
+</table>
 
 ## 설치
 
@@ -358,9 +396,7 @@ agy는 받은편지함을 모델에게만 보여 줍니다. 그래서 당신이 
 
 LitGravity는 LitFamily 패키지 일곱 개 중 하나이고, 각 패키지는 같은 일하는 방식을 코딩 에이전트 하나에 붙여 주며 따로 설치되고 따로 동작합니다. 쓰는 에이전트에 맞는 것 하나만 설치하면 되고, 다른 패키지는 필요 없습니다. 일곱 패키지와 각 패키지가 맡은 에이전트는 [LitFamily](https://github.com/wjgoarxiv/litfamily)에 모여 있습니다.
 
-아래 그림의 장갑 기계 일곱 대가 이 일곱 패키지이고, 일곱 번째 칸의 궤도 기계가 LitGravity입니다. 커버의 모션은 LitFamily 모션 스킬로 만든 브랜드 연출로, 그려서 움직인 그림이라 실제 agy 세션을 녹화한 장면은 들어 있지 않습니다. 시스템에서 동작 줄이기를 켜 두었다면 정지 프레임이 대신 보입니다.
-
-<p align="center"><img src="./docs/assets/litfamily-machines.png" width="100%" alt="LitFamily 기계 일곱 대가 모두 불이 켜진 채 나란히 서 있습니다. LitClaude, LitHermes, LitCodex, LitOpenCode, LitGrok, LitMuse, LitGravity. 위에는 LITFAMILY, 아래에는 KEEP THE WORK LIT." /></p>
+커버는 그려서 움직인 브랜드 그림이라 실제 agy 세션을 녹화한 장면은 들어 있지 않습니다. 시스템에서 동작 줄이기를 켜 두었다면 정지 프레임이 대신 보입니다.
 
 ## 라이선스
 

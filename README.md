@@ -19,7 +19,7 @@ With LitGravity you start the same request with `lit`. agy first writes down wha
 task, adds a test that fails, makes it pass, and ends by telling you what it checked and what it could not.
 When you stop, type `lit handoff`. agy saves a note, and the next conversation finds it and carries on.
 
-<p align="center"><a href="#install"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> Install</a> &nbsp; <a href="#demo"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> Demo</a> &nbsp; <a href="#safety-and-uninstall"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> Update &amp; remove</a> &nbsp; <a href="#quick-start">Quick start</a> &nbsp; <a href="#what-you-can-make">What you can make</a> &nbsp; <a href="#what-you-get">What you get</a> &nbsp; <a href="#what-agy-limits-today">agy limits</a> &nbsp; <a href="./README_ko-KR.md">한국어</a></p>
+<p align="center"><a href="#install"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> Install</a> &nbsp; <a href="#demo"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> Demo</a> &nbsp; <a href="#safety-and-uninstall"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> Update &amp; remove</a> &nbsp; <a href="#quick-start">Quick start</a> &nbsp; <a href="#what-you-can-see">What you can see</a> &nbsp; <a href="#what-you-get">What you get</a> &nbsp; <a href="#what-agy-limits-today">agy limits</a> &nbsp; <a href="./README_ko-KR.md">한국어</a></p>
 
 ## Two ways to use it
 
@@ -85,19 +85,57 @@ it ends     "Plan saved. Run `lit start plans/todo-app.md` when you are happy wi
 
 `npx @litfamily/litgravity list` prints every skill with the words that reach it.
 
-## What you can make
+## What you can see
 
-Each picture is a real output made on this Mac. The `lit-adhd` brief was drawn by its collector over three real agy conversations; the others were made by each skill's own engine from the skill's worked example. The deck, the P&ID, the schematics and the film come from skills that now live in wjgoarxiv-skills (see [Extensions](#extensions)); install those extensions and agy makes them the same way.
+LitGravity on its own makes no decks or drawings. What it changes is what agy shows while it works, and what you find when you come back. Every picture below is LitGravity's own output, captured from a throwaway project: the status card, the installer, the hooks and the lit-adhd collector. None of them is a live agy session. The status card is drawn from recorded state files, and the installer ran against this repository's test double of agy.
 
-| Picture | Skill | What it shows |
-|---|---|---|
-| <img src="./docs/assets/litgravity/showcase/deck-themes.webp" width="480" alt="The same Korean deck about a logistics platform in four tonalities: a dark night cover with an amber year, a navy cover with four KPI figures, a cobalt cover on cream, and a teal cover; below each, the matching chart slide with a native bar chart of monthly shipments, two bullet takeaways and a data table." /> | `lit-pptx` | One deck in four of its tonalities. Charts and KPI rows stay native and editable, Pretendard is embedded, and each deck passed the gate for overflow, contrast and empty slides. |
-| <img src="./docs/assets/litgravity/showcase/pid-dosing-skid.webp" width="480" alt="P&amp;ID of a sodium hypochlorite dosing skid on a framed sheet: a storage tank TK-101 with level transmitter and alarm, duty and standby metering pumps P-101A and P-101B behind filters and check valves, a relief valve PSV-101 back to the tank, a flow loop FE-101, FT-101 and FIC-101 signalling the pump, a legend, notes and a title block." /> | `lit-schematic` | A P&amp;ID with ISA-5.1 tags, line numbers, a legend and a title block. Its checker passed: no text on a line, no line through a symbol, no loose end. |
-| <img src="./docs/assets/litgravity/showcase/schematics.webp" width="480" alt="Two drawings side by side: an isometric cutaway of a shell-and-tube heat exchanger with copper tube bundle, baffles and saddle supports, each part labelled; and a journal-style two-panel figure of an adsorption rig, panel a a flow diagram with gas cylinders, mass flow controllers, an oven column and a mass spectrometer, panel b the column itself with adsorbent bed and thermocouples." /> | `lit-schematic` | The same skill drawing equipment as an isometric cutaway and as a two-panel figure for a paper. |
-| <img src="./docs/assets/litgravity/showcase/motion-film.webp" width="480" alt="Four frames of a 12-second film in one dark house style: a ring drawing on beside the Korean line 작게 시작해서 끝까지, a bar chart beside One clock for every frame, a line through points beside 한 화면에 한 가지 생각, and a grid of teal and amber tiles over Same house, every film." /> | `lit-typographic-motion` | Four frames of a 12-second film from a one-line Korean request. The skill wrote a treatment first, rendered it frame by frame with a sound bed, and its gate checked flashes, legibility and the loop. |
-| <img src="./docs/assets/litgravity/showcase/adhd-brief-en.webp" width="480" alt="The lit adhd brief in a dark chat pane: a headline counting three sessions, two active cards for a P&amp;ID and a landing page with what each wrote and its next step, a table row for an ended deck session, a roadmap line, and a box with the recommended next step." /> | `lit-adhd` | Type `lit adhd` after a scattered day for a KPI board. `lit adhd detail` adds the per-session brief shown here. |
+### Watch a run
 
-The lit-adhd board shows the one thing to do now and exactly what to type, done and remaining milestones with progress bars, and reminders shaped as `thing → what to do`. The reminders cover a conversation waiting on you, uncommitted changes, lanes still running and a plan left for a week.
+The status card is an opt-in status line (`install --status-line`). It names the route, draws the loop's stages from PIN to RECORD, counts the goal's criteria and names the next one, shows the tool in use, and keeps context and quota on its bottom edge. The sunset in the free cells follows the clock, so it moves each time agy redraws and rests when it does not.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-work.webp" width="860" alt="The status card in three redraws a few seconds apart, stacked: lit-loop at GREEN with PIN and RED ticked, criterion 1/2 and the next criterion named, run_command in use, skills lit-loop and review-work, context 42%, quota 28%, branch main; the glints on the sea and the stars differ between redraws and the sun stays." /><br /><b>Status card</b> · one state, three moments of the clock</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-lanes.webp" width="860" alt="The status card with three helper lanes, lit-executor, qa-runner and lit-verifier, each running, two of them with a step count, under lit-loop at GREEN." /><br /><b>Status card</b> · three helper lanes</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-states.webp" width="860" alt="Two status cards stacked. The top one is amber with YOUR TURN in the corner, a question waiting and criterion 1/2. The bottom one has PIN, RED, GREEN, VERIFY, REVIEW and RECORD all ticked and DONE in the corner." /><br /><b>YOUR TURN and DONE</b> · it asked you something, then every stage ticked</td></tr>
+</table>
+
+### Install and check
+
+`npx @litfamily/litgravity install` opens with the LIT mark, shows every place it will write, then asks one question at a time with No as the default. `doctor` prints one line per check. These two pictures were captured against this repository's test double of agy, so the agy version and the validation counts in them come from that double.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="The LIT synthwave mark, the install plan listing host, scope, plugin folder, agent file, receipt, validation and approvals, and the first question with Yes and No (default)." /><br /><b>install</b> · the plan, then one question</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-done.webp" width="860" alt="The last install card: what was installed and checked, the settings, and what to run next." /><br /><b>install</b> · what was written and what to do next</td></tr>
+</table>
+
+### Let it run, then answer once
+
+During a planned run (`lit plan`, then `yes`) the agent keeps going without you. A step that cannot be undone or leaves your machine, such as a bump, a tag, a publish or a push, is parked instead of run. The hooks note each one, and when the run has done what it can, one list shows every parked step in full with the answers that settle it. (agy has no hook that draws text for you, so these messages go to the model, which repeats the list to you.)
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-park.webp" width="860" alt="A hook message: parked steps are noted while row 3 of the plan is still open." /><br /><b>start-work</b> · parked steps noted while a row is still open</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end.webp" width="860" alt="Two hook messages in order: the end-of-run list with the waiting row, four parked steps and the answers lit approve x, lit deny, lit skip-row and lit pause; and the closing line that the plan is complete because every row is ticked and node ok.mjs passed." /><br /><b>start-work</b> · the list at the end, then the closing line</td></tr>
+</table>
+
+### Come back after a break
+
+`lit adhd` reads your conversations, plans and Git and answers in a few lines: what changed since you last looked, the one thing to do now, what to type and why. It answers in the language you write in.
+
+<table>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="lit adhd: Since 08:04, 0 finished, 1 waiting on you; Do now: answer the question in greet-cli; Type: nothing; why and what happens if not; Read 2/2 sessions." /><br /><b>lit-adhd</b> · the verdict card<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="The same verdict card written in Korean, with the lines 처음 봄, 지금 할 일, 입력, 이유 and 읽음 2/2 세션." /><br /><b>lit-adhd</b> · in Korean<br /><code>lit adhd</code></td></tr>
+</table>
+
+You get all of this with LitGravity alone. Decks, Word reports, figures, schematics and films come from the LitFamily extensions. The four files below were made with the extension pack (wjgoarxiv-skills). LitGravity alone does not make them; [Extensions](#extensions) shows how to add the pack.
+
+<table>
+<tr>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/deck-themes.webp" width="210" alt="The same Korean deck about a logistics platform in four tonalities: a dark night cover with an amber year, a navy cover with four KPI figures, a cobalt cover on cream, and a teal cover; below each, the matching chart slide with a native bar chart of monthly shipments, two bullet takeaways and a data table." /><br /><code>lit-pptx</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/pid-dosing-skid.webp" width="210" alt="P&amp;ID of a sodium hypochlorite dosing skid on a framed sheet: a storage tank TK-101 with level transmitter and alarm, duty and standby metering pumps P-101A and P-101B behind filters and check valves, a relief valve PSV-101 back to the tank, a flow loop FE-101, FT-101 and FIC-101 signalling the pump, a legend, notes and a title block." /><br /><code>lit-schematic</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/schematics.webp" width="210" alt="Two drawings side by side: an isometric cutaway of a shell-and-tube heat exchanger with copper tube bundle, baffles and saddle supports, each part labelled; and a journal-style two-panel figure of an adsorption rig, panel a a flow diagram with gas cylinders, mass flow controllers, an oven column and a mass spectrometer, panel b the column itself with adsorbent bed and thermocouples." /><br /><code>lit-schematic</code></td>
+<td width="25%" valign="top"><img src="./docs/assets/litgravity/showcase/motion-film.webp" width="210" alt="Four frames of a 12-second film in one dark house style: a ring drawing on beside the Korean line 작게 시작해서 끝까지, a bar chart beside One clock for every frame, a line through points beside 한 화면에 한 가지 생각, and a grid of teal and amber tiles over Same house, every film." /><br /><code>lit-typographic-motion</code></td>
+</tr>
+</table>
 
 ## Install
 
@@ -364,9 +402,7 @@ The installer writes only its own plugin folder, its data directory, its rule fi
 
 LitGravity is one of the seven LitFamily packages. Each one brings the same way of working to a single coding agent, and each installs and runs on its own: install the one for the agent you use, and it needs none of the others. [LitFamily](https://github.com/wjgoarxiv/litfamily) lists all seven and the agent each one is for.
 
-The seven armored machines in the picture below are those seven packages, and LitGravity is the orbit machine in the seventh bay. The cover is brand motion made with the LitFamily motion skill: drawn and animated artwork, with no agy session recorded in it. If your system asks for reduced motion, you see a still frame instead.
-
-<p align="center"><img src="./docs/assets/litfamily-machines.png" width="100%" alt="The seven LitFamily machines side by side, all lit: LitClaude, LitHermes, LitCodex, LitOpenCode, LitGrok, LitMuse and LitGravity, under LITFAMILY and KEEP THE WORK LIT." /></p>
+The cover is drawn and animated brand artwork, with no agy session recorded in it. If your system asks for reduced motion, you see a still frame instead.
 
 ## License
 
