@@ -87,6 +87,13 @@ jobs:
             "--access publi""c"
           )
           found=0
+          # A scanned path that is gone would make grep print an error and exit 2, which the `if` below reads as "no match".
+          for scanned in .github package.json bin lib scripts; do
+            if [ ! -e "$scanned" ]; then
+              echo "release-command guard cannot scan $scanned: it is missing" >&2
+              found=1
+            fi
+          done
           # Skill prose and redaction tests name these commands on purpose (release
           # safety, dangerous-command redaction), so only release-capable
           # surfaces are scanned: workflows, manifests, and shipped code.

@@ -33,7 +33,11 @@ test('npm pack payload matches the pack list in skills.lock.json', () => {
 // CI's "No release-command guard" step greps .github, package.json, bin, lib and scripts for six release terms spelled in one piece.
 // This runs the same scan from the terms in ci.yml, so a script that spells one fails here and not only after a push.
 test('release-command guard: none of the six terms in ci.yml appears in .github, package.json, bin, lib or scripts', () => {
-  const block = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8').match(/terms=\(\n([\s\S]*?)\n\s*\)/)?.[1] ?? '';
+  const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const targets = ['.github', 'package.json', 'bin', 'lib', 'scripts'];
+  assert.ok(ci.includes(`-- "$term" ${targets.join(' ')}`), 'the guard scans exactly these paths');
+  assert.ok(ci.includes(`for scanned in ${targets.join(' ')}; do`) && ci.includes('[ ! -e "$scanned" ]'), 'the guard fails when a scanned path is missing (grep would exit 2 and read as no match)');
+  const block = ci.match(/terms=\(\n([\s\S]*?)\n\s*\)/)?.[1] ?? '';
   const terms = block.split('\n').map((line) => [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('')).filter(Boolean);
   assert.equal(terms.length, 6, `the guard lists six terms: ${JSON.stringify(terms)}`);
   const hits = [];
@@ -46,7 +50,7 @@ test('release-command guard: none of the six terms in ci.yml appears in .github,
     const bytes = readFileSync(path);
     for (const term of terms) if (bytes.includes(Buffer.from(term))) hits.push(`${path.slice(ROOT.length + 1)}: ${term}`);
   };
-  for (const target of ['.github', 'package.json', 'bin', 'lib', 'scripts']) scan(join(ROOT, target));
+  for (const target of targets) scan(join(ROOT, target));
   assert.deepEqual(hits, [], 'spell the word from parts, as scripts/qa-host.mjs does for its push command');
 });
 
@@ -62,9 +66,17 @@ test('package.json: scoped name, bin target, node floor, test and gate scripts, 
   assert.deepEqual(pkg.files.slice().sort(), ['CHANGELOG.md', 'LICENSE', 'README.md', 'README_ko-KR.md', 'TRADEMARK.md', 'bin', 'lib', 'plugin']);
 });
 
-// The README that 0.1.22 published on npm shows these three by relative path, so GitHub main must keep serving them until the next release.
-// Delete them in that release's commit, together with this list.
+// The README that 0.1.22 showed these three by relative path; 0.1.23 shows none of them, so they are gone and stay gone.
 const RETIRED = ['docs/assets/litfamily-machines.png', 'docs/assets/litgravity/showcase/adhd-brief-en.webp', 'docs/assets/litgravity/showcase/adhd-brief-ko.webp'];
+
+test('the three retired pictures are deleted and no README, doc or test shows them', () => {
+  for (const old of RETIRED) {
+    assert.ok(!existsSync(join(ROOT, old)), `${old} is deleted`);
+    for (const f of ['README.md', 'README_ko-KR.md', 'docs/reference.md', 'docs/reference_ko-KR.md']) {
+      assert.ok(!readFileSync(join(ROOT, f), 'utf8').includes(old.split('/').at(-1)), `${f} shows ${old}`);
+    }
+  }
+});
 
 test('READMEs: both languages, the seven-member cover, install line, no "X, not Y" pairs', () => {
   for (const f of ['README.md', 'README_ko-KR.md']) {
@@ -73,10 +85,6 @@ test('READMEs: both languages, the seven-member cover, install line, no "X, not 
     for (const asset of ['cover-motion.webp', 'cover-motion-still.webp', 'cover.webp']) {
       assert.ok(text.includes(`./docs/assets/${asset}`), `${f}: ${asset}`);
       assert.ok(existsSync(join(ROOT, 'docs', 'assets', asset)), `docs/assets/${asset}`);
-    }
-    for (const old of RETIRED) {
-      assert.ok(!text.includes(old.replace(/^docs\/assets\//, '')), `${f}: shows ${old}; remove it from the README`);
-      assert.ok(existsSync(join(ROOT, old)), `${old} stays until the next release: the published npm README still shows it`);
     }
     assert.match(text, /prefers-reduced-motion: reduce\)" srcset="\.\/docs\/assets\/cover-motion-still\.webp"/, `${f}: still under reduced motion`);
     assert.match(text, /\bseven\b|일곱/, `${f}: seven-member family`);
@@ -100,7 +108,6 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
     }
     assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
     for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
-      if (RETIRED.includes(`docs/assets/litgravity/showcase/${file}`)) continue;
       assert.ok(text.includes(`showcase/${file}`), `${f}: showcase/${file} is shown`);
     }
   }
