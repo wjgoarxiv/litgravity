@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.23 — 2026-12-01
+
+- The status card now draws in 256-colour terminals too, with the same frame, sun, badge and bars as in truecolor, using the nearest 256-colour values. A 24-bit colour escape is written only where the terminal announces truecolor. A terminal that announces only 256 colours used to get the one-line row and now gets the card.
+- A route that is running shows a single `LIT` badge where it used to show two, and the row keeps the version (`LIT v0.1.23`) wherever it fits. Every part of the row that showed before is still chosen the same way at every width.
+- Under 60 columns or 20 rows the status line draws a clean compact row (one badge, no clipped word, never wider than the terminal) instead of a clipped card.
+- `litgravity doctor` says why you get the row and not the card (`status line form`), says that agy runs the status line script only after `install --scope user --status-line` (`status line`), and says whether a sample payload draws (`status line draws`). Doctor's sample draw writes nothing.
+- When drawing the status line throws, the script still prints the brand and exits 0, and it now leaves a short note in `<state>/hud/last-error.json` (secrets masked, home folder shown as `~`). The next successful draw clears it, doctor ignores one older than a day, and a user-scope `uninstall` removes it.
+- Apple Terminal announces 256 colours, has no background hint and defaults to a light profile, so it keeps the one-line row unless you set `LITGRAVITY_HUD_COLOR=256`; a dark `COLORFGBG` draws the card, a light one never does, and doctor names the opt-in.
+- Maintainers only, not packed: `npm run qa:host` is a real-agy QA script that judges each lit scenario from the workspace ledger and how the turn ended, rejudges saved runs, and draws the status line captures.
+
 ## 0.1.22 — 2026-11-30
 
 - The status card's sunset now moves with the clock in 200 ms steps (glints on the sea, a twinkling star, the sun's slits sinking) while agy redraws the line, and rests when it does not; the sun stays put and words keep their cells.

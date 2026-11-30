@@ -128,8 +128,9 @@ test('the fixed row shows a superset of the released row at 80, 100, 120 and 160
     const [name, depth, width] = key.split(' ');
     const now = strip(scene(name, { glyphs: 'basic' }).draw(Number(width), { rows: 12, env: DEPTHS[depth] }));
     assert.ok(visibleWidth(now) <= Number(width), `${key}: ${visibleWidth(now)} cells`);
-    const left = tokens(now);
-    const old = tokens(was);
+    const noVersion = (text) => text.replace(/\bv\d+\.\d+\.\d+/g, 'vX');
+    const left = tokens(noVersion(now));
+    const old = tokens(noVersion(was));
     if (old.filter((t) => t === 'LIT').length > 1) old.splice(old.indexOf('LIT'), 1); // the route chip went; the mark stays
     for (const word of old) {
       const at = left.findIndex((t) => t.startsWith(word));
