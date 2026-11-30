@@ -1,5 +1,6 @@
 // lit-humanizer rule engine: parses rules.json, splits text into line, sentence or document segments while skipping
 // code, quotations, captions and internal paths, and counts negation clusters per paragraph, list block or table column.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const VALID_LANGS = new Set(['ko', 'en', 'code']);
@@ -25,8 +26,18 @@ export function parseRules(raw) {
   });
 }
 
+// The path from the project root (the nearest folder above the file that holds a `.git`) down to the file, so a checkout that sits
+// under a folder called `plans` or `.lit…` is still scanned. With no project root above the file the whole path counts.
+function projectPath(file) {
+  const absolute = path.resolve(file);
+  for (let dir = path.dirname(absolute), above = null; dir !== above; above = dir, dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, '.git'))) return path.relative(dir, absolute);
+  }
+  return absolute;
+}
+
 function isInternalPath(file) {
-  const segments = path.normalize(file).split(/[\\/]+/);
+  const segments = path.normalize(projectPath(file)).split(/[\\/]+/);
   const plansAt = segments.indexOf('plans');
   if (plansAt >= 0 && segments[plansAt + 1] === 'lit-humanizer-canonical') return false;
   return segments.some((segment) => segment === 'plans' || segment === 'evidence' ||

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- lit-humanizer's scanner skipped every file whose full path had a folder named `plans`, `evidence`, `ledgers`, `.lit…` or `.gemini` above the project, so a repository checked out under such a folder was never scanned and reported nothing. It now reads the path from the project root (the nearest folder with a `.git`) down, so only those folders inside the project count as internal; with no `.git` above the file the whole path counts, as before.
+
 ## 0.1.23 — 2026-12-01
 
 - The status card now draws in 256-colour terminals too, with the same frame, sun, badge and bars as in truecolor, using the nearest 256-colour values. A 24-bit colour escape is written only where the terminal announces truecolor. A terminal that announces only 256 colours used to get the one-line row and now gets the card.

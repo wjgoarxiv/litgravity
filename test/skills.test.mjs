@@ -249,3 +249,19 @@ test('lit-humanizer: the shipped self-test passes, and its pledge corpus holds e
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, new RegExp(`Negative-pledge corpus: ${cases.pledges.length} pledges, ${cases.pledges_observed.length} observed, .* passed`));
 });
+
+// The internal-path skip is about where a file sits in its project, not about the folders above the project: a repository checked
+// out under `.lit…/` or `plans/` (a scratch clone, a CI workspace, a person's own folder naming) must still be scanned.
+test('lit-humanizer: the internal-path skip reads the path inside the project, not the folders above it', async () => {
+  const { parseRules, scanText } = await import('../plugin/skills/lit-humanizer/scripts/core.mjs');
+  const rules = parseRules(readFileSync(join(PLUGIN, 'skills', 'lit-humanizer', 'rules.json'), 'utf8'));
+  const text = 'I hope this helps.\n';
+  const base = mkdtempSync(join(tmpdir(), 'lg-internal-path-'));
+  const project = join(base, 'plans', '.litscratch', 'evidence', 'ledgers', 'HANDOFF-old', 'proj');
+  mkdirSync(join(project, '.git'), { recursive: true });
+  for (const sub of ['docs', 'plans', 'evidence', '.litgravity', 'ledgers']) mkdirSync(join(project, sub), { recursive: true });
+  assert.ok(scanText(text, rules, join(project, 'docs', 'note.md')).length > 0, 'a project file under odd ancestor names is scanned');
+  for (const sub of ['plans', 'evidence', '.litgravity', 'ledgers']) assert.deepEqual(scanText(text, rules, join(project, sub, 'note.md')), [], `${sub}/ inside the project stays skipped`);
+  const loose = join(base, 'plans', 'loose', 'note.md');
+  assert.deepEqual(scanText(text, rules, loose), [], 'with no project root above it, the whole path counts as before');
+});

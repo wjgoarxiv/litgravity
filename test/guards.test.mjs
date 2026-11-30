@@ -178,7 +178,9 @@ test('PostToolUse writes one ledger line per call while a route is active and no
 
 test('M1 the PostToolUse tool line of a park masks the secrets the park line masks', () => {
   const { env, ws } = planning();
-  const park = (step) => `node ${join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs')} --kind park --command "${step}"`;
+  // The script path is relative on purpose: the tool line is cut at 240 characters, so an absolute path in a deep checkout would push
+  // the step (and the masked value this test looks for) past the cut. The ledger keeps what a hook sees, whatever the folder.
+  const park = (step) => `node ./skills/start-work/scripts/ledger-append.mjs --kind park --command "${step}"`;
   const steps = [
     ['curl -u alice:hunter2 https://api.example.com', 'hunter2'],
     ['gh api --token sesame42 /user', 'sesame42'],
