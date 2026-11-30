@@ -42,7 +42,11 @@ test('package.json: scoped name, bin target, node floor, test and gate scripts, 
   assert.deepEqual(pkg.files.slice().sort(), ['CHANGELOG.md', 'LICENSE', 'README.md', 'README_ko-KR.md', 'TRADEMARK.md', 'bin', 'lib', 'plugin']);
 });
 
-test('READMEs: both languages, the seven-member cover and family picture, install line, no "X, not Y" pairs', () => {
+// The README that 0.1.22 published on npm shows these three by relative path, so GitHub main must keep serving them until the next release.
+// Delete them in that release's commit, together with this list.
+const RETIRED = ['docs/assets/litfamily-machines.png', 'docs/assets/litgravity/showcase/adhd-brief-en.webp', 'docs/assets/litgravity/showcase/adhd-brief-ko.webp'];
+
+test('READMEs: both languages, the seven-member cover, install line, no "X, not Y" pairs', () => {
   for (const f of ['README.md', 'README_ko-KR.md']) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     assert.doesNotMatch(text, /TODO\(cover\)/, `${f}: cover slot still open`);
@@ -50,8 +54,10 @@ test('READMEs: both languages, the seven-member cover and family picture, instal
       assert.ok(text.includes(`./docs/assets/${asset}`), `${f}: ${asset}`);
       assert.ok(existsSync(join(ROOT, 'docs', 'assets', asset)), `docs/assets/${asset}`);
     }
-    assert.ok(!text.includes('litfamily-machines.png'), `${f}: the old seven-machines picture is gone`);
-    assert.ok(!existsSync(join(ROOT, 'docs', 'assets', 'litfamily-machines.png')), 'docs/assets/litfamily-machines.png is deleted');
+    for (const old of RETIRED) {
+      assert.ok(!text.includes(old.replace(/^docs\/assets\//, '')), `${f}: shows ${old}; remove it from the README`);
+      assert.ok(existsSync(join(ROOT, old)), `${old} stays until the next release: the published npm README still shows it`);
+    }
     assert.match(text, /prefers-reduced-motion: reduce\)" srcset="\.\/docs\/assets\/cover-motion-still\.webp"/, `${f}: still under reduced motion`);
     assert.match(text, /\bseven\b|일곱/, `${f}: seven-member family`);
     assert.doesNotMatch(text, /\b(five|다섯) (LitFamily|armored|products|robots|machines)|(다섯 제품|로봇 다섯|기계 다섯)/i, `${f}: five-member family wording`);
@@ -74,6 +80,7 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
     }
     assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
     for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
+      if (RETIRED.includes(`docs/assets/litgravity/showcase/${file}`)) continue;
       assert.ok(text.includes(`showcase/${file}`), `${f}: showcase/${file} is shown`);
     }
   }

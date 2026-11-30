@@ -87,7 +87,7 @@ it ends     "Plan saved. Run `lit start plans/todo-app.md` when you are happy wi
 
 ## What you can see
 
-LitGravity on its own makes no decks or drawings. What it changes is what agy shows while it works, and what you find when you come back. Every picture below is LitGravity's own output, captured from a throwaway project: the status card, the installer, the hooks and the lit-adhd collector. None of them is a live agy session. The status card is drawn from recorded state files, and the installer ran against this repository's test double of agy.
+LitGravity on its own makes no decks or drawings. What it changes is what agy shows while it works, and what you find when you come back. Every picture in the four parts below is LitGravity's own output, captured from a throwaway project: the status card, the installer, the hooks and the lit-adhd collector. None of them is a live agy session. The status card is drawn from recorded state files, and the installer ran against this repository's test double of agy.
 
 ### Watch a run
 
@@ -101,7 +101,7 @@ The status card is an opt-in status line (`install --status-line`). It names the
 
 ### Install and check
 
-`npx @litfamily/litgravity install` opens with the LIT mark, shows every place it will write, then asks one question at a time with No as the default. `doctor` prints one line per check. These two pictures were captured against this repository's test double of agy, so the agy version and the validation counts in them come from that double.
+`npx @litfamily/litgravity install` opens with the LIT mark, shows every place it will write, then asks one question at a time with No as the default. `doctor` prints one line per check. These two pictures were captured against this repository's test double of agy, so the agy version and the validation result in them come from that double.
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="The LIT synthwave mark, the install plan listing host, scope, plugin folder, agent file, receipt, validation and approvals, and the first question with Yes and No (default)." /><br /><b>install</b> · the plan, then one question</td></tr>
@@ -119,14 +119,14 @@ During a planned run (`lit plan`, then `yes`) the agent keeps going without you.
 
 ### Come back after a break
 
-`lit adhd` reads your conversations, plans and Git and answers in a few lines: what changed since you last looked, the one thing to do now, what to type and why. It answers in the language you write in.
+`lit adhd` reads your conversations, plans and Git and answers in a few lines: what changed since you last looked, the one thing to do now, what to type and why. It answers in Korean unless you ask for English, as in `lit adhd en`.
 
 <table>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="lit adhd: Since 08:04, 0 finished, 1 waiting on you; Do now: answer the question in greet-cli; Type: nothing; why and what happens if not; Read 2/2 sessions." /><br /><b>lit-adhd</b> · the verdict card<br /><code>lit adhd</code></td></tr>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="The same verdict card written in Korean, with the lines 처음 봄, 지금 할 일, 입력, 이유 and 읽음 2/2 세션." /><br /><b>lit-adhd</b> · in Korean<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="The lit adhd en verdict card: Since 08:07: 0 finished, 1 waiting on you; Do now: in greet-cli: answer: Should --quiet also silence warnings, or only the greeting? #0c6d2e; Type: nothing — answer in greet-cli; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 2/2 sessions." /><br /><b>lit-adhd</b> · the verdict card in English<br /><code>lit adhd en</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="The same verdict card written in Korean, with the lines 처음 봄, 지금 할 일, 입력, 이유 and 읽음 2/2 세션." /><br /><b>lit-adhd</b> · the verdict card in Korean, the default<br /><code>lit adhd</code></td></tr>
 </table>
 
-You get all of this with LitGravity alone. Decks, Word reports, figures, schematics and films come from the LitFamily extensions. The four files below were made with the extension pack (wjgoarxiv-skills). LitGravity alone does not make them; [Extensions](#extensions) shows how to add the pack.
+You get all of this with LitGravity alone. Decks, Word reports, figures, schematics and films come from the LitFamily extensions. The four files below were made with the extension pack (wjgoarxiv-skills), which installs separately from LitGravity; [Extensions](#extensions) shows how to add it.
 
 <table>
 <tr>

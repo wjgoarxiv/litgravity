@@ -47,7 +47,7 @@ npx @litfamily/litgravity install
 
 ## 데모
 
-agy에서 요청 하나가 지나가는 모습입니다. 상태줄은 LitGravity가 직접 그립니다. 경로를 말하고 루프 지도를 그리며, 에이전트가 무언가 물으면 호박색으로 바뀌고, 루프가 증거 파일을 쓸 때마다 한 칸씩 체크합니다. agy는 이벤트에서만 다시 그리므로 카드와 노을은 이벤트 사이에 멈춰 있고 위의 세션만 움직입니다.
+agy에서 요청 하나가 지나가는 모습입니다. 상태 표시줄은 LitGravity가 직접 그립니다. 경로를 말하고 루프 지도를 그리며, 에이전트가 무언가 물으면 호박색으로 바뀌고, 루프가 증거 파일을 쓸 때마다 한 칸씩 체크합니다. agy는 이벤트에서만 다시 그리므로 카드와 노을은 이벤트 사이에 멈춰 있고 위의 세션만 움직입니다.
 
 <!-- demo-gif --><p align="center"><img src="./docs/assets/litgravity/demo-ignition-ko.webp" width="960" alt="LitGravity를 쓰는 agy 세션의 무음 반복 영상입니다. 프롬프트 &quot;lit add a --shout flag that prints the greeting in capitals, with a test&quot;를 보내면 상태 카드가 lit-loop IGNITED를 말하고 PIN에서 RECORD까지의 지도를 그립니다. 에이전트가 질문하면 카드가 호박색 YOUR TURN으로 바뀌고, 루프가 증거 파일을 쓸 때마다 한 칸씩 PIN ✓에서 REVIEW ✓까지 체크되며 DONE 라벨이 20초 동안 뜹니다. agy는 이벤트에서만 다시 그리므로 카드와 노을은 그 사이에 멈춰 있습니다." /></p>
 
@@ -81,11 +81,11 @@ agy에서 요청 하나가 지나가는 모습입니다. 상태줄은 LitGravity
 
 ## 볼 수 있는 것
 
-LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가 바꾸는 것은 agy가 일하는 동안 보여 주는 화면과, 돌아왔을 때 찾게 되는 것입니다. 아래 그림은 모두 LitGravity가 직접 낸 출력을 임시 프로젝트에서 갈무리한 것입니다. 상태 카드, 설치기, 훅, lit-adhd 수집기가 그 출력입니다. 실제 agy 세션을 녹화한 그림은 없습니다. 상태 카드는 기록된 상태 파일로 그렸고, 설치기는 이 저장소의 agy 테스트 대역으로 돌렸습니다.
+LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가 바꾸는 것은 agy가 일하는 동안 보여 주는 화면과, 돌아왔을 때 찾게 되는 것입니다. 아래 네 부분의 그림은 모두 LitGravity가 직접 낸 출력을 임시 프로젝트에서 갈무리한 것입니다. 상태 카드, 설치기, 훅, lit-adhd 수집기가 그 출력입니다. 실제 agy 세션을 녹화한 그림은 없습니다. 상태 카드는 기록된 상태 파일로 그렸고, 설치기는 이 저장소의 agy 테스트 대역으로 돌렸습니다.
 
 ### 실행 지켜보기
 
-상태 카드는 선택형 상태 표시줄입니다(`install --status-line`). 경로 이름을 보여 주고, 루프의 단계를 PIN에서 RECORD까지 그리며, 목표의 기준을 세고 다음 기준을 알려 줍니다. 쓰고 있는 도구를 보여 주고, 아래쪽 가장자리에 컨텍스트와 쿼터를 둡니다. 빈 칸의 노을은 시계를 따라 움직이므로 agy가 다시 그릴 때마다 움직이고, 다시 그리지 않으면 멈춰 있습니다.
+상태 카드는 선택해서 켜는 상태 표시줄입니다(`install --status-line`). 경로 이름을 보여 주고, 루프의 단계를 PIN에서 RECORD까지 그리며, 목표의 기준을 세고 다음 기준을 알려 줍니다. 쓰고 있는 도구를 보여 주고, 아래쪽 가장자리에 컨텍스트와 쿼터를 둡니다. 빈 칸의 노을은 시계를 따라 움직이므로 agy가 다시 그릴 때마다 움직이고, 다시 그리지 않으면 멈춰 있습니다.
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-work.webp" width="860" alt="몇 초 간격으로 세 번 다시 그린 상태 카드를 위아래로 쌓은 그림. lit-loop이 GREEN이고 PIN과 RED에 체크가 있으며, 기준 1/2와 다음 기준이 적혀 있고, run_command가 쓰이는 중이며, 스킬 lit-loop와 review-work, 컨텍스트 42%, 쿼터 28%, 브랜치 main이 보입니다. 바다의 반짝임과 별은 다시 그릴 때마다 다르고 해는 그대로입니다." /><br /><b>상태 카드</b> · 한 가지 상태, 시계가 다른 세 순간</td></tr>
@@ -95,7 +95,7 @@ LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가
 
 ### 설치와 확인
 
-`npx @litfamily/litgravity install`은 LIT 마크로 시작해 쓸 위치를 모두 보여 준 뒤, 한 번에 질문 하나씩 묻고 기본값은 No입니다. `doctor`는 확인마다 한 줄을 출력합니다. 아래 두 그림은 이 저장소의 agy 테스트 대역으로 갈무리했으므로, 그림 속 agy 버전과 검증 수치는 그 대역이 낸 값입니다.
+`npx @litfamily/litgravity install`은 LIT 마크로 시작해 쓸 위치를 모두 보여 준 뒤, 한 번에 질문 하나씩 묻고 기본값은 No입니다. `doctor`는 확인마다 한 줄을 출력합니다. 아래 두 그림은 이 저장소의 agy 테스트 대역으로 갈무리했으므로, 그림 속 agy 버전과 검증 결과는 그 대역이 낸 값입니다.
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="신스웨이브 LIT 마크, 호스트·범위·플러그인 폴더·에이전트 파일·영수증·검증·승인을 나열한 설치 계획, 그리고 Yes와 No(기본값)가 있는 첫 질문." /><br /><b>install</b> · 계획을 보여 주고 질문 하나</td></tr>
@@ -113,11 +113,11 @@ LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가
 
 ### 쉬고 돌아왔을 때
 
-`lit adhd`는 대화, 계획, Git을 읽고 몇 줄로 답합니다. 마지막으로 본 뒤 달라진 것, 지금 할 일 하나, 입력할 말과 그 이유입니다. 쓰는 언어로 답합니다.
+`lit adhd`는 대화, 계획, Git을 읽고 몇 줄로 답합니다. 마지막으로 본 뒤 달라진 것, 지금 할 일 하나, 입력할 말과 그 이유입니다. 기본은 한국어이고, `lit adhd en`처럼 부탁하면 영어로 답합니다.
 
 <table>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="한국어로 쓴 lit adhd 판정 카드. 처음 봄, 지금 할 일, 입력, 이유, 읽음 2/2 세션 줄이 차례로 있습니다." /><br /><b>lit-adhd</b> · 한국어 판정 카드<br /><code>lit adhd</code></td></tr>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="같은 카드를 영어로 쓴 그림. Since 08:04, 0 finished, 1 waiting on you; Do now: answer the question in greet-cli; Type: nothing; Read 2/2 sessions." /><br /><b>lit-adhd</b> · 영어로<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="한국어로 쓴 lit adhd 판정 카드. 처음 봄, 지금 할 일, 입력, 이유, 읽음 2/2 세션 줄이 차례로 있습니다." /><br /><b>lit-adhd</b> · 한국어 판정 카드, 기본값<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="영어로 쓴 lit adhd en 판정 카드. Since 08:07: 0 finished, 1 waiting on you; Do now: in greet-cli: answer: Should --quiet also silence warnings, or only the greeting? #0c6d2e; Type: nothing — answer in greet-cli; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 2/2 sessions." /><br /><b>lit-adhd</b> · 영어 판정 카드<br /><code>lit adhd en</code></td></tr>
 </table>
 
 이 모든 것을 LitGravity 하나만으로 얻습니다. 덱, Word 보고서, 그림, 도면, 영상은 LitFamily 확장에서 옵니다. 아래 네 파일은 확장 묶음(wjgoarxiv-skills)으로 만든 파일입니다. 이 묶음은 LitGravity와 따로 설치하며, 더하는 방법은 [확장](#확장)에 있습니다.
