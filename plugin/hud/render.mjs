@@ -35,6 +35,7 @@ import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, 
 import { CAPS, hasIconFont, keptIconFont, roundGlyphs } from './glyphs.mjs';
 import { maskSecrets, redact } from '../hooks/lib/redact.mjs';
 import { along } from './sunset.mjs';
+import { currentBranch } from '../hooks/lib/steps.mjs';
 
 export { NEON };
 
@@ -268,37 +269,87 @@ function gitOf(input, dir, env, now) {
 }
 
 // agy refreshes the line often and `git status` costs 20 to 40 ms in a mid-sized repository, so a result is reused for
-// a few seconds from a small file beside the route state.
+// a few seconds from a small file beside the route state. On a slow repository (a network or Windows drive) the run
+// hits its 400 ms limit: the last known branch stays on the line, the next try waits 1 minute, doubling up to 5 while
+// it keeps timing out, and an exclusive lock file lets one refresh at a time collect while the others show the cache.
 const GIT_TTL_MS = 5000;
+const GIT_SLOW_MS = 60_000;
+const GIT_SLOW_MAX_MS = 300_000;
+const GIT_LOCK_STALE_MS = 60_000;
 
-const gitShape = (git) => (obj(git) && typeof git.branch === 'string'
+const gitShape = (git) => (obj(git) && typeof git.branch === 'string' && !/[\u0000-\u001f\u007f-\u009f]/.test(git.branch)
   ? { branch: git.branch, changes: num(git.changes) ?? 0, dirty: git.dirty === true, ahead: num(git.ahead) ?? 0, behind: num(git.behind) ?? 0 }
   : null);
 
-function gitStatusCached(dir, env, now) {
-  const file = join(stateRoot(env), 'hud', `git-${createHash('sha256').update(dir).digest('hex').slice(0, 16)}.json`);
+const gitWait = (w) => (num(w) !== null && w >= GIT_TTL_MS && w <= GIT_SLOW_MAX_MS ? w : GIT_TTL_MS);
+
+const gitStatusText = (dir) => execFileSync('git', ['-C', dir, '--no-optional-locks', 'status', '--porcelain=v2', '--branch'], { encoding: 'utf8', timeout: 400, stdio: ['ignore', 'pipe', 'ignore'] });
+
+// True when this process now holds the lock; false when a fresh lock belongs to another refresh. A lock older than a
+// minute is first renamed to a name of this process's own, so of two refreshes that find it stale only one takes it.
+function takeGitLock(lock, now) {
   try {
-    const hit = JSON.parse(readFileSync(file, 'utf8'));
-    if (Math.abs(now - hit.at) < GIT_TTL_MS) return gitShape(hit.git);
+    writeFileSync(lock, String(now), { flag: 'wx' });
+    return true;
+  } catch (e) {
+    if (e?.code !== 'EEXIST') return true; // a read-only state folder runs git unlocked, as before
+  }
+  try {
+    const at = Number(readFileSync(lock, 'utf8')) || statSync(lock).mtimeMs;
+    if (Math.abs(now - at) < GIT_LOCK_STALE_MS) return false;
+    const mine = `${lock}.${process.pid}`;
+    renameSync(lock, mine);
+    rmSync(mine, { force: true });
+    writeFileSync(lock, String(now), { flag: 'wx' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function gitStatusCached(dir, env, now, run = gitStatusText) {
+  const file = join(stateRoot(env), 'hud', `git-${createHash('sha256').update(dir).digest('hex').slice(0, 16)}.json`);
+  let hit = null;
+  try {
+    hit = JSON.parse(readFileSync(file, 'utf8'));
+    if (!obj(hit)) hit = null;
   } catch {
     // no cache yet
   }
-  let git = null;
+  const last = gitShape(hit?.git);
+  if (hit && Math.abs(now - hit.at) < gitWait(hit.wait)) return last;
   try {
-    const out = execFileSync('git', ['-C', dir, '--no-optional-locks', 'status', '--porcelain=v2', '--branch'], { encoding: 'utf8', timeout: 400, stdio: ['ignore', 'pipe', 'ignore'] });
-    const head = /^# branch\.head (.+)$/m.exec(out)?.[1];
-    const ab = /^# branch\.ab \+(\d+) -(\d+)$/m.exec(out);
-    const changes = out.split('\n').filter((l) => l && !l.startsWith('#')).length;
-    if (head && head !== '(detached)') git = { branch: head, changes, dirty: changes > 0, ahead: ab ? Number(ab[1]) : 0, behind: ab ? Number(ab[2]) : 0 };
-  } catch {
-    git = null;
-  }
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.${process.pid}`, JSON.stringify({ at: now, git }));
-    renameSync(`${file}.${process.pid}`, file);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   } catch {
     // a read-only state folder only costs the cache
+  }
+  const lock = `${file}.lock`;
+  if (!takeGitLock(lock, now)) return last;
+  let git = null;
+  let wait = GIT_TTL_MS;
+  try {
+    try {
+      const out = run(dir);
+      const head = /^# branch\.head (.+)$/m.exec(out)?.[1];
+      const ab = /^# branch\.ab \+(\d+) -(\d+)$/m.exec(out);
+      const changes = out.split('\n').filter((l) => l && !l.startsWith('#')).length;
+      if (head && head !== '(detached)') git = gitShape({ branch: head, changes, dirty: changes > 0, ahead: ab ? Number(ab[1]) : 0, behind: ab ? Number(ab[2]) : 0 });
+    } catch (e) {
+      if (e?.code === 'ETIMEDOUT') {
+        const prev = gitWait(hit?.wait);
+        wait = prev >= GIT_SLOW_MS ? Math.min(prev * 2, GIT_SLOW_MAX_MS) : GIT_SLOW_MS;
+        const branch = last ? null : currentBranch(dir)?.branch;
+        git = last ?? gitShape(branch ? { branch } : null);
+      }
+    }
+    try {
+      writeFileSync(`${file}.${process.pid}`, JSON.stringify(wait === GIT_TTL_MS ? { at: now, git } : { at: now, git, wait }));
+      renameSync(`${file}.${process.pid}`, file);
+    } catch {
+      // a read-only state folder only costs the cache
+    }
+  } finally {
+    rmSync(lock, { force: true });
   }
   return git;
 }

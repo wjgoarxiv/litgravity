@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On a slow repository, such as one on a network or Windows drive, the status line lost the branch and paused about every 5 seconds while it waited for `git status`. It now keeps showing the last branch it knew, or reads the branch name alone when it knew none, and waits 1 minute before it tries again, then longer up to 5 minutes while git stays slow. Only one refresh at a time asks git; the others show the last result. A fast repository looks and refreshes as before.
+
 ## 0.1.24 — 2026-12-01
 
 - A one-shot record could be taken by two callers at once: the pending goal approval (`yes`, `yes goal`), a goal cleared by `lit cancel`, met or swept, and the next step a `go` consumes. Each was claimed by deleting the file, which is not exclusive on macOS, or by reading it before deleting it. The record is now moved to a name only the caller holds first, and a caller that finds it gone does nothing, so two simultaneous callers start one run.
