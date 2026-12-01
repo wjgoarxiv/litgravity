@@ -7,7 +7,7 @@ import { decide, resumablePlan, activation, continueNote, resumeNote } from './l
 import { lastUserRequest } from './lib/transcript.mjs';
 import { PAUSE_WORD, planRows, currentRun } from './lib/continuation.mjs';
 import { answer, codeSpan as codeSpanPath, endUnreadableRun, ingestParks, parseAnswer, parseCharter, parseRows, readPlanText, readRun, runUnreadable, writeRun } from './lib/autopilot.mjs';
-import { suggestionNote } from './lib/suggest.mjs';
+import { firedRules, suggestionNote } from './lib/suggest.mjs';
 import { saveSnapshot } from './lib/boundary.mjs';
 import { handoffNotice } from './lib/auto-handoff.mjs';
 import { applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
@@ -301,7 +301,11 @@ function route(payload) {
     }
     // No `lit`: the suggestion tier offers the skills a gated rule found, plus "none", or one compact catalog line.
     const note = suggestionNote(request.text);
-    return note ? inject(note) : {};
+    if (!note) return {};
+    const skills = firedRules(request.text);
+    // Only a fired rule is recorded: a catalog-only prompt leaves nothing, so it never creates a `.litgravity` folder in the project.
+    if (skills.length) appendLedger(payload, { kind: 'suggestion', how: 'rule', skills });
+    return inject(note);
   }
 
   // A repeated call for the same user turn repeats the same answer and changes nothing.
@@ -352,5 +356,5 @@ function route(payload) {
 function charterLine(workspace, planPath) {
   if (!planPath) return '';
   const charter = parseCharter(readPlanText(join(workspace, planPath)) ?? '');
-  return charter ? `\nRun charter in force for this run: commit on ${charter.branch} in ${charter.repo} (named files only; never push, tag, publish or reset). Quote this line to the user in your first reply.` : '';
+  return charter ? `\nRun charter in force for this run: commit on ${charter.branch} in ${charter.repo} (named files only; never push, tag, publish or reset: park such a step with its command and folder instead of running it). Quote this line to the user in your first reply.` : '';
 }

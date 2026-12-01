@@ -440,7 +440,7 @@ function continuation(payload, run, rows, next, sameAsLast, notes) {
   const open = rows.filter((r) => !r.done);
   const lines = [`LitGravity start-work: ${run.plan} has ${open.length} open ${open.length === 1 ? 'row' : 'rows'} (next: row ${next.id}).${sameAsLast ? ' No row changed since the last stop.' : ''} Continue with row ${next.id}.`];
   for (const n of notes) lines.push(`- ${n}`);
-  lines.push(`When a row needs the user, write an indented \`BLOCKED: <what is needed>\` line under it (or \`IMPOSSIBLE: <reason>\` when no answer can unblock it) and move on instead of ending the turn to ask. Park a step outside the run's grants instead of running it: \`node "${LEDGER_SCRIPT}" --conversation ${safeId(payload.conversationId) ?? '<id>'} --kind park --command "<cmd>" --cwd <dir> --workspace "${workspaceOf(payload)}"\`, then continue. A reply that can only wait on the user starts with \`WAITING-ON-USER:\` and ends.`);
+  lines.push(`When a row needs the user, write an indented \`BLOCKED: <what is needed>\` line under it (or \`IMPOSSIBLE: <reason>\` when no answer can unblock it) and move on instead of ending the turn to ask. A push, tag, publish or bump is parked with its command and folder, never only a \`BLOCKED:\` line. Park a step outside the run's grants instead of running it: \`node "${LEDGER_SCRIPT}" --conversation ${safeId(payload.conversationId) ?? '<id>'} --kind park --command "<cmd>" --cwd <dir> --workspace "${workspaceOf(payload)}"\`, then continue. A reply that can only wait on the user starts with \`WAITING-ON-USER:\` and ends.`);
   return lines.join('\n');
 }
 

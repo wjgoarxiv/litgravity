@@ -56,6 +56,23 @@ test('the start-work skill names the reference, the park line and every approval
   for (const text of [skill, ref]) assert.doesNotMatch(text, /lit cancel/);
 });
 
+// D-X1: agy has no hook that can park a shell call, so parking is the skill's own step. Every text says the same one
+// thing: a boundary step is parked with its command and folder; a bare BLOCKED line is never the other route for it.
+test('D-X1 the start-work skill parks a push, tag, publish or bump and never offers a bare BLOCKED line for it', () => {
+  const skill = read('skills/start-work/SKILL.md');
+  assert.match(skill, /A push, tag, publish or bump is always parked, never only a `BLOCKED:` line/);
+  assert.doesNotMatch(skill, /parked, or written as a `BLOCKED:` line/, 'the boundary bullet offers one route');
+  assert.doesNotMatch(skill, /parked or marked `BLOCKED:`/, 'the procedure step offers one route');
+  assert.doesNotMatch(skill, /a boundary awaiting the user/, 'a boundary is parked, not a BLOCKED note');
+  assert.match(skill, /so park the step, do not run it/);
+});
+
+test('D-X1 the lit-adhd typed-approval text claims no boundary module that denies a push', () => {
+  const adhd = read('skills/lit-adhd/SKILL.md');
+  assert.doesNotMatch(adhd, /denied by the boundary module/);
+  assert.match(adhd, /start-work has the model park a push, tag, publish or bump with its command and folder \(the model makes the park call\); it runs only after `lit approve x`/);
+});
+
 test('ledger-append writes a park line the Stop hook can read', () => {
   const dir = mkdtempSync(join(tmpdir(), 'litgravity-park-'));
   const r = spawnSync(process.execPath, [join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs'), '--conversation', 'c1', '--kind', 'park', '--command', 'git push origin x', '--cwd', '.'], { cwd: dir, encoding: 'utf8' });

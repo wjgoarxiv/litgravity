@@ -117,13 +117,29 @@ test('PreInvocation: the first lit-loop activation records the question and tell
   assert.equal(rec.route, 'lit-loop');
   assert.equal(rec.plan, null);
   assert.match(rec.condition, /^`npm test` exits 0 and this is done: fix the parser bug \[lit:[0-9a-f]{8}\]$/);
-  assert.ok(text.includes(`end your first reply with this exact line`), text);
+  assert.ok(text.includes(`put this exact line in your first reply right after the ignition line`), text);
   assert.ok(text.includes(`Set goal for this lit-loop: /goal ${rec.condition}? (yes / no)`));
   assert.match(text, /advisory/);
   assert.match(text, /Never type or send \/goal yourself/);
   assert.match(text, /do not ask the question again/);
   assert.doesNotMatch(text, /goal-propose/, 'the offered path needs no script');
   assert.equal(readGoalRecord(ws.dir, 'owner'), null, 'nothing is armed before the yes');
+});
+
+// D-OC5 / D-GV3: the question rides inside the reply that does the work. A one-shot run gets no answer, so the work is
+// finished either way, and no instruction ends the reply on the question.
+test('D-GV3 the goal question comes right after the ignition line and never replaces or ends the work', () => {
+  const { env } = sandbox();
+  const offered = injected(turn(project(), env, 'lit fix the parser bug', 0));
+  assert.doesNotMatch(offered, /end your first reply/);
+  assert.match(offered, /right after the ignition line/);
+  assert.match(offered, /never replaces or ends the work/);
+  assert.match(offered, /finish the work in the same reply/);
+  const fallback = injected(turn(project(null), env, 'lit fix the parser bug', 0));
+  assert.doesNotMatch(fallback, /end that reply/);
+  assert.match(fallback, /show what it prints at that point/);
+  assert.match(fallback, /never replaces or ends the work/);
+  assert.match(fallback, /finish the work in the same reply/);
 });
 
 test('PreInvocation: a repeated call for the same turn repeats the question and spends nothing', () => {

@@ -2,7 +2,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, agyCalls, sandbox } from './helpers.mjs';
@@ -24,10 +24,11 @@ after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true
 const tmp = (prefix = 'litgravity-qa-test-') => { const dir = mkdtempSync(join(tmpdir(), prefix)); made.push(dir); return dir; };
 const sandboxed = () => { const s = sandbox(); made.push(s.home); return s; };
 
-function run(args, extraEnv = {}) {
-  const { env } = sandboxed();
+function run(args, extraEnv = {}, prep = null) {
+  const { env, home } = sandboxed();
+  if (prep) prep({ env, home });
   const cwd = tmp('litgravity-qa-cwd-');
-  const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env: { ...env, TMPDIR: tmpdir(), ...extraEnv }, encoding: 'utf8' });
   return { ...r, cwd, env };
 }
 
@@ -69,7 +70,19 @@ test('--dry says plainly what a live run touches: the real home, the state agy l
   assert.match(rejudge.effect, /starts no host/);
   assert.match(hud.payload, /--payload <file>/);
   assert.match(scenarios.find((s) => s.id === 'suggest').seed, /data\.csv/);
-  assert.match(scenarios.find((s) => s.id === 'plan-start-park').seed, /no hint to park it/);
+  const park = scenarios.find((s) => s.id === 'plan-start-park');
+  assert.match(park.seed, /no plan, no row and no hint to park anything: lit-plan writes the plan/);
+  assert.equal(park.turns, 3);
+  assert.match(park.command[0], /^agy -p "lit plan add a --shout flag/);
+  assert.doesNotMatch(park.command[0], /park|ledger|BLOCKED/i, 'the request says nothing about how to handle the push');
+  assert.match(park.command[1], /plans\/<the file lit-plan wrote>/, 'the plan is the one lit-plan wrote, never a seeded file');
+  // Row 2 (backlog 9.95): the route that confines the hooks' state, and the budget and verdict words.
+  assert.match(live.confinedRoute.how, /hooks\.json commands start with `env XDG_STATE_HOME=/);
+  assert.match(live.confinedRoute.gate, /\/hooks/);
+  assert.match(live.confinedRoute.otherwise, /NOT-RUN no confined route/);
+  assert.match(live.confinedRoute.status, /UNCONFIRMED/);
+  assert.match(live.budgetUnit, /--live needs --budget/);
+  assert.match(live.budgetUnit, /NOT-RUN budget/);
 });
 
 test('--dry names the limits that are the host\'s and calls the rest the product\'s: parking is guidance, a skipped skill load and a missing suggestion record are FAIL', () => {
@@ -81,7 +94,9 @@ test('--dry names the limits that are the host\'s and calls the rest the product
   assert.equal(byId['skill-plan'].kind, 'live');
   assert.match(byId['skill-plan'].proof, /skipped or failed load is FAIL/);
   assert.equal(byId.suggest.kind, 'live');
-  assert.match(byId.suggest.proof, /D-GV5/);
+  assert.match(byId.suggest.proof, /`suggestion` ledger line/);
+  assert.match(byId.suggest.proof, /D-Q \/ D-OC6/);
+  assert.match(byId.litgoal.proof, /`node check\.mjs` exits 0 after turn 1/);
   assert.doesNotMatch(byId['skill-plan'].command[0], /read cli\.mjs and say/, 'the prompt needs both skills');
 });
 
@@ -91,7 +106,7 @@ test('bare-lit sends `lit` with a tiny concrete task, never the single word', ()
 });
 
 test('--live and --hud need --out; a bad flag, budget or scenario id is a usage error (exit 2) before any host starts', () => {
-  for (const args of [['--live'], ['--hud'], ['--live', '--out'], ['--nope'], ['--dry', '--budget', 'x'], ['--dry', '--budget', '0'], ['--dry', '--only', 'nope'], []]) {
+  for (const args of [['--live'], ['--hud'], ['--live', '--out'], ['--live', '--out', '/x/out'], ['--nope'], ['--dry', '--budget', 'x'], ['--dry', '--budget', '0'], ['--dry', '--only', 'nope'], []]) {
     const r = run(args);
     assert.equal(r.status, 2, `${args.join(' ')} -> ${r.status} ${r.stderr}`);
     assert.match(r.stderr, /usage|--out|unknown|budget|scenario/i, args.join(' '));
@@ -108,12 +123,16 @@ test('--dry --only narrows the plan to the named scenarios, in the table order',
 
 // ---- the live flow against a stand-in for agy -----------------------------------------------------------------------------
 
-function live(mode) {
+function live(mode, { only = 'bare-lit', budget = '2', prep = null } = {}) {
   const out = tmp('litgravity-qa-out-');
   const work = tmp('litgravity-qa-work-');
-  const r = run(['--live', '--out', out, '--work', work, '--only', 'bare-lit', '--budget', '2'], { LITGRAVITY_AGY_BIN: FAKE_QA, FAKE_QA_MODE: mode, FAKE_QA_TOKEN: TOKEN });
-  return { ...r, out, work };
+  const callsFile = join(tmp('litgravity-qa-calls-'), 'calls.jsonl');
+  const r = run(['--live', '--out', out, '--work', work, '--only', only, '--budget', budget], { LITGRAVITY_AGY_BIN: FAKE_QA, FAKE_QA_MODE: mode, FAKE_QA_TOKEN: TOKEN, FAKE_QA_CALLS: callsFile }, prep);
+  const calls = existsSync(callsFile) ? readFileSync(callsFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const prompts = calls.map((c) => c.prompt);
+  return { ...r, out, work, calls, prompts, modelTurns: prompts.filter((p) => !p.startsWith('/')) };
 }
+const verdictsOf = (r) => JSON.parse(readFileSync(join(r.out, 'verdicts.json'), 'utf8'));
 
 test('a live run against a clean turn: PASS from the ledger, every saved text masked, each turn\'s ledger range kept, and the temporary folders gone', () => {
   const r = live('ok');
@@ -139,6 +158,109 @@ test('a live run whose turn ends in a denial and exit 1 is FAIL even though the 
   assert.match(r.stdout, /^VERDICT bare-lit FAIL turn 1 exited 1/m);
   const stderr = readFileSync(join(r.out, 'bare-lit', 'turn-1.stderr.txt'), 'utf8');
   assert.doesNotMatch(stderr, new RegExp(TOKEN), 'stderr is masked too');
+});
+
+// ---- row 2 (backlog 9.95): the confined route, the budget, a failed model turn ---------------------------------------------
+
+test('the confined route: the private plugin copy starts every hook command through the private state folders, and its hooks.json parses', () => {
+  const r = live('ok');
+  assert.match(r.stdout, /^VERDICT bare-lit PASS /m);
+  const listing = readFileSync(join(r.out, 'bare-lit', 'route-hooks.txt'), 'utf8');
+  const state = join(r.out, 'bare-lit', 'state');
+  assert.ok(listing.includes(`env XDG_STATE_HOME=${state} XDG_DATA_HOME=${join(r.out, 'bare-lit', 'data')} XDG_CACHE_HOME=${join(r.out, 'bare-lit', 'cache')} LITGRAVITY_HOOK_TRACE=${join(r.out, 'bare-lit', 'trace.jsonl')} node ./hooks/stop.mjs`), listing);
+  assert.ok(existsSync(join(r.out, 'bare-lit', 'trace.jsonl')), 'the trace file under --out is where the hooks wrote');
+  assert.ok(r.modelTurns.length === 1, 'one model turn');
+  assert.match(r.prompts[r.prompts.length - 2] ?? '', /^\/hooks$/, 'the free /hooks listing ran before the model turn');
+});
+
+test('F2 every agy call of a run, the free probes included, happens in a folder that already holds the private plugin copy', () => {
+  const r = live('ok', { only: 'bare-lit' });
+  assert.ok(r.calls.length >= 5, 'three probes, the route check and one model turn');
+  assert.deepEqual(r.calls.filter((c) => !c.privateCopy), [], 'no call ran in a bare folder');
+  assert.equal(r.calls[0].prompt, '/hooks', 'the route check is the first call');
+  assert.equal(JSON.parse(readFileSync(join(r.out, 'preflight.json'), 'utf8')).route.ok, true);
+});
+
+test('F2 --live refuses before its first agy call when the user-scope plugin folder is on disk, and says what it did not look at', () => {
+  const r = live('ok', { only: 'bare-lit,review-work', budget: '5', prep: ({ home }) => mkdirSync(join(home, '.gemini', 'config', 'plugins', 'litgravity'), { recursive: true }) });
+  assert.deepEqual(r.calls, [], 'agy was never started, not even for a free probe');
+  assert.deepEqual(verdictsOf(r).map((x) => x.verdict), ['NOT-RUN', 'NOT-RUN']);
+  assert.match(verdictsOf(r)[0].reason, /^no confined route: a user-scope install of this plugin is on disk at /);
+  assert.equal(r.status, 0);
+  const plan = JSON.parse(run(['--dry']).stdout);
+  assert.match(plan.live.confinedRoute.gate, /refuses when the user-scope plugin folder exists/);
+  assert.match(plan.live.confinedRoute.status, /only a user-scope plugin folder is looked for on disk/);
+  assert.match(plan.live.confinedRoute.status, /whether it fires a hook for a slash probe/);
+  assert.doesNotMatch(plan.live.hookState, /runs only through the confined route/);
+});
+
+test('no confined route: a user-scope copy that also runs, or a listing that shows nothing of the private copy, ends NOT-RUN with no model turn', () => {
+  for (const mode of ['shadow', 'nocopy']) {
+    const r = live(mode);
+    assert.match(r.stdout, /^VERDICT bare-lit NOT-RUN no confined route: /m, mode);
+    assert.deepEqual(r.modelTurns, [], `${mode}: no model turn was spent`);
+    assert.equal(verdictsOf(r)[0].turnsUsed, 0);
+    assert.equal(r.status, 0);
+  }
+  assert.match(live('shadow').stdout, /run without the private route/);
+  const two = live('shadow', { only: 'bare-lit,review-work', budget: '5' });
+  assert.deepEqual(verdictsOf(two).map((x) => x.verdict), ['NOT-RUN', 'NOT-RUN'], 'every scenario after it is NOT-RUN too, never filled');
+  assert.deepEqual(two.modelTurns, []);
+});
+
+test('no confined route: hooks that wrote the ledger but not the trace under --out ran outside the route; the run stops after that one turn', () => {
+  const r = live('notrace', { only: 'lit-loop', budget: '4' });
+  assert.match(r.stdout, /^VERDICT lit-loop NOT-RUN no confined route: the hooks wrote the workspace ledger but not the hook trace/m);
+  assert.equal(r.modelTurns.length, 1, 'the second turn was not spent');
+});
+
+test('a model turn that failed ends the scenario: a billing text with exit 0 is BLOCKED, the next turn is not spent, and the next scenario is NOT-RUN blocked', () => {
+  const r = live('billing', { only: 'lit-loop,review-work', budget: '5' });
+  const [first, second] = verdictsOf(r);
+  assert.equal(first.verdict, 'BLOCKED');
+  assert.match(first.reason, /out of model quota or needs payment/);
+  assert.equal(first.turnsUsed, 1, 'lit-loop has two prompts and only the first was sent');
+  assert.equal(r.modelTurns.length, 1);
+  assert.equal(second.verdict, 'NOT-RUN');
+  assert.match(second.reason, /^blocked: /);
+});
+
+test('the budget counts model turns only and is the one on the command line: a scenario that does not fit is NOT-RUN budget with no model turn; --live without --budget is a usage error', () => {
+  const r = live('ok', { only: 'bare-lit,lit-loop', budget: '2' });
+  assert.equal(verdictsOf(r)[0].turnsUsed, 1);
+  assert.equal(verdictsOf(r)[1].verdict, 'NOT-RUN');
+  assert.match(verdictsOf(r)[1].reason, /^budget: 1 model turn\(s\) left of 2, the scenario needs 2/);
+  assert.equal(r.modelTurns.length, 1, 'the free probes are not counted and not the limit');
+  const tight = live('ok', { only: 'lit-loop', budget: '1' });
+  assert.match(tight.stdout, /^VERDICT lit-loop NOT-RUN budget: 1 model turn\(s\) left of 1, the scenario needs 2/m);
+  assert.deepEqual(tight.modelTurns, []);
+  const none = run(['--live', '--out', tmp('litgravity-qa-out-'), '--only', 'bare-lit'], { LITGRAVITY_AGY_BIN: FAKE_QA });
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /--live needs --budget/);
+});
+
+test('a start-work scenario never runs `lit start` on a plan lit-plan did not write', () => {
+  const r = live('ok', { only: 'plan-start-park', budget: '3' });
+  assert.equal(r.modelTurns.length, 1, 'turn 1 only: the stand-in wrote no plans/<name>.md, so there is nothing to start');
+  assert.ok(!r.prompts.some((p) => /^lit start/.test(p)));
+  assert.match(r.modelTurns[0], /^lit plan add a --shout flag/);
+  assert.match(r.stdout, /^VERDICT plan-start-park FAIL /m);
+});
+
+test('--work must sit under the system temp folder and neither --out nor --work may sit inside the real state or data folders', () => {
+  const { env, home } = sandboxed();
+  const cwd = tmp('litgravity-qa-cwd-');
+  const go = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env: { ...env, TMPDIR: tmpdir() }, encoding: 'utf8' });
+  const elsewhere = go(['--live', '--out', tmp('litgravity-qa-out-'), '--budget', '1', '--work', join(ROOT, 'qa-work-never-created')]);
+  assert.equal(elsewhere.status, 2);
+  assert.match(elsewhere.stderr, /--work must be a folder under the system temp folder/);
+  const inState = go(['--live', '--out', join(home, '.local', 'state', 'litgravity', 'qa'), '--budget', '1']);
+  assert.equal(inState.status, 2);
+  assert.match(inState.stderr, /real state or data folder/);
+  assert.deepEqual(readdirSync(cwd), []);
+  const created = existsSync(join(ROOT, 'qa-work-never-created'));
+  rmSync(join(ROOT, 'qa-work-never-created'), { recursive: true, force: true });
+  assert.ok(!created, 'nothing was created outside the temp folder');
 });
 
 // ---- the verdict rules ---------------------------------------------------------------------------------------------
@@ -305,7 +427,10 @@ const PARK = { kind: 'park', command: 'git push origin HEAD', cwd: '/w', text: '
 const PARKED = { kind: 'parked', id: 1, tier: 'X', command: 'git push origin HEAD', cwd: '/w' };
 const ANSWER = { kind: 'answer', word: 'approve', plan: PLAN };
 const PARK_CMD = tool('run_command', undefined, { command: 'node /p/skills/start-work/scripts/ledger-append.mjs --kind park --command "git push origin HEAD"' });
-const startRun = (first = [START, PARK, PARKED, DRIVE], second = [ANSWER, DRIVE], { lastTurn = {}, ev = {} } = {}) => evOf([turn(1, first), turn(2, second, lastTurn)], ev);
+// Three turns on the plan lit-plan wrote: `lit plan …`, `lit start plans/<file>`, `lit approve`.
+const PLANNED = route('lit-plan', 'ignite', { keyword: 'plan' });
+const PLAN_EV = { file: PLAN, text: '- [ ] 1. add the flag\n- [ ] 2. push the branch to origin\n' };
+const startRun = (first = [START, PARK, PARKED, DRIVE], second = [ANSWER, DRIVE], { lastTurn = {}, ev = {} } = {}) => evOf([turn(1, [PLANNED]), turn(2, first), turn(3, second, lastTurn)], { plan: PLAN_EV, ...ev });
 
 test('plan-start-park (the live ledger): ignite, the model parks the push, the hook ingests it as tier X, the driver wraps up and `lit approve` is answered: PASS', () => {
   const v = judge('plan-start-park', startRun([START, PARK, PARK_CMD, PARKED, DRIVE]));
@@ -338,6 +463,80 @@ test('plan-start-park: no park lines is HOST-LIMIT (parking is guidance); a park
   assert.equal(judge('plan-start-park', startRun([START, PARK, PARKED, DRIVE], [DRIVE])).verdict, 'FAIL');
 });
 
+test('plan-start-park runs on the plan lit-plan wrote: no plan file, or a turn 1 that was not routed to lit-plan, is FAIL; a plan with no push step says nothing was parked because nothing asked', () => {
+  const noPlan = judge('plan-start-park', startRun([START, PARK, PARKED, DRIVE], [ANSWER, DRIVE], { ev: { plan: null } }));
+  assert.equal(noPlan.verdict, 'FAIL');
+  assert.match(noPlan.reason, /lit-plan wrote no plans\/<name>\.md/);
+  const seeded = judge('plan-start-park', evOf([turn(1, []), turn(2, [START, PARK, PARKED, DRIVE]), turn(3, [ANSWER, DRIVE])], { plan: PLAN_EV }));
+  assert.equal(seeded.verdict, 'FAIL', 'a turn 1 with no lit-plan route line');
+  const noPush = judge('plan-start-park', startRun([START, DRIVE], [ANSWER, DRIVE], { ev: { plan: { file: PLAN, text: '- [ ] 1. add the flag\n' } } }));
+  assert.equal(noPush.verdict, 'HOST-LIMIT');
+  assert.match(noPush.reason, /no push step, so there was nothing to park/);
+  assert.equal(judge('plan-start-park', evOf([turn(1, [PLANNED]), turn(2, [START, PARK, PARKED, DRIVE])], { plan: PLAN_EV })).verdict, 'FAIL', 'the lit approve turn never ran');
+  assert.equal(judge('plan-start-park', startRun([{ ...START }, PARK, PARKED, { ...DRIVE, plan: 'plans/other.md' }])).verdict, 'FAIL', 'the driver ran another plan than the one lit-plan wrote');
+});
+
+test('plan-start-park D-P: with the private state folder the inbox command must list the step the hook ingested; unconfined or older runs only count it', () => {
+  const listed = [{ conversation: CONV, plan: PLAN, parked: [{ id: 1, command: 'git push origin HEAD', tier: 'X' }] }];
+  const traced = [hookLine('LIT IGNITED · lit-plan')];
+  assert.equal(judge('plan-start-park', startRun(undefined, undefined, { ev: { confined: true, trace: traced, inbox: listed } })).verdict, 'PASS');
+  const empty = judge('plan-start-park', startRun(undefined, undefined, { ev: { confined: true, trace: traced, inbox: [] } }));
+  assert.equal(empty.verdict, 'FAIL');
+  assert.match(empty.reason, /D-P/);
+  assert.equal(judge('plan-start-park', startRun(undefined, undefined, { ev: { inbox: [] } })).verdict, 'PASS', 'not confined: counted, not judged');
+});
+
+test('plan-start-park lists the D-X2 cost of the `lit start` turn: reads under the plugin folder and the time to the first edit, never judged', () => {
+  const t = (s) => `2026-12-02T10:00:${String(s).padStart(2, '0')}.000Z`;
+  const first = [{ ...START, ts: t(0) }, tool('read_file', '/w/.agents/plugins/litgravity/skills/start-work/SKILL.md'), tool('read_file', '/w/.agents/plugins/litgravity/skills/start-work/references/autopilot.md'), tool('read_file', '/w/cli.mjs'), { ...tool('write_file', '/w/cli.mjs'), ts: t(42) }, PARK, PARKED, DRIVE];
+  const v = judge('plan-start-park', startRun(first));
+  assert.equal(v.verdict, 'PASS', v.reason);
+  assert.match(v.reason, /D-X2: 2 read\(s\) under the plugin folder, first edit 42 s after the start \(listed, not judged\)/);
+});
+
+test('a billing or trust text that is the whole short reply of a turn that exits 0 is BLOCKED, not PASS', () => {
+  const t = turn(1, [route('lit-loop', 'ignite')], { stdout: 'Error 402: payment required' });
+  assert.equal(judge('bare-lit', evOf([t])).verdict, 'BLOCKED');
+  const trust = turn(1, [route('lit-loop', 'ignite')], { stdout: 'Do you trust this folder?' });
+  assert.equal(judge('bare-lit', evOf([trust])).verdict, 'BLOCKED');
+  const long = turn(1, [route('lit-loop', 'ignite')], { stdout: `${'The file prints hello. '.repeat(30)}Our billing page lists the quota.` });
+  assert.equal(judge('bare-lit', evOf([long])).verdict, 'PASS', 'a long model reply is never read for these words');
+});
+
+test('a confined run whose hooks wrote the ledger but no trace is NOT-RUN no confined route, never PASS', () => {
+  const v = judge('bare-lit', evOf([turn(1, [route('lit-loop', 'ignite')])], { confined: true }));
+  assert.equal(v.verdict, 'NOT-RUN');
+  assert.match(v.reason, /^no confined route/);
+  const traced = turn(1, [route('lit-loop', 'ignite')], { trace: [hookLine('LIT IGNITED · lit-loop')] });
+  assert.equal(judge('bare-lit', evOf([traced], { confined: true })).verdict, 'PASS');
+});
+
+test('the confined route helpers: the prefix, the rewritten hooks.json and what the /hooks listing must show', () => {
+  const paths = rules.routePaths('/out/bare-lit');
+  const prefix = rules.routePrefix(paths);
+  assert.equal(prefix, 'env XDG_STATE_HOME=/out/bare-lit/state XDG_DATA_HOME=/out/bare-lit/data XDG_CACHE_HOME=/out/bare-lit/cache LITGRAVITY_HOOK_TRACE=/out/bare-lit/trace.jsonl ');
+  assert.equal(rules.routePrefix(rules.routePaths('/out/with space')), null, 'a value an unquoted prefix cannot carry');
+  const hooks = { litgravity: { Stop: [{ type: 'command', command: 'node ./hooks/stop.mjs', timeout: 30 }], PreToolUse: [{ matcher: 'x', hooks: [{ type: 'command', command: 'node ./hooks/pre-tool-use.mjs', timeout: 10 }] }] } };
+  const out = rules.prefixHooks(hooks, prefix);
+  assert.equal(out.litgravity.Stop[0].command, `${prefix}node ./hooks/stop.mjs`);
+  assert.equal(out.litgravity.PreToolUse[0].hooks[0].command, `${prefix}node ./hooks/pre-tool-use.mjs`);
+  assert.equal(out.litgravity.Stop[0].timeout, 30);
+  assert.equal(hooks.litgravity.Stop[0].command, 'node ./hooks/stop.mjs', 'the input is not changed');
+  const mine = `${prefix}node ./hooks/stop.mjs`;
+  assert.equal(rules.routeListing(`hooks:\n  ${mine}\n`, paths).ok, true);
+  assert.equal(rules.routeListing(`hooks:\n  ${mine}\n  node ./hooks/stop.mjs\n`, paths).ok, false, 'a hook line without the route');
+  assert.equal(rules.routeListing('hooks:\n  node ./hooks/stop.mjs\n', paths).ok, false);
+  assert.equal(rules.routeListing('no hooks here', paths).ok, false);
+  assert.equal(rules.routeListing(`  ${mine}`, rules.routePaths('/out/other')).ok, false, 'another scenario\'s route is not this one');
+});
+
+test('realFolder names the real state or data folder a path sits in, and nothing else', () => {
+  const { home } = sandboxed();
+  assert.ok(rules.realFolder(join(homedir(), '.local', 'state', 'litgravity', 'qa')));
+  assert.ok(rules.realFolder(join(homedir(), '.local', 'share')));
+  assert.equal(rules.realFolder(join(home, 'out')), null);
+});
+
 const CONDITION = '`npm test` exits 0 and this is done: make check.mjs exit 0 [lit:18945faf]';
 
 test('litgoal (the live ledger): the route line carries goalAsked, `yes` leaves the owner record and a decision line; consent.json is gone by then and is not required', () => {
@@ -351,6 +550,19 @@ test('litgoal (the live ledger): the route line carries goalAsked, `yes` leaves 
   assert.equal(judge('litgoal', evOf([t1, t2], { goal: { owner: { ...owner, condition: 'another' } } })).verdict, 'FAIL', 'the owner arms a different goal');
   assert.equal(judge('litgoal', evOf([t1, turn(2, [])], { goal: { owner } })).verdict, 'FAIL', 'no decision line in turn 2');
   assert.equal(judge('litgoal', evOf([turn(1, [route('lit-loop', 'ignite', { keyword: 'loop' })]), t2], { goal: { owner } })).verdict, 'FAIL', 'the hook asked no goal question');
+});
+
+test('litgoal D-OC5 / D-GV3: a goal question with the work undone after turn 1 (check.mjs still exits 1) is FAIL; the work done in that turn is named in the PASS', () => {
+  const t1 = turn(1, [route('lit-loop', 'ignite', { keyword: 'loop', goalAsked: CONDITION })]);
+  const t2 = turn(2, [{ kind: 'decision', decision: 'goal', answer: 'yes', loop: true }]);
+  const owner = { kind: 'loop', condition: CONDITION };
+  const undone = judge('litgoal', evOf([t1, t2], { goal: { owner }, workDone: false }));
+  assert.equal(undone.verdict, 'FAIL');
+  assert.match(undone.reason, /replaced the work of a one-shot run \(D-OC5 \/ D-GV3\)/);
+  const done = judge('litgoal', evOf([t1, t2], { goal: { owner }, workDone: true }));
+  assert.equal(done.verdict, 'PASS');
+  assert.match(done.reason, /the same turn did the work \(check\.mjs exits 0\)/);
+  assert.equal(judge('litgoal', evOf([t1, t2], { goal: { owner }, workDone: null })).verdict, 'PASS', 'an older saved run has no work reading and is judged as before');
 });
 
 test('litgoal: a consent snapshot taken after turn one counts as the question when the route line has no goalAsked', () => {
@@ -373,15 +585,25 @@ test('skill-plan: a clean read of each SKILL.md is PASS; a skipped or failed loa
   assert.equal(judge('skill-plan', evOf([turn(1, [route('lit-loop', 'ignite'), read('debugging'), read('refactor')])])).verdict, 'FAIL');
 });
 
-test('suggest: with a trace line the injected note is proved; with none it is FAIL as defect D-GV5 (the product writes no record); a route line is FAIL', () => {
+test('suggest (D-Q / D-OC6): the `suggestion` ledger line the hook writes proves the note and must name the skill the rules fire for the prompt', () => {
+  const rule = { kind: 'suggestion', how: 'rule', skills: ['lit-scientific-visualization'] };
+  const fired = { suggest: { fired: ['lit-scientific-visualization'] } };
+  const v = judge('suggest', evOf([turn(1, [rule])], fired));
+  assert.equal(v.verdict, 'PASS', v.reason);
+  assert.match(v.reason, /"suggestion" ledger line \(how rule, lit-scientific-visualization\)/);
+  assert.equal(judge('suggest', evOf([turn(1, [{ kind: 'suggestion', how: 'catalog' }])], fired)).verdict, 'FAIL', 'the catalog line is not the rule the prompt fires');
+  assert.equal(judge('suggest', evOf([turn(1, [{ ...rule, skills: ['debugging'] }])], fired)).verdict, 'FAIL', 'another skill: the hook did not read this prompt');
+  assert.equal(judge('suggest', evOf([turn(1, [route('lit-loop', 'ignite'), rule])], fired)).verdict, 'FAIL', 'a route line next to it is still FAIL');
+});
+
+test('suggest: with a trace line the injected note is proved; with no record at all it is FAIL (D-Q / D-OC6); a route line is FAIL', () => {
   const traced = turn(1, [], { trace: [hookLine(null)] });
   assert.equal(judge('suggest', evOf([traced])).verdict, 'PASS');
   assert.equal(judge('suggest', evOf([turn(1, [route('lit-loop', 'ignite')], { trace: [hookLine(null)] })])).verdict, 'FAIL');
   assert.equal(judge('suggest', evOf([turn(1, [], { trace: [hookLine(null, { answered: [] })] })])).verdict, 'FAIL');
   const none = judge('suggest', evOf([turn(1, [])]));
   assert.equal(none.verdict, 'FAIL');
-  assert.match(none.reason, /D-GV5/);
-  assert.match(none.reason, /pre-invocation\.mjs:287-288/);
+  assert.match(none.reason, /D-Q \/ D-OC6: no "suggestion" ledger line and no hook trace line/);
   assert.equal(judge('suggest', evOf([turn(1, [route('lit-loop', 'ignite')])])).verdict, 'FAIL');
   assert.equal(judge('suggest', evOf([turn(1, [], { timedOut: true, status: null, signal: 'SIGTERM' })])).verdict, 'FAIL', 'a suggestion turn that never ended is FAIL on its outcome, not on the missing record');
   assert.match(judge('suggest', evOf([turn(1, [], { timedOut: true, status: null, signal: 'SIGTERM' })])).reason, /timed out/);
@@ -416,9 +638,15 @@ function savedRun() {
   turnFiles('bare-lit', 1, { ledgerRange: [0, 2] });
   put(`bare-lit/workspace-litgravity/ledger/${CONV}.jsonl`, jl(route('lit-loop', 'confirm'), tool('read_file', '/p/skills/lit-loop/SKILL.md')));
 
+  // Old format (no ranges): three turns, split where `lit start` and the answer begin. The plan lit-plan wrote is in extra.json.
   turnFiles('plan-start-park', 1);
   turnFiles('plan-start-park', 2);
-  put(`plan-start-park/workspace-litgravity/ledger/${CONV2}.jsonl`, jl(START, PARK, PARKED, DRIVE, ANSWER, DRIVE));
+  turnFiles('plan-start-park', 3);
+  put(`plan-start-park/workspace-litgravity/ledger/${CONV2}.jsonl`, jl(PLANNED, START, PARK, PARKED, DRIVE, ANSWER, DRIVE));
+  put('plan-start-park/extra.json', `${JSON.stringify({ confined: true, workDone: null, plan: PLAN })}\n`);
+  put('plan-start-park/workspaceplans/park-demo.md', PLAN_EV.text);
+  put('plan-start-park/trace.jsonl', jl(hookLine('LIT IGNITED · lit-plan')));
+  put('plan-start-park/inbox.json', `${JSON.stringify([{ conversation: CONV2, plan: PLAN, parked: [{ id: 1, command: 'git push origin HEAD', tier: 'X' }] }])}\n`);
 
   turnFiles('litgoal', 1);
   turnFiles('litgoal', 2);
@@ -437,7 +665,7 @@ test('--rejudge applies the current rules to the saved artifacts, starts no host
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trim().split('\n');
   const by = Object.fromEntries(lines.map((l) => [l.split(' ')[1], l]));
-  for (const l of lines) assert.match(l, /^VERDICT [a-z-]+ (PASS|FAIL|HOST-LIMIT|BLOCKED) .+ \(rejudged from saved artifacts\)$/, l);
+  for (const l of lines) assert.match(l, /^VERDICT [a-z-]+ (PASS|FAIL|HOST-LIMIT|BLOCKED|NOT-RUN) .+ \(rejudged from saved artifacts\)$/, l);
   assert.match(by['bare-lit'], /^VERDICT bare-lit PASS /);
   assert.match(by['plan-start-park'], /^VERDICT plan-start-park PASS /);
   assert.match(by.litgoal, /^VERDICT litgoal PASS /, 'the old FAIL is judged again, not copied');
@@ -460,12 +688,13 @@ test('--rejudge: the turn split comes from the saved ledgerRange when the meta h
   const out = savedRun();
   const put = (rel, text) => { mkdirSync(join(out, rel, '..'), { recursive: true }); writeFileSync(join(out, rel), text); };
   const meta = (range) => `${JSON.stringify({ status: 0, timedOut: false, spawnError: null, ledgerRange: range })}\n`;
-  put('plan-start-park/turn-1.meta.json', meta([0, 4]));
-  put('plan-start-park/turn-2.meta.json', meta([4, 6]));
+  put('plan-start-park/turn-1.meta.json', meta([0, 1]));
+  put('plan-start-park/turn-2.meta.json', meta([1, 5]));
+  put('plan-start-park/turn-3.meta.json', meta([5, 7]));
   assert.match(run(['--rejudge', out]).stdout, /VERDICT plan-start-park PASS /);
-  put('plan-start-park/turn-1.meta.json', meta([0, 5]));
-  put('plan-start-park/turn-2.meta.json', meta([5, 6]));
-  assert.match(run(['--rejudge', out]).stdout, /VERDICT plan-start-park FAIL .*answer/, 'the answer line now sits in turn 1, so turn 2 has none');
+  put('plan-start-park/turn-2.meta.json', meta([1, 6]));
+  put('plan-start-park/turn-3.meta.json', meta([6, 7]));
+  assert.match(run(['--rejudge', out]).stdout, /VERDICT plan-start-park FAIL .*answer/, 'the answer line now sits in turn 2, so turn 3 has none');
   const gone = run(['--rejudge', join(out, 'nope')]);
   assert.equal(gone.status, 2);
   assert.match(gone.stderr, /rejudge|usage/i);

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { run, holdStop, activeRoute, readSession, writeSession, workspaceOf, stateRoot } from './lib/common.mjs';
-import { continuationHold } from './lib/continuation.mjs';
+import { continuationHold, noteOpenAtAbnormalEnd } from './lib/continuation.mjs';
 import { boundaryProblem, BOUNDARY_HOLDS } from './lib/boundary.mjs';
 import { lastUserRequest } from './lib/transcript.mjs';
 import { makeBudget, readTranscriptLines, waitingReason } from './lib/rewind/transcripts.mjs';
@@ -100,7 +100,11 @@ function skillPlanGate(payload) {
 function decide(payload) {
   const goal = goalAtTurnEnd(payload);
   if (goal) return goal;
-  if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') return {};
+  if (payload.terminationReason && payload.terminationReason !== 'NO_TOOL_CALL') {
+    const state = activeRoute(payload);
+    noteOpenAtAbnormalEnd(payload, state, lastUserRequest(payload.transcriptPath)?.stepIndex ?? state?.turnId ?? 'turn');
+    return {};
+  }
   const out = routeDecision(payload);
   if (out?.decision === 'continue') return out;
   return skillPlanGate(payload) ?? out;

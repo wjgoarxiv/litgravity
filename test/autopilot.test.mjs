@@ -524,6 +524,12 @@ test('S-A3-13 S-A5-03 the continuation text teaches BLOCKED, IMPOSSIBLE, parking
   assert.match(text, /starts with `WAITING-ON-USER:` and ends/);
 });
 
+test('D-X1 the continuation text parks a push, tag, publish or bump, never only a BLOCKED line', () => {
+  const { env, ws } = setup(OPEN, OK);
+  const text = reason(say(stop(ws, env)));
+  assert.match(text, /A push, tag, publish or bump is parked with its command and folder, never only a `BLOCKED:` line/);
+});
+
 const LEDGER_APPEND = join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs');
 const append = (cwd, ...args) => spawnSync(process.execPath, [LEDGER_APPEND, '--conversation', CONV, ...args], { cwd, encoding: 'utf8' });
 const parkedIn = (dir) => { try { return readFileSync(join(dir, '.litgravity', 'ledger', `${CONV}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'park'); } catch { return []; } };
@@ -861,7 +867,7 @@ test('S-A4-04 a typed start approves the plan as it stands and shows its charter
   mkdirSync(join(ws.dir, 'plans'));
   writeFileSync(join(ws.dir, 'plans', 'p.md'), `> Status: approved\n\n${CHARTERED.slice(4)}`);
   const text = injected(say(turn(ws, env, 'lit start plans/p.md', 0)));
-  assert.match(text, /Run charter in force for this run: commit on feat\/qa in \. \(named files only; never push, tag, publish or reset\)\. Quote this line/);
+  assert.match(text, /Run charter in force for this run: commit on feat\/qa in \. \(named files only; never push, tag, publish or reset: park such a step with its command and folder instead of running it\)\. Quote this line/);
 });
 
 test('S-A3-12 lit resume answers with the continue marker and drives the run again', () => {

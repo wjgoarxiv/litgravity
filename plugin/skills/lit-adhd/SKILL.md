@@ -197,7 +197,7 @@ After a brief, the user's `go` (also `lit go`, `ㄱㄱ`, `고`, `진행`, as the
 
 ## Typed start-work approval
 
-agy cannot gate through PreToolUse prompts (the interactive `allow` behavior is unconfirmed, and PreToolUse cannot abstain: an empty answer is a denial). So start-work keeps its own `ask_question` approval, and `lit approve` / `lit deny` are router words that record the decision in the ledger. The `lit approve` note tells the model to proceed; `lit deny` tells it to stop and explain what was denied. Forbidden-shell patterns (push, publish, tag, destructive VCS) are denied by the boundary module and never overridden by `lit approve`.
+agy cannot gate through PreToolUse prompts (the interactive `allow` behavior is unconfirmed, and PreToolUse cannot abstain: an empty answer is a denial). So start-work keeps its own `ask_question` approval, and `lit approve` / `lit deny` are router words that record the decision in the ledger. The `lit approve` note tells the model to proceed; `lit deny` tells it to stop and explain what was denied. No hook can refuse a shell call here, so start-work has the model park a push, tag, publish or bump with its command and folder (the model makes the park call); it runs only after `lit approve x`, never after `lit approve`.
 
 ## Recap view (what lit-recap became)
 

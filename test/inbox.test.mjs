@@ -60,3 +60,25 @@ test('B9 litgravity inbox says when the seal does not match', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /does NOT match the seal: the run file was edited, and an approval will refuse it/);
 });
+
+// D-P: a miss names the state folder it searched, so a run written under another XDG_STATE_HOME or HOME can be found.
+test('D-P litgravity inbox names the state folder it searched when it finds no run', () => {
+  const f = fixture();
+  const empty = join(f.ws, '..', 'other');
+  mkdirSync(empty, { recursive: true });
+  const searched = join(f.env.XDG_STATE_HOME, 'litgravity', 'sessions', createHash('sha256').update(realpathSync(empty)).digest('hex').slice(0, 16));
+  const text = spawnSync(process.execPath, [BIN, 'inbox'], { cwd: empty, env: f.env, encoding: 'utf8' });
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /No start-work run in /);
+  assert.ok(text.stdout.includes(searched), `the folder is named: ${text.stdout}`);
+  const json = spawnSync(process.execPath, [BIN, 'inbox', '--json'], { cwd: empty, env: f.env, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(json.stdout), [], 'stdout stays the empty list');
+  assert.ok(json.stderr.includes(searched), `stderr names the folder: ${json.stderr}`);
+});
+
+test('D-P a hit prints no extra search line', () => {
+  const f = fixture();
+  const r = run(f);
+  assert.ok(!r.stdout.includes('Searched'), r.stdout);
+  assert.equal(r.stderr, '');
+});

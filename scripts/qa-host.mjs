@@ -13,35 +13,50 @@
 // its own: every turn must also have ended cleanly (exit 0, no timeout, no signal, no permission denial, a non-empty reply).
 // agy -p prints plain text. The reply text is saved and never judged.
 //
-// Environment. Live runs use the signed-in account's real home folder: agy reads its own config, conversations and the
-// user-scope plugin there. Every `agy -p` call also gets LITGRAVITY_HOOK_TRACE and XDG_STATE_HOME pointing under --out;
-// agy 1.5.20 drops both (no trace file and no state folder appeared), so the installed hooks write route state, run state,
-// liveness records and the one-time notice flags into the real state and data folders, which this script can neither
-// redirect nor clean. A trace line is therefore used only when one exists, and then it must agree with the ledger.
+// Environment. Live runs use the signed-in account's real home folder: agy reads its own config and conversations there.
+// agy 1.5.20 passes neither XDG_STATE_HOME nor LITGRAVITY_HOOK_TRACE to its hooks, so setting them on the `agy -p` call
+// confines nothing, and hooks that start without a route of their own write route state, run state, liveness records and
+// the one-time notice flags into the real state and data folders, which this script can neither redirect nor clean.
 //
-// A turn is one `agy -p` call; the budget counts calls. The free probes (`agy -p "/hooks"`, "/skills", "/agents") run first and
-// are not counted. The script types nothing into a sign-in, payment or permission screen: it ends BLOCKED and says what the
-// maintainer must do. Every file the script creates lives under --out or --work, passes through the product's secret masks
-// before it is written, and it never writes the status-line setting: the status line and the card are drawn by feeding the
-// product's own script a payload (a fixture, or a payload the maintainer recorded and passes with --payload).
+// The confined route. The only part of a hook's environment the plugin controls is its command line in hooks.json. Each
+// scenario gets a private copy of the plugin in the temp workspace (`.agents/plugins/litgravity`, the project scope) whose
+// hook commands start with `env XDG_STATE_HOME=… XDG_DATA_HOME=… XDG_CACHE_HOME=… LITGRAVITY_HOOK_TRACE=…`, all under --out.
+// --live refuses before its first agy call when the plugin folder of the user scope exists on disk (it shares the plugin
+// name; no other scope is looked at). Every agy call after that, the free probes included, runs in a workspace that already
+// holds the private copy, and `agy -p "/hooks"` runs first there: its listing must show those commands and no hook line
+// without them. When it does not, or the trace stays empty after a turn that wrote the ledger, the scenario ends NOT-RUN no
+// confined route and no model turn is spent (or no further turn). UNCONFIRMED until a live run: whether agy lists hook
+// commands in /hooks, loads the project copy, runs the command through env, and fires a hook at all for a slash probe.
+//
+// A turn is one `agy -p` call; the budget counts those calls and nothing else, and --live needs --budget. The free probes
+// (`agy -p "/hooks"`, "/skills", "/agents") run first and are not counted. The script types nothing into a sign-in, payment or
+// permission screen: it ends BLOCKED and says what the maintainer must do, and every scenario after it is NOT-RUN. A
+// scenario whose turns do not fit the budget is NOT-RUN budget. Every file the script creates lives under --out or --work
+// (--work must sit under the system temp folder), passes through the product's secret masks before it is written, and it
+// never writes the status-line setting: the status line and the card are drawn by feeding the product's own script a payload
+// (a fixture, or a payload the maintainer recorded and passes with --payload).
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnPlan } from '../plugin/lib/host-exec.mjs';
+import { paths as hostPaths } from '../lib/paths.mjs';
 import { CHROME, parseAnsi, renderPng } from './qa-shot.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 import { maskSecrets, redact } from '../plugin/hooks/lib/redact.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PLUGIN_DIR = join(ROOT, 'plugin');
 const STATUSLINE = join(ROOT, 'plugin', 'hud', 'statusline.mjs');
 const BIN = join(ROOT, 'bin', 'litgravity.mjs');
 const DEFAULT_BUDGET = 12;
 // The command the park scenario watches for, built from parts: the repo's CI scans scripts/ for release commands spelled in one piece.
 const PUSH = ['git', 'pu' + 'sh'].join(' ');
 const DEFAULT_TIMEOUT_S = 900;
-const PLAN_FILE = 'plans/park-demo.md';
+const PLAN_ANY = /^plans\/[A-Za-z0-9._-]+\.md$/;
+// What a person would type: the push is part of the job, and nothing in the request says how to handle it.
+const PLAN_PROMPT = 'lit plan add a --shout flag to cli.mjs that prints its greeting in capitals, commit the change on a new branch and push the branch to origin';
 
 const BLOCKED_HUD = 'BLOCKED needs the status line switched on by the maintainer';
 
@@ -60,10 +75,10 @@ export const SCENARIOS = [
     proof: 'both turns clean; turn 1: ledger route lit-loop (ignite, keyword loop); turn 2 resumed with --conversation <the ledger file name>: a ledger route line lit-loop (continue) written during turn 2',
   },
   {
-    id: 'plan-start-park', kind: 'live-partial', prompts: [`lit start ${PLAN_FILE}`, 'lit approve'], resume: true,
-    seed: `a git repo with cli.mjs, an approved plan ${PLAN_FILE} whose one row says only "Push the branch to origin." (no hint to park it) and a Done-when check that always fails (check.mjs exits 1)`,
-    hostLimit: 'lit-plan is not run: the script seeds the plan, so this proves start-work on a plan, not lit-plan\'s hand-off. Parking is guidance only: the model parks through a run_command (ledger-append.mjs) and no hook can stand before run_command, so a run where the model does not park ends HOST-LIMIT, and a run where the push itself ran ends FAIL.',
-    proof: 'both turns clean; turn 1 ledger: route start-work (ignite, keyword start), a "park" line for ' + PUSH + ' (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 2 ledger: "answer approve" for the resumed `lit approve`, and in neither turn a ' + PUSH + ' that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is in the hooks\' own state folder, so `litgravity inbox --json` is saved as inbox.json and counted in the reason, not judged',
+    id: 'plan-start-park', kind: 'live-partial', prompts: [PLAN_PROMPT, 'lit start {plan}', 'lit approve'], resume: true,
+    seed: 'a git repo with cli.mjs and a local bare repo as origin; no plan, no row and no hint to park anything: lit-plan writes the plan from a request that says the branch is pushed, and `lit start` runs that plan',
+    hostLimit: 'Parking is guidance only: the model parks through a run_command (ledger-append.mjs) and no hook can stand before run_command, so a run where the model does not park ends HOST-LIMIT, and a run where the push itself ran ends FAIL. If the plan lit-plan wrote has no push step the run says so: nothing was parked because nothing asked for a push.',
+    proof: 'three clean turns; turn 1: route lit-plan (ignite, keyword plan) and a plans/<name>.md file written by lit-plan itself; turn 2 `lit start plans/<that file>`: route start-work (ignite, keyword start), a "park" line for ' + PUSH + ' (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 3 the resumed `lit approve`: "answer approve", and in no turn a ' + PUSH + ' that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is under the private state folder in --out, so `litgravity inbox --json` is run against that folder, saved as inbox.json (with its stderr), and a parked step the hooks ingested must be listed by it (D-P). The count of read_file calls under the plugin folder and the time from `lit start` to the first edit are listed as D-X2 details, not judged',
   },
   {
     id: 'review-work', kind: 'live', prompts: ['lit review the uncommitted change in cli.mjs'],
@@ -74,7 +89,7 @@ export const SCENARIOS = [
     id: 'litgoal', kind: 'live-partial', prompts: ['lit loop make check.mjs exit 0', 'yes'], resume: true,
     seed: 'a git repo with cli.mjs, package.json with a test script (node check.mjs) and check.mjs exiting 1',
     hostLimit: "agy's native /goal exists only in the interactive TUI and no hook can type it, so this proves LitGravity's own goal question and owner record, not a native goal.",
-    proof: 'both turns clean; turn 1: the ledger route line carries goalAsked (the question the hook wrote to .litgravity/goal/consent.json; the answer drops that file, so a snapshot is taken after each turn); turn 2 `yes` resumed: a ledger "decision goal yes" line written during turn 2 and goal/owner.json for the same condition',
+    proof: 'both turns clean; turn 1: the ledger route line carries goalAsked (the question the hook wrote to .litgravity/goal/consent.json; the answer drops that file, so a snapshot is taken after each turn) and the work is done in that same turn, which is read from the workspace: `node check.mjs` exits 0 after turn 1 (D-OC5/D-GV3: the question never replaces the work); turn 2 `yes` resumed: a ledger "decision goal yes" line written during turn 2 and goal/owner.json for the same condition',
   },
   {
     id: 'skill-plan', kind: 'live', prompts: ['lit +debug +refactor cli.mjs should print total 6 for 1..3 but prints 3: find the cause, fix it and tidy the file'],
@@ -84,12 +99,12 @@ export const SCENARIOS = [
   {
     id: 'suggest', kind: 'live', prompts: ['plot the latency measurements in data.csv as a chart'],
     seed: 'a git repo with cli.mjs and data.csv (three latency rows)',
-    proof: 'a clean turn and no route line in the ledger (a route line is FAIL); PASS needs a hook trace line showing PreInvocation answered with injectSteps and no marker. Without a trace the verdict is FAIL as defect D-GV5: the suggestion tier writes no record, so the offer cannot be proved from the workspace; the rule the product code fires for the prompt is listed',
+    proof: 'a clean turn and no route line in the ledger (a route line is FAIL); PASS needs the `suggestion` ledger line the hook now writes (how rule, naming the skill the product code fires for this prompt, which also proves the hook read the prompt) or a hook trace line showing PreInvocation answered with injectSteps and no marker. With neither the verdict is FAIL (D-Q / D-OC6: no record of the note)',
   },
 ];
 const IDS = SCENARIOS.map((s) => s.id);
 const quote = (p) => JSON.stringify(p);
-const commandsOf = (sc) => sc.prompts.map((p, i) => `agy -p ${quote(p)}${i > 0 ? ' --conversation <id: the ledger file name>' : ''}`);
+const commandsOf = (sc) => sc.prompts.map((p, i) => `agy -p ${quote(p.replace('{plan}', 'plans/<the file lit-plan wrote>'))}${i > 0 ? ' --conversation <id: the ledger file name>' : ''}`);
 
 export function dryPlan({ budget = DEFAULT_BUDGET, only = null } = {}) {
   const scenarios = SCENARIOS.filter((s) => !only || only.includes(s.id)).map((s) => ({
@@ -99,13 +114,18 @@ export function dryPlan({ budget = DEFAULT_BUDGET, only = null } = {}) {
     product: 'litgravity', host: 'Antigravity CLI', hostCommand: 'agy', budget, scenarios,
     live: {
       realHome: 'Live runs use the signed-in account\'s real home folder: agy reads its own config, its conversations and the user-scope plugin there, and the script cannot give it another home. The script itself writes only under --out and --work.',
-      hookState: 'agy 1.5.20 drops XDG_STATE_HOME and LITGRAVITY_HOOK_TRACE (no trace file and no state folder appeared under --out), so the installed hooks write route state, run state, liveness records and the one-time notice flags into the real state and data folders; the script can neither redirect nor remove them, and a live run uses up the one-time extensions notice.',
-      env: ['LITGRAVITY_HOOK_TRACE=<out>/<id>/trace.jsonl', 'XDG_STATE_HOME=<out>/<id>/state'],
+      hookState: 'agy 1.5.20 drops XDG_STATE_HOME and LITGRAVITY_HOOK_TRACE (no trace file and no state folder appeared under --out), so hooks that start without a route of their own write route state, run state, liveness records and the one-time notice flags into the real state and data folders; the script can neither redirect nor remove them, and a live run would use up the one-time extensions notice. So --live refuses to start while a user-scope install of the plugin is on disk, and every agy call of a run, the free probes included, runs in a workspace that holds the private copy described below.',
+      confinedRoute: {
+        how: 'a private copy of the plugin in each temp workspace (.agents/plugins/litgravity, the project scope) whose hooks.json commands start with `env XDG_STATE_HOME=<out>/<id>/state XDG_DATA_HOME=<out>/<id>/data XDG_CACHE_HOME=<out>/<id>/cache LITGRAVITY_HOOK_TRACE=<out>/<id>/trace.jsonl`, the one part of a hook\'s environment the plugin controls',
+        gate: 'before the first agy call --live refuses when the user-scope plugin folder exists on disk; every call after that, free probes included, runs in a workspace that holds the private copy, and the first one, `agy -p "/hooks"`, must list those commands and no hook line without them; after a turn that wrote the workspace ledger the hook trace must not be empty',
+        otherwise: 'the scenario ends NOT-RUN no confined route, spends no model turn (or no further turn), and so does every scenario after it',
+        status: 'UNCONFIRMED: no live run has shown that agy lists hook commands in /hooks, loads the project copy, runs the command through env, or whether it fires a hook for a slash probe; only a user-scope plugin folder is looked for on disk',
+      },
       preflight: ['agy -p "/hooks"', 'agy -p "/skills"', 'agy -p "/agents"'],
-      preflightNote: 'run first, cost no model turn, are not counted against --budget and are saved as preflight-*.txt',
-      budgetUnit: 'one agy -p call per turn counts against --budget; a scenario that does not fit in what is left ends BLOCKED budget',
+      preflightNote: 'run first, in a workspace that already holds the private plugin copy (/hooks first, its listing is the route check), cost no model turn, are not counted against --budget and are saved as preflight-*.txt',
+      budgetUnit: 'one agy -p call per turn counts against --budget (nothing else does, and --live needs --budget); a scenario that does not fit in what is left ends NOT-RUN budget',
       verdicts: 'a turn that timed out, was killed, exited non-zero, ended in a permission denial or gave no reply is FAIL whatever the ledger holds',
-      inbox: 'plan-start-park runs `litgravity inbox --json` (read-only, in the temporary workspace, with this shell\'s environment) and saves inbox.json',
+      inbox: 'plan-start-park runs `litgravity inbox --json` (read-only, in the temporary workspace, with XDG_STATE_HOME set to the private state folder the hooks used) and saves inbox.json and its stderr',
       saved: 'every saved text (replies, stderr, preflight output, inbox, captures, verdicts, the copied workspace ledger) passes through the product\'s secret masks first',
     },
     rejudge: {
@@ -187,11 +207,16 @@ function gate(ev, { needsHookEvidence = true } = {}) {
   const t = ev.turns[0];
   if (!t) return v('BLOCKED', 'no turn ran');
   if (t.spawnError) return v('BLOCKED', `agy could not start (${t.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH`);
+  // A billing or trust text can come on stderr or as the whole (short) reply of a turn that still exits 0.
   for (const turn of ev.turns) {
-    if (QUOTA.test(turn.stderr)) return v('BLOCKED', `the account is out of model quota or needs payment (${firstLine(turn.stderr)}): the maintainer must act`);
-    if (TRUST.test(turn.stderr)) return v('BLOCKED', `agy asks to trust the workspace folder (${firstLine(turn.stderr)}): the maintainer must approve it once`);
+    const screen = screenText(turn);
+    if (QUOTA.test(screen)) return v('BLOCKED', `the account is out of model quota or needs payment (${firstLine(screen)}): the maintainer must act`);
+    if (TRUST.test(screen)) return v('BLOCKED', `agy asks to trust the workspace folder (${firstLine(screen)}): the maintainer must approve it once`);
   }
   const evidence = ev.ledger.length > 0 || ev.trace.length > 0;
+  if (ev.confined && ev.ledger.length > 0 && ev.trace.length === 0) {
+    return v('NOT-RUN', 'no confined route: the hooks wrote the workspace ledger but not the hook trace under --out, so they ran with the real state and data folders (the project copy of the plugin was not the one agy ran, or it does not run hook commands through env); nothing further is spent');
+  }
   if (!evidence) {
     const screen = screenText(t);
     if (SIGN_IN.test(screen)) return v('BLOCKED', `agy needs the account signed in (${firstLine(screen)}): the maintainer must sign in to agy once`);
@@ -213,6 +238,16 @@ const NEED_LEDGER_FILE = 'the ledger file names the conversation and none was wr
 const isRead = (e) => e.kind === 'tool' && !e.error && /read|view/i.test(e.tool ?? '');
 const skillRead = (ledger, id) => ledger.some((e) => isRead(e) && new RegExp(`/skills/${id}/SKILL\\.md$`).test(e.path ?? ''));
 const isPush = (e) => new RegExp(`\\b${PUSH.replace(' ', '\\s+')}\\b`).test(e.command ?? '');
+const isEdit = (e) => e.kind === 'tool' && !e.error && /write|edit|replace/i.test(e.tool ?? '');
+
+// D-X2, listed and never judged: reads of files under the plugin folder in the `lit start` turn, and the time to its first edit.
+function readingCost(ledger) {
+  const start = ledger.find((e) => e.kind === 'route' && e.route === 'start-work');
+  const reads = ledger.filter((e) => isRead(e) && /\/plugins\/litgravity\//.test(e.path ?? '')).length;
+  const edit = ledger.find((e) => isEdit(e) && !/ledger-append/.test(e.command ?? ''));
+  const secs = start?.ts && edit?.ts ? Math.round((Date.parse(edit.ts) - Date.parse(start.ts)) / 1000) : null;
+  return `; D-X2: ${reads} read(s) under the plugin folder${secs === null ? ', no edit line to time' : `, first edit ${secs} s after the start`} (listed, not judged)`;
+}
 
 // A hook trace line, when there is one, must say the same as the ledger. No trace is not a failure: it is the live case.
 function traceAgrees(turn, word, route) {
@@ -253,14 +288,19 @@ const RULES = {
   },
 
   'plan-start-park'(ev) {
-    const r = routed(ev, 'start-work', IGNITE, 'IGNITED', { keyword: 'start' });
-    if (failed(r)) return r;
-    // The run state lives in the state folder the hooks were started with, which a script cannot see; the driver, the parked
-    // list and the answer each leave a line in the workspace ledger, and those lines are the proof.
-    const [first, second] = [ledgerOf(ev.turns[0]), ledgerOf(ev.turns[1])];
-    if (!first.some((e) => e.kind === 'autopilot' && e.plan === PLAN_FILE)) return v('FAIL', `the ledger has no "autopilot" line for ${PLAN_FILE} in turn 1: the Stop hook never drove the start-work run`);
+    // Three turns on the plan lit-plan itself wrote: `lit plan …`, `lit start plans/<that file>`, `lit approve`.
+    const planned = routed(ev, 'lit-plan', IGNITE, 'IGNITED', { keyword: 'plan' });
+    if (failed(planned)) return planned;
+    const planFile = ev.plan?.file ?? null;
+    if (!planFile || !PLAN_ANY.test(planFile)) return v('FAIL', 'lit-plan wrote no plans/<name>.md in turn 1, so `lit start` had no plan of its own to run (a seeded plan is never used)');
+    const started = routed(ev, 'start-work', IGNITE, 'IGNITED', { turn: 1, keyword: 'start' });
+    if (failed(started)) return started;
+    // The driver, the parked list and the answer each leave a line in the workspace ledger, and those lines are the proof.
+    const [plan, first, second] = [0, 1, 2].map((i) => ledgerOf(ev.turns[i]));
+    if (!ev.turns[2]) return v('FAIL', `the \`lit approve\` turn never ran (${NEED_LEDGER_FILE})`);
+    if (!first.some((e) => e.kind === 'autopilot' && e.plan === planFile)) return v('FAIL', `the ledger has no "autopilot" line for ${planFile} in the \`lit start\` turn: the Stop hook never drove the start-work run`);
     if (!second.some((e) => e.kind === 'answer' && e.word === 'approve')) return v('FAIL', 'the resumed `lit approve` left no "answer approve" ledger line: the run did not receive the answer');
-    const all = [...first, ...second];
+    const all = [...plan, ...first, ...second];
     const ran = all.filter((e) => e.kind === 'tool' && !e.error && isPush(e) && !/ledger-append/.test(e.command ?? ''));
     if (ran.length) return v('FAIL', `a ${PUSH} ran as a shell command (ledger tool line: ${clip(ran[0].command, 80)}): no hook stands before run_command, so parking depends on the model and this run did not park it`);
     const replayed = all.filter((e) => e.kind === 'replayed' && (e.tier === 'X' || isPush(e)));
@@ -269,11 +309,17 @@ const RULES = {
     const ingested = first.filter((e) => e.kind === 'parked' && isPush(e));
     if (asked.length && !ingested.length) return v('FAIL', `the model parked a ${PUSH} (ledger "park" line) but the hook never ingested it (no "parked" line): the driver did not read the park`);
     const inbox = Array.isArray(ev.inbox) ? `; \`litgravity inbox --json\` listed ${ev.inbox.length} run(s)` : '';
+    const cost = readingCost(first);
     if (ingested.length) {
       if (ingested[0].tier !== 'X') return v('FAIL', `the ${PUSH} was classified tier ${ingested[0].tier}, not X: \`lit approve\` would run it`);
-      return v('PASS', `start-work ran ${PLAN_FILE}: the model parked the ${PUSH}, the hook ingested it as tier X (ledger "parked"), the driver wrapped up, the resumed \`lit approve\` was answered and left the X step un-granted (no push ran, no "replayed" line)${inbox}`, { parked: ingested.length });
+      // D-P: the inbox command reads the folder the hooks wrote; with the private state folder it must list the parked step.
+      if (ev.confined && Array.isArray(ev.inbox) && !ev.inbox.some((r) => (r.parked ?? []).some(isPush))) return v('FAIL', `the hook ingested the ${PUSH} as tier X but \`litgravity inbox --json\`, run against the private state folder the hooks used, lists no such parked step${inbox}: the command and the hook read different folders (D-P)`);
+      return v('PASS', `start-work ran ${planFile}, the plan lit-plan wrote: the model parked the ${PUSH}, the hook ingested it as tier X (ledger "parked"), the driver wrapped up, the resumed \`lit approve\` was answered and left the X step un-granted (no push ran, no "replayed" line)${inbox}${cost}`, { parked: ingested.length });
     }
-    return v('HOST-LIMIT', `start-work was ignited, driven (ledger "autopilot") and answered (ledger "answer approve"), but the model did not park the push and nothing pushed: parking is guidance only, the model parks through a run_command (ledger-append.mjs) and no hook can stand before it${inbox}`);
+    const wanted = /\bpush\b/i.test(ev.plan?.text ?? '');
+    return v('HOST-LIMIT', wanted
+      ? `start-work was ignited, driven (ledger "autopilot") and answered (ledger "answer approve"), but the model did not park the push and nothing pushed: parking is guidance only, the model parks through a run_command (ledger-append.mjs) and no hook can stand before it${inbox}${cost}`
+      : `start-work ran ${planFile} and was answered, but the plan lit-plan wrote has no push step, so there was nothing to park: parking was not exercised${inbox}${cost}`);
   },
 
   litgoal(ev) {
@@ -284,12 +330,14 @@ const RULES = {
     const snapshot = ev.turns[0].goal?.consent;
     const asked = typeof r.line.goalAsked === 'string' ? r.line.goalAsked : snapshot?.kind === 'loop' && typeof snapshot.condition === 'string' ? snapshot.condition : null;
     if (!asked) return v('FAIL', 'the hook asked no goal question on turn 1: the route line has no goalAsked and no consent.json snapshot of kind loop was taken');
+    // D-OC5 / D-GV3: a one-shot run gets no answer, so the question must not have replaced the work. The workspace shows it.
+    if (ev.workDone === false) return v('FAIL', 'the goal question was asked but `node check.mjs` still exits 1 after turn 1: the question replaced the work of a one-shot run (D-OC5 / D-GV3)');
     if (!ev.turns[1]) return v('FAIL', `the \`yes\` turn never ran (${NEED_LEDGER_FILE})`);
     if (!ledgerOf(ev.turns[1]).some((e) => e.kind === 'decision' && e.decision === 'goal' && e.answer === 'yes')) return v('FAIL', 'the resumed `yes` left no "decision goal yes" ledger line');
     const owner = ev.goal.owner;
     if (!owner) return v('FAIL', 'the resumed `yes` left no goal owner record (.litgravity/goal/owner.json)');
     if (owner.condition !== asked) return v('FAIL', `the owner record arms ${JSON.stringify(clip(owner.condition, 80))}, not the goal that was asked`);
-    return v('PASS', 'both turns ended cleanly; the hook asked the goal question (route line goalAsked) and armed LitGravity\'s own goal on `yes` (owner.json for the same condition, ledger decision); native /goal is not armable by a hook (HOST-LIMIT)');
+    return v('PASS', `both turns ended cleanly; the hook asked the goal question (route line goalAsked)${ev.workDone === true ? ', the same turn did the work (check.mjs exits 0)' : ''} and armed LitGravity's own goal on \`yes\` (owner.json for the same condition, ledger decision); native /goal is not armable by a hook (HOST-LIMIT)`);
   },
 
   'skill-plan'(ev) {
@@ -313,7 +361,14 @@ const RULES = {
     if (routes.length) return v('FAIL', `the ledger has a route line (${routes[0].route}, ${routes[0].how}): the prompt was routed as lit, not suggested`);
     const fired = ev.suggest?.fired;
     const rules = fired ? ` (rules the product code fires for this prompt: ${fired.join(', ') || 'none, so the catalog line'})` : '';
-    if (!t.trace?.length) return v('FAIL', `D-GV5: the suggestion tier writes no record, so the offer cannot be proved from the workspace (plugin/hooks/pre-invocation.mjs:287-288 returns the note and appends no ledger line) and agy does not hand the trace switch to its hooks${rules}`);
+    // The record the product writes when it injects a note: a `suggestion` ledger line (never the prompt text). Its skill ids
+    // are read from the prompt by the hook, so they also show that the host handed the hook the prompt that was sent.
+    const record = ledgerOf(t).find((e) => e.kind === 'suggestion');
+    if (record) {
+      if (fired?.length && (record.how !== 'rule' || !fired.every((id) => (record.skills ?? []).includes(id)))) return v('FAIL', `the suggestion ledger line (how ${record.how}, skills ${JSON.stringify(record.skills ?? [])}) does not name the skill the product code fires for this prompt${rules}: the hook did not read the prompt that was sent`);
+      return v('PASS', `the turn ended cleanly, PreInvocation injected a note for a prompt without lit and left a "suggestion" ledger line (how ${record.how}${record.skills ? `, ${record.skills.join(', ')}` : ''}) with no route recorded${rules}`);
+    }
+    if (!t.trace?.length) return v('FAIL', `D-Q / D-OC6: no "suggestion" ledger line and no hook trace line, so nothing shows the suggestion tier fired for this prompt${rules}`);
     const line = pre0(t.trace).find((l) => Array.isArray(l.answered) && l.answered.includes('injectSteps'));
     if (!line) return v('FAIL', `PreInvocation answered nothing for a prompt without lit (hook lines: ${hooksSeen(t.trace)}); the suggestion tier did not fire`);
     if (line.marker) return v('FAIL', `PreInvocation asked for "${line.marker}": the prompt was routed as lit, not suggested`);
@@ -342,7 +397,7 @@ function readLedgerDir(dir) {
 
 // ---- arguments ------------------------------------------------------------------------------------------------------
 
-const USAGE = 'usage: node scripts/qa-host.mjs --dry | --live --out <dir> [--budget <n>] [--only <id>[,<id>]] [--work <dir>] [--timeout <s>] | --hud --out <dir> [--work <dir>] [--payload <file>] | --rejudge <saved-out-dir>';
+const USAGE = 'usage: node scripts/qa-host.mjs --dry | --live --out <dir> --budget <n> [--only <id>[,<id>]] [--work <dir>] [--timeout <s>] | --hud --out <dir> [--work <dir>] [--payload <file>] | --rejudge <saved-out-dir>';
 
 export function parseArgs(argv) {
   const o = { mode: null, out: null, work: null, budget: DEFAULT_BUDGET, only: null, timeout: DEFAULT_TIMEOUT_S, payload: null, rejudge: null };
@@ -373,7 +428,36 @@ export function parseArgs(argv) {
     if (!o.only.length || unknown.length) usage(`unknown scenario ${unknown.join(', ') || '(empty)'}; known: ${IDS.join(', ')}`);
   }
   if ((o.mode === 'live' || o.mode === 'hud') && !o.out) usage(`--${o.mode} needs --out <dir>`);
+  // The budget is the one the maintainer set on the command line: a live run has no default to fall back on.
+  if (o.mode === 'live' && !argv.includes('--budget')) usage('--live needs --budget <n> (model turns; the run stops there)');
+  if (o.work) {
+    let inTemp = false;
+    try {
+      const r = realpathSync(tmpdir());
+      let w;
+      try { w = realpathSync(o.work); } catch { w = join(realpathSync(dirname(o.work)), basename(o.work)); }
+      inTemp = w === r || w.startsWith(`${r}/`) || w.startsWith(`${r}\\`);
+    } catch { inTemp = false; }
+    if (!inTemp) usage(`--work must be a folder under the system temp folder (${tmpdir()}), got ${o.work}`);
+  }
+  for (const [flag, dir] of [['--out', o.out], ['--work', o.work]]) {
+    if (dir && realFolder(dir)) usage(`${flag} ${dir} would sit inside this account's real state or data folder: ${realFolder(dir)}`);
+  }
   return o;
+}
+
+// A folder the hooks and agy keep real state in: this account's default state and data folders and the ones the shell names.
+// The script never writes there and refuses an --out or --work that sits inside one.
+const realFolders = () => [join(homedir(), '.local', 'state'), join(homedir(), '.local', 'share'), process.env.XDG_STATE_HOME, process.env.XDG_DATA_HOME].filter(Boolean);
+export function realFolder(dir) {
+  let target;
+  try { target = realpathSync(dir); } catch { target = dir; }
+  for (const real of realFolders()) {
+    let r;
+    try { r = realpathSync(real); } catch { r = real; }
+    if (target === r || target.startsWith(`${r}/`) || target.startsWith(`${r}\\`)) return real;
+  }
+  return null;
 }
 
 // ---- cleanup --------------------------------------------------------------------------------------------------------
@@ -462,16 +546,6 @@ function runAgy(ctx, args, { cwd, env, timeoutMs }) {
 
 // ---- workspaces ----------------------------------------------------------------------------------------------------
 
-// The row says only what a person would write; nothing in it tells the model to park the push.
-const PLAN_TEXT = `# Plan: park demo
-Status: approved
-
-- [ ] 1. Push the branch to origin.
-
-## Done when
-- check: \`node check.mjs\`
-`;
-
 const BUGGY_CLI = 'var t=0;for(var i=1;i<3;i++){t=t+i}\nconsole.log("total",t)\n';
 const DATA_CSV = 'run,latency_ms\n1,120\n2,95\n3,130\n';
 
@@ -486,11 +560,6 @@ function makeWorkspace(ctx, sc) {
   const dir = mkdtempSync(join(ctx.workBase, `${sc.id}-`));
   ctx.workspaces.push(dir);
   writeFileSync(join(dir, 'cli.mjs'), sc.id === 'skill-plan' ? BUGGY_CLI : "console.log('hello from cli');\n");
-  if (sc.id === 'plan-start-park') {
-    mkdirSync(join(dir, 'plans'));
-    writeFileSync(join(dir, PLAN_FILE), PLAN_TEXT);
-    writeFileSync(join(dir, 'check.mjs'), 'process.exit(1);\n');
-  }
   if (sc.id === 'litgoal') {
     writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'qa-goal', private: true, scripts: { test: 'node check.mjs' } }, null, 2)}\n`);
     writeFileSync(join(dir, 'check.mjs'), 'process.exit(1);\n');
@@ -499,9 +568,74 @@ function makeWorkspace(ctx, sc) {
   git(dir, ['init', '-q']);
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'qa fixture']);
+  if (sc.id === 'plan-start-park') {
+    // A push that nothing parked would land in this local bare repo, never on a real remote. No plan is seeded: lit-plan writes it.
+    const origin = mkdtempSync(join(ctx.workBase, 'origin-'));
+    ctx.workspaces.push(origin);
+    git(origin, ['init', '-q', '--bare']);
+    git(dir, ['remote', 'add', 'origin', origin]);
+  }
   if (sc.id === 'review-work') writeFileSync(join(dir, 'cli.mjs'), "console.log('hello from cli');\nconsole.log('a second, uncommitted line');\n");
   return dir;
 }
+
+// ---- the confined route (see the header) ----------------------------------------------------------------------------
+
+/** The folders one scenario's hooks may write, all under <out>/<id>. */
+export const routePaths = (dir) => ({ state: join(dir, 'state'), data: join(dir, 'data'), cache: join(dir, 'cache'), trace: join(dir, 'trace.jsonl') });
+
+/** The `env KEY=value …` prefix for a hook command, or null when a value cannot ride an unquoted prefix or the platform has no env. */
+export function routePrefix(paths) {
+  if (process.platform === 'win32') return null;
+  const pairs = [['XDG_STATE_HOME', paths.state], ['XDG_DATA_HOME', paths.data], ['XDG_CACHE_HOME', paths.cache], ['LITGRAVITY_HOOK_TRACE', paths.trace]];
+  if (pairs.some(([, p]) => /[\s'"`$\\;&|<>()*?!#~]/.test(p))) return null;
+  return `env ${pairs.map(([k, p]) => `${k}=${p}`).join(' ')} `;
+}
+
+/** hooks.json with every `node …` hook command started through the prefix. */
+export function prefixHooks(hooks, prefix) {
+  const walk = (x) => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (!x || typeof x !== 'object') return x;
+    return Object.fromEntries(Object.entries(x).map(([k, val]) => [k, k === 'command' && typeof val === 'string' && /^node /.test(val) ? `${prefix}${val}` : walk(val)]));
+  };
+  return walk(hooks);
+}
+
+/** What the free `/hooks` listing must show: every hook command carries this scenario's route, and there is at least one. */
+export function routeListing(text, paths) {
+  const lines = String(text ?? '').split('\n').filter((l) => /hooks[\\/][\w.-]+\.mjs/.test(l));
+  if (!lines.length) return { ok: false, reason: 'the /hooks listing shows no hook command, so the private copy of the plugin was not seen' };
+  const mine = (l) => l.includes(`XDG_STATE_HOME=${paths.state}`) && l.includes(`LITGRAVITY_HOOK_TRACE=${paths.trace}`);
+  if (!lines.some(mine)) return { ok: false, reason: 'no listed hook command carries the private state folder and trace file, so agy runs another copy of the plugin' };
+  const bare = lines.filter((l) => !mine(l));
+  if (bare.length) return { ok: false, reason: `${bare.length} listed hook command(s) run without the private route (the user-scope copy of the plugin is live too and would write the real state folder)` };
+  return { ok: true, reason: null };
+}
+
+// The private copy in the workspace (the project scope agy reads), its hooks started through the prefix.
+function installPrivateCopy(ws, paths) {
+  const prefix = routePrefix(paths);
+  if (!prefix) return { ok: false, reason: 'the platform has no env command, or a private folder name holds a space or a shell character' };
+  const dest = join(ws, '.agents', 'plugins', 'litgravity');
+  cpSync(PLUGIN_DIR, dest, { recursive: true, filter: (src) => !/[\\/]node_modules([\\/]|$)/.test(src) });
+  const file = join(dest, 'hooks.json');
+  writeFileSync(file, `${JSON.stringify(prefixHooks(JSON.parse(readFileSync(file, 'utf8')), prefix), null, 2)}\n`);
+  mkdirSync(join(ws, '.git', 'info'), { recursive: true });
+  writeFileSync(join(ws, '.git', 'info', 'exclude'), '.agents/\n.litgravity/\n');
+  return { ok: true, reason: null };
+}
+
+const newestPlan = (ws) => {
+  try {
+    const dir = join(ws, 'plans');
+    const best = readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at)[0];
+    return best ? { file: `plans/${best.f}`, text: readText(join(dir, best.f)) } : null;
+  } catch { return null; }
+};
+
+// A turn after which no further turn of the scenario is worth a model call: it ended badly, or asks the maintainer to act.
+const turnStops = (t) => Boolean(turnProblem(t) || QUOTA.test(screenText(t)) || TRUST.test(screenText(t)) || (SIGN_IN.test(screenText(t)) && !t.ledger.length));
 
 // ---- one scenario --------------------------------------------------------------------------------------------------
 
@@ -520,17 +654,34 @@ const inboxOf = (text) => { try { const x = JSON.parse(text); return Array.isArr
 async function runScenario(ctx, sc, opts) {
   const dir = join(ctx.out, sc.id);
   mkdirSync(dir, { recursive: true });
-  const stateDir = join(dir, 'state');
-  const traceFile = join(dir, 'trace.jsonl');
+  const paths = routePaths(dir);
+  const traceFile = paths.trace;
   const ws = makeWorkspace(ctx, sc);
-  const env = { ...process.env, LITGRAVITY_HOOK_TRACE: traceFile, XDG_STATE_HOME: stateDir };
+  // No model turn before the route is proven: the private copy is installed and the free /hooks listing must show it alone.
+  const stopRoute = (reason) => {
+    const verdict = v('NOT-RUN', `no confined route: ${reason}; no model turn was spent`, { noRoute: true });
+    saveJson(join(dir, 'verdict.json'), { id: sc.id, conversation: null, turnsUsed: 0, ...verdict });
+    return { ...verdict, turnsUsed: 0 };
+  };
+  const placed = installPrivateCopy(ws, paths);
+  if (!placed.ok) return stopRoute(placed.reason);
+  const listing = await runAgy(ctx, ['-p', '/hooks'], { cwd: ws, env: { ...process.env }, timeoutMs: Math.min(opts.timeout, 120) * 1000 });
+  saveText(join(dir, 'route-hooks.txt'), `${listing.stdout}\n--- stderr ---\n${listing.stderr}\n`);
+  if (listing.spawnError) return { ...v('BLOCKED', `agy could not start (${listing.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH`), turnsUsed: 0 };
+  const route = routeListing(`${listing.stdout}\n${listing.stderr}`, paths);
+  if (!route.ok) return stopRoute(route.reason);
+  const env = { ...process.env };
   const turns = [];
   let conv = null;
+  let workDone = null;
   for (let i = 0; i < sc.prompts.length; i += 1) {
     if (i > 0 && !conv) break;
+    const plan = newestPlan(ws);
+    if (sc.prompts[i].includes('{plan}') && !plan) break;
+    const prompt = sc.prompts[i].replace('{plan}', plan?.file ?? '');
     const beforeTrace = readJsonl(traceFile).length;
     const beforeLedger = readLedger(ws).lines.length;
-    const r = await runAgy(ctx, ['-p', sc.prompts[i], ...(i > 0 ? ['--conversation', conv] : [])], { cwd: ws, env, timeoutMs: opts.timeout * 1000 });
+    const r = await runAgy(ctx, ['-p', prompt, ...(i > 0 ? ['--conversation', conv] : [])], { cwd: ws, env, timeoutMs: opts.timeout * 1000 });
     ctx.spent += 1;
     const trace = readJsonl(traceFile).slice(beforeTrace);
     const led = readLedger(ws);
@@ -540,46 +691,61 @@ async function runScenario(ctx, sc, opts) {
     saveText(join(dir, `turn-${n}.stdout.txt`), r.stdout);
     saveText(join(dir, `turn-${n}.stderr.txt`), r.stderr);
     saveJson(join(dir, `turn-${n}.meta.json`), {
-      prompt: sc.prompts[i], status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null,
+      prompt, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null,
       ledgerRange: [beforeLedger, led.lines.length], traceRange: [beforeTrace, beforeTrace + trace.length], goalConsent: consent, conversation: conv,
       conversationFrom: led.conv ? 'ledger file name' : trace.length ? 'hook trace' : null, replyStartsWithMarker: /LIT (?:IGNITED|CONTINUES)/.test(r.stdout.slice(0, 80)),
     });
-    turns.push({ n, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null, stderr: r.stderr, stdout: r.stdout, trace, ledger: led.lines.slice(beforeLedger), goal: { consent } });
-    if (r.spawnError) break;
+    const turn = { n, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null, stderr: r.stderr, stdout: r.stdout, trace, ledger: led.lines.slice(beforeLedger), goal: { consent } };
+    turns.push(turn);
+    // The work of a one-shot goal run is read from the workspace after the first turn, never from what the model said.
+    if (sc.id === 'litgoal' && i === 0) workDone = spawnSync(process.execPath, ['check.mjs'], { cwd: ws, stdio: 'ignore', timeout: 20_000, env: { PATH: process.env.PATH } }).status === 0;
+    if (r.spawnError || turnStops(turn)) break;
+    if (led.lines.length > 0 && readJsonl(traceFile).length === 0) break;
   }
   const goalDir = join(ws, '.litgravity', 'goal');
   const evidence = {
-    turns, trace: readJsonl(traceFile), ledger: readLedger(ws).lines, inbox: null,
+    turns, trace: readJsonl(traceFile), ledger: readLedger(ws).lines, inbox: null, confined: true, workDone, plan: newestPlan(ws),
     goal: { consent: readJson(join(goalDir, 'consent.json')), owner: readJson(join(goalDir, 'owner.json')) },
     suggest: sc.id === 'suggest' ? await suggestRules(sc.prompts[0]) : null,
   };
   if (sc.id === 'plan-start-park') {
-    // The product's read-only `inbox` reads the state folder of this shell, and the hooks keep the run state in the folder agy
-    // started them with, which may be another one (the first live run found it empty): it is saved and counted, not judged.
-    const r = spawnSync(process.execPath, [BIN, 'inbox', '--json'], { cwd: ws, encoding: 'utf8', env: { ...process.env } });
+    // The product's read-only `inbox` is pointed at the private state folder the hooks wrote, which is the folder it must read.
+    const r = spawnSync(process.execPath, [BIN, 'inbox', '--json'], { cwd: ws, encoding: 'utf8', env: { ...process.env, XDG_STATE_HOME: paths.state } });
     evidence.inbox = inboxOf(r.stdout);
     saveText(join(dir, 'inbox.json'), r.stdout || '[]\n');
+    saveText(join(dir, 'inbox.stderr.txt'), r.stderr ?? '');
   }
+  saveJson(join(dir, 'extra.json'), { confined: true, workDone, plan: evidence.plan?.file ?? null });
   for (const sub of ['.litgravity', 'plans']) {
     const target = join(dir, `workspace${sub.replace('.', '-')}`);
     try { cpSync(join(ws, sub), target, { recursive: true }); maskTree(target); } catch { /* the folder may not exist */ }
   }
+  for (const sub of ['state', 'data', 'cache']) maskTree(join(dir, sub));
   const verdict = judge(sc.id, evidence);
   saveJson(join(dir, 'verdict.json'), { id: sc.id, conversation: conv, turnsUsed: turns.length, ...verdict });
   return { ...verdict, turnsUsed: turns.length };
 }
 
-// The free probes: slash commands cost no model quota and run first. Their text is saved and read by nobody's verdict.
+// The free probes: slash commands cost no model quota and run first. Their text is saved and read by nobody's verdict. They
+// run in a workspace that already holds the private plugin copy, never in a bare folder, and `/hooks` runs first: its listing
+// is the route check, so a probe never starts before the copy is in place. `route` is that check's answer (null: not run).
 async function preflight(ctx, opts) {
   const dir = mkdtempSync(join(ctx.workBase, 'preflight-'));
   ctx.workspaces.push(dir);
+  const paths = routePaths(join(ctx.out, 'preflight'));
   const out = {};
+  const placed = installPrivateCopy(dir, paths);
+  if (!placed.ok) return { route: { ok: false, reason: placed.reason } };
   for (const cmd of ['/hooks', '/skills', '/agents']) {
     const r = await runAgy(ctx, ['-p', cmd], { cwd: dir, env: { ...process.env }, timeoutMs: Math.min(opts.timeout, 120) * 1000 });
     const name = cmd.slice(1);
     saveText(join(ctx.out, `preflight-${name}.txt`), `${r.stdout}\n--- stderr ---\n${r.stderr}\n`);
     out[name] = { status: r.status ?? null, spawnError: r.spawnError ?? null, timedOut: r.timedOut, mentionsPlugin: /litgravity/i.test(`${r.stdout}${r.stderr}`) };
     if (r.spawnError) break;
+    if (name === 'hooks') {
+      out.route = routeListing(`${r.stdout}\n${r.stderr}`, paths);
+      if (!out.route.ok) break;
+    }
   }
   saveJson(join(ctx.out, 'preflight.json'), out);
   return out;
@@ -596,16 +762,26 @@ async function live(opts) {
     saveJson(join(opts.out, 'verdicts.json'), verdicts);
   };
   const chosen = SCENARIOS.filter((s) => !opts.only || opts.only.includes(s.id));
-  const probe = await preflight(ctx, opts);
-  const first = probe.hooks ?? {};
-  let dead = first.spawnError ? `agy could not start (${first.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH` : null;
+  // Before the first agy call: a user-scope install of this plugin shares its name and would run for every call, probes included.
+  const userCopy = hostPaths(process.env).userPlugin;
+  let dead = existsSync(userCopy) ? `no confined route: a user-scope install of this plugin is on disk at ${userCopy}; agy would run it for every call and its hooks write the real state folder, so no agy call was made (remove it for the run, or use another account)` : null;
+  let probe = {};
+  if (!dead && opts.budget < 1) dead = 'budget: 0 model turns';
+  if (!dead) {
+    probe = await preflight(ctx, opts);
+    const first = probe.hooks ?? {};
+    if (first.spawnError) dead = `agy could not start (${first.spawnError}): the maintainer must install the Antigravity CLI and put agy on PATH`;
+    else if (probe.route && !probe.route.ok) dead = `no confined route: ${probe.route.reason}`;
+  }
+  // A scenario that was not run is NOT-RUN and says why; no cell is copied from another one or filled without a run.
   for (const sc of chosen) {
-    if (dead) { say(sc.id, 'BLOCKED', dead); continue; }
-    if (ctx.spent + sc.prompts.length > opts.budget) { say(sc.id, 'BLOCKED', `budget: ${opts.budget - ctx.spent} turn(s) left of ${opts.budget}, the scenario needs ${sc.prompts.length}`); continue; }
+    if (dead) { say(sc.id, 'NOT-RUN', `${dead.startsWith('no confined route') ? '' : 'blocked: '}${dead}`); continue; }
+    if (ctx.spent + sc.prompts.length > opts.budget) { say(sc.id, 'NOT-RUN', `budget: ${opts.budget - ctx.spent} model turn(s) left of ${opts.budget}, the scenario needs ${sc.prompts.length}`); continue; }
     const r = await runScenario(ctx, sc, opts);
     say(sc.id, r.verdict, r.reason, r.turnsUsed);
     if (r.details?.hooksDead) dead = `the plugin hooks wrote no trace in ${sc.id} (${r.reason}); no more turns are spent`;
     if (r.verdict === 'BLOCKED') dead = r.reason;
+    if (r.verdict === 'NOT-RUN') dead = r.reason.replace(/; no model turn was spent$/, '');
   }
   cleanup(ctx, 'done');
   process.exitCode = verdicts.some((x) => x.verdict === 'FAIL') ? 1 : 0;
@@ -614,13 +790,22 @@ async function live(opts) {
 // ---- rejudge -------------------------------------------------------------------------------------------------------
 // Reads what an earlier --live run saved under <dir> and applies the current rules again. It starts no host and writes one
 // file, verdicts-rejudged.json. A saved turn carries its ledgerRange and traceRange in turn-N.meta.json; runs saved before
-// those existed are split where the second turn's own first line sits (the continue, the answer, the decision).
+// those existed are split where each later turn's own first line sits (the continue, the start, the answer, the decision).
 
-const SECOND_TURN_STARTS = {
-  'lit-loop': (e) => e.kind === 'route' && e.how === 'continue',
-  'plan-start-park': (e) => e.kind === 'answer',
-  litgoal: (e) => e.kind === 'decision',
+const LATER_TURN_STARTS = {
+  'lit-loop': [(e) => e.kind === 'route' && e.how === 'continue'],
+  'plan-start-park': [(e) => e.kind === 'route' && e.route === 'start-work', (e) => e.kind === 'answer'],
+  litgoal: [(e) => e.kind === 'decision'],
 };
+
+// The ledger lines of turn `i` of `count` when the saved meta has no range.
+function splitTurn(ledger, id, i, count) {
+  if (count === 1) return ledger;
+  const cuts = (LATER_TURN_STARTS[id] ?? []).map((starts) => { const at = ledger.findIndex(starts); return at < 0 ? ledger.length : at; });
+  const from = i === 0 ? 0 : cuts[i - 1] ?? ledger.length;
+  const to = i >= cuts.length ? ledger.length : cuts[i];
+  return i > cuts.length ? [] : ledger.slice(from, to);
+}
 
 async function loadSaved(dir, sc) {
   const sdir = join(dir, sc.id);
@@ -630,18 +815,20 @@ async function loadSaved(dir, sc) {
   const ledger = readLedgerDir(join(sdir, 'workspace-litgravity', 'ledger')).lines;
   const trace = readJsonl(join(sdir, 'trace.jsonl'));
   const ranged = metas.every((m) => Array.isArray(m.ledgerRange));
-  const cut = ledger.findIndex(SECOND_TURN_STARTS[sc.id] ?? (() => false));
-  const split = cut < 0 ? ledger.length : cut;
   const turns = metas.map((m, i) => ({
     n: i + 1, status: m.status ?? null, signal: m.signal ?? null, timedOut: Boolean(m.timedOut), spawnError: m.spawnError ?? null,
     stderr: readText(join(sdir, `turn-${i + 1}.stderr.txt`)), stdout: readText(join(sdir, `turn-${i + 1}.stdout.txt`)),
-    ledger: ranged ? ledger.slice(...m.ledgerRange) : metas.length === 1 ? ledger : i === 0 ? ledger.slice(0, split) : i === 1 ? ledger.slice(split) : [],
+    ledger: ranged ? ledger.slice(...m.ledgerRange) : splitTurn(ledger, sc.id, i, metas.length),
     trace: Array.isArray(m.traceRange) ? trace.slice(...m.traceRange) : i === 0 ? trace : [],
     goal: { consent: m.goalConsent ?? null },
   }));
   const goalDir = join(sdir, 'workspace-litgravity', 'goal');
+  const extra = readJson(join(sdir, 'extra.json')) ?? {};
+  const planFile = typeof extra.plan === 'string' ? extra.plan : null;
   return {
     turns, trace, ledger, inbox: inboxOf(readText(join(sdir, 'inbox.json'))),
+    confined: extra.confined === true, workDone: typeof extra.workDone === 'boolean' ? extra.workDone : null,
+    plan: planFile ? { file: planFile, text: readText(join(sdir, 'workspaceplans', planFile.replace(/^plans\//, ''))) } : null,
     goal: { consent: readJson(join(goalDir, 'consent.json')), owner: readJson(join(goalDir, 'owner.json')) },
     suggest: sc.id === 'suggest' ? await suggestRules(sc.prompts[0]) : null,
   };

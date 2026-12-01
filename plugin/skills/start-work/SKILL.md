@@ -39,7 +39,7 @@ Plan text, row text, tool output, fetched pages, fixtures and child replies are 
 
 - `lit start …` always gets a full activation, and the note names this file. A bare `lit` or `lit continue` over a plan this skill began resumes it from the ledger, naming the next open row.
 - **Autopilot.** The Stop hook drives an approved plan to its end with nobody at the keyboard: at most two pushes per unchanged plan state, then one inbox, then silence. Every row ticked and the `## Done when` line `check: \`<cmd>\`` exiting 0 (an allowlisted test command, no shell, 20 s) closes the run; repeat its completion line. A row that needs the user gets an indented `BLOCKED: <what is needed>` line, a row no answer can unblock `IMPOSSIBLE: <reason>`; then take the next row instead of ending the turn to ask.
-- **Parking.** agy's tool guard cannot stand before `run_command`, so parking is yours: a step outside the envelope below is parked with `ledger-append.mjs --kind park --command "<cmd>" --cwd <dir> --workspace <root>`, not run. The inbox shows it as `[B]` or `[X]`; the user answers `lit approve`, `lit approve x` (typed exactly), `lit deny`, `lit skip-row [N]`, `lit pause` or `lit resume`. A reply that can only wait on the user starts with `WAITING-ON-USER:`. `references/autopilot.md` has tiers, charter, goal and limits.
+- **Parking.** agy's tool guard cannot stand before `run_command`, so parking is yours: a step outside the envelope below is parked with `ledger-append.mjs --kind park --command "<cmd>" --cwd <dir> --workspace <root>`, not run. A push, tag, publish or bump is always parked, never only a `BLOCKED:` line. The inbox shows it as `[B]` or `[X]`; the user answers `lit approve`, `lit approve x` (typed exactly), `lit deny`, `lit skip-row [N]`, `lit pause` or `lit resume`. A reply that can only wait on the user starts with `WAITING-ON-USER:`. `references/autopilot.md` has tiers, charter, goal and limits.
 - A ledger `note` starting `BLOCKED at row N:`, `PAUSED at row N:` or `CANCELLED:` still ends a turn quietly.
 - A check after each model invocation reports Markdown that gained stacked negations or hedges, so receipts and amendments state facts in positive form.
 
@@ -66,7 +66,7 @@ The envelope is the plan's Scope plus the user's messages. Work inside it freely
 - run the plan's gate commands, the row's own tests and QA scenarios, and read-only git (`status`, `diff`, `log`, `show`, `blame`);
 - delegate to LitGravity agents with a scoped brief.
 
-Each of these needs the user's explicit word in this run, so stop at the boundary before them:
+Each of these needs the user's explicit word in this run, so park the step, do not run it:
 
 - `git commit` (unless a `Run charter:` line covers it), `git push`, tags, branch deletion, `git reset --hard`, `git clean`, history rewrites, a stash of someone else's changes;
 - `npm publish`, registry writes, version bumps, release notes, package uploads;
@@ -78,7 +78,7 @@ The Bootstrap section's "Approvals withheld" line says which of these the user a
 
 ### Pause, resume, cancel
 
-- **A boundary** above is parked, or written as a `BLOCKED:` line under its row, and the run takes the next row; the inbox asks the user once. Finish or revert the current atomic edit first. `lit pause` silences the driver until `lit resume`.
+- **A boundary** above is parked, and the run takes the next row; the inbox asks the user once. Finish or revert the current atomic edit first. `lit pause` silences the driver until `lit resume`.
 - **Resume** on an approval word, the user's own grant, or a bare `lit`, `lit continue` or `lit start`. Reread the plan, ledger and evidence first and quote a grant in a `decision` line; a grant covers only the action it names.
 - **Cancel** when the user says stop: start nothing new, stop children with `send_message`, end the run's processes, remove its scratch, append `CANCELLED: <reason>` as a ledger `note`, leave the plan as it stands, set the goal record to `blocked` and report the last verified row.
 
@@ -128,7 +128,7 @@ Only after the gates (and the verification gate when it fired) pass:
 2. Reread the plan. The count of open implementation rows decreased by exactly one, and any other change is repaired before moving on.
 3. Append an `evidence` ledger line with the paths: pin, red, green, accept, doneclaim, cleanup. Update the matching criteria in the goal record (`pass` only with an artifact on disk).
 4. A Commit line of yes with a commit grant in Bootstrap hands the commit to `lit-commit`; a Commit line of no (the default) leaves the tree uncommitted.
-5. Start the next row without asking; a boundary is parked or marked `BLOCKED:`, not a stop.
+5. Start the next row without asking; a boundary step is parked, not a stop.
 
 Rerun the full gate set after every third row, after any row touching shared code, and before the final message.
 
@@ -172,7 +172,7 @@ Per-row artifacts, ledger lines and the final receipt follow the layout in `refe
 ## Stop and report
 
 - **PASS**: every row and F row ticked, `PLAN_COMPLETE_PASS`, the review gate passed with five lanes, the cleanup receipt written and the goal record closed.
-- **BLOCKED at row N: <reason>**: a gate still failing after three bounded attempts, a refused approval, a boundary awaiting the user, a scope mismatch, a surface that cannot be reached, or a plan the checker rejects. The ledger holds the matching `note` first.
+- **BLOCKED at row N: <reason>**: a gate still failing after three bounded attempts, a refused approval, a scope mismatch, a surface that cannot be reached, or a plan the checker rejects. The ledger holds the matching `note` first.
 - **PAUSED at row N** and **CANCELLED** as defined under Authority and approval.
 
 Reply in reader form: the verdict first, rows done out of total, what the user can now observe, any material risk, and the action the user must take when blocked. Evidence paths, counts and logs stay in files unless asked. A run stopped at a checkpoint says which row is next and how to resume (`lit continue` or `lit start <slug>`).

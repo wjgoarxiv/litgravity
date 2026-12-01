@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
+import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 
 const stop = (ws, env, extra = {}) => runHook('stop', basePayload(ws, { executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true, ...extra }), env);
 const held = (r) => r.json?.decision === 'continue';
@@ -167,6 +168,65 @@ test('Stop holds only a normal end of turn: errors, cancels and limits end it', 
   for (const reason of ['ERROR', 'USER_CANCELED', 'MAX_INVOCATIONS', 'MAX_FORCED_INVOCATIONS', 'MAX_TOKEN_BUDGET_EXCEEDED']) {
     assert.deepEqual(stop(ws, env, { terminationReason: reason }).json, {}, reason);
   }
+});
+
+// D-J: a limit or an error cannot be held, and no hook text reaches the person, so the open run or goal is left as one
+// plain ledger line that the resume reads.
+const openNotes = (ws) => {
+  try {
+    return readFileSync(join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'note' && /^OPEN at turn end/.test(e.text ?? ''));
+  } catch {
+    return [];
+  }
+};
+
+test('D-J a start-work turn cut off by a limit leaves one OPEN ledger line with the way to resume, once', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  mkdirSync(join(ws.dir, 'plans'));
+  writeFileSync(join(ws.dir, 'plans', 'todo.md'), '> Status: approved\n\n- [x] 1. scaffold\n- [ ] 2. add tags\n- [ ] 3. docs\n');
+  turn(ws, env, 'lit start plans/todo.md', 0);
+  assert.deepEqual(stop(ws, env, { terminationReason: 'MAX_INVOCATIONS' }).json, {}, 'the turn still ends');
+  const notes = openNotes(ws);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].text, /MAX_INVOCATIONS/);
+  assert.match(notes[0].text, /plans\/todo\.md has 2 open rows/);
+  assert.match(notes[0].text, /resume with `lit continue`/);
+  stop(ws, env, { terminationReason: 'MAX_INVOCATIONS' });
+  assert.equal(openNotes(ws).length, 1, 'the same end is not noted twice');
+});
+
+test('D-J a litgoal turn cut off by an error notes the open goal record; a finished or normal end notes nothing', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  turn(ws, env, 'lit goal ship', 0);
+  mkdirSync(join(ws.dir, '.litgravity', 'goals'), { recursive: true });
+  const file = join(ws.dir, '.litgravity', 'goals', 'a.json');
+  writeFileSync(file, JSON.stringify({ status: 'active', conversation_id: 'conv-test-0001', criteria: [{ id: 'c1', text: 't', status: 'open' }] }));
+  assert.deepEqual(stop(ws, env, { terminationReason: 'ERROR' }).json, {});
+  const notes = openNotes(ws);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].text, /\.litgravity\/goals\/a\.json/);
+  writeFileSync(file, JSON.stringify({ status: 'active', conversation_id: 'conv-test-0001', criteria: [{ id: 'c1', text: 't', status: 'pass' }] }));
+  stop(ws, env, { terminationReason: 'USER_CANCELED' });
+  assert.equal(openNotes(ws).length, 1, 'nothing open, nothing noted');
+  const quiet = workspace();
+  turn(quiet, env, 'lit plan x', 0);
+  stop(quiet, env, { terminationReason: 'ERROR' });
+  assert.equal(openNotes(quiet).length, 0, 'a planning route has no run or goal to resume');
+});
+
+test('D-J a session file lost with only its journal left is never saved back as a real state by the cut-off note', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  turn(ws, env, 'lit goal ship', 0);
+  mkdirSync(join(ws.dir, '.litgravity', 'goals'), { recursive: true });
+  writeFileSync(join(ws.dir, '.litgravity', 'goals', 'a.json'), JSON.stringify({ status: 'active', conversation_id: 'conv-test-0001', criteria: [{ id: 'c1', text: 't', status: 'open' }] }));
+  const file = sessionPath(ws.dir, 'conv-test-0001', env);
+  rmSync(file);
+  assert.deepEqual(stop(ws, env, { terminationReason: 'ERROR' }).json, {});
+  assert.equal(existsSync(file), false, 'the journal-only state was not written back as a session file');
+  assert.equal(openNotes(ws).length, 0);
 });
 
 test('start-work: open rows of an approved plan hold the turn twice, then the inbox once, then silence until progress', () => {

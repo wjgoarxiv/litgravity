@@ -167,6 +167,31 @@ function goalHold(payload, state, prompt, turn) {
   return `LitGravity litgoal: ${goal.path} is ${goal.pass}/${goal.total} passed; next open criterion ${goal.open.id}: ${String(goal.open.text ?? '').slice(0, 200)}. Work it, or close the record honestly as blocked with the obstacle, then end the turn.`;
 }
 
+// A turn that ends for any reason but a normal end (a step or invocation limit, an error, a cancel) cannot be held, and
+// no Stop text reaches the person. When a start-work run or a litgoal record is still open, one plain ledger line says
+// so and how to resume; the resume rereads the ledger tail. A run the user paused or released stays as it was.
+export function noteOpenAtAbnormalEnd(payload, state, turn) {
+  try {
+    if (!state || state.corrupt || state.fromJournal || !WORK_ROUTES.has(state.route) || state.pauseRequested === true || releasedByLedger(payload)) return;
+    const cwd = workspaceOf(payload);
+    const open = [];
+    if (state.route === 'start-work') {
+      const run = currentRun(payload, state);
+      const text = run && !run.paused && !run.completed ? readText(join(cwd, run.plan)) : null;
+      const rows = text ? planRows(text).filter((r) => !r.done).length : 0;
+      if (rows) open.push(`${run.plan} has ${rows} open ${rows === 1 ? 'row' : 'rows'}`);
+    }
+    const goal = openGoal(payload, state, cwd);
+    if (goal) open.push(`${goal.path} is ${goal.pass}/${goal.total} passed`);
+    const key = `${turn}:${payload.terminationReason}`;
+    if (!open.length || state.openNotedFor === key) return;
+    writeSession(payload, { ...state, openNotedFor: key });
+    appendLedger(payload, { kind: 'note', text: `OPEN at turn end (${payload.terminationReason}): ${open.join('; ')}. The turn was cut off, not finished: resume with \`lit continue\` (or a bare \`lit\`), which rereads this ledger.` });
+  } catch {
+    // a note that cannot be written never changes how the turn ends
+  }
+}
+
 // Returns the reason text of the hold, or null when the turn may end.
 export function continuationHold(payload, state, prompt, turn) {
   try {

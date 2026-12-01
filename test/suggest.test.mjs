@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sandbox, workspace, turn, injected, ROOT } from './helpers.mjs';
@@ -93,4 +93,38 @@ test('S-B-07 the plain "plot this csv" prompt gets the hint through the real Pre
   mkdirSync(join(ws.dir, 'x'));
   const text = injected(turn(ws, env, 'plot this csv', 0));
   assert.match(text, /LitGravity suggestion[\s\S]*lit-scientific-visualization[\s\S]*skills\/lit-scientific-visualization\/SKILL\.md/);
+});
+
+// D-Q / D-OC6: a note that was injected leaves one ledger line a test or a QA script can read; the prompt text is not stored.
+const suggestionLines = (ws, conv = 'conv-test-0001') => {
+  try {
+    return readFileSync(join(ws.dir, '.litgravity', 'ledger', `${conv}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'suggestion');
+  } catch {
+    return [];
+  }
+};
+
+test('D-Q a fired rule writes one suggestion ledger line naming the skills, not the prompt', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  turn(ws, env, 'plot this csv', 0);
+  const lines = suggestionLines(ws);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].how, 'rule');
+  assert.deepEqual(lines[0].skills, ['lit-scientific-visualization']);
+  assert.ok(!JSON.stringify(lines[0]).includes('csv'), 'no prompt text in the record');
+});
+
+test('D-Q a prompt that fires no rule (the catalog line only) leaves no `.litgravity` folder in the project; a lit prompt or a slash command records no suggestion', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  assert.match(injected(turn(ws, env, 'thanks, that works', 0)), /LitGravity skills \(/, 'the catalog line is still injected');
+  assert.deepEqual(suggestionLines(ws), []);
+  assert.equal(existsSync(join(ws.dir, '.litgravity')), false, 'a plain prompt in a clean workspace creates no folder there');
+  const other = workspace();
+  turn(other, env, 'lit plot this csv', 0);
+  assert.equal(suggestionLines(other).length, 0);
+  const slash = workspace();
+  turn(slash, env, '/litgravity:lit-docx plot this csv', 0);
+  assert.equal(suggestionLines(slash).length, 0);
 });
