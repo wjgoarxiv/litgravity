@@ -278,7 +278,7 @@ const GIT_SLOW_MAX_MS = 300_000;
 const GIT_LOCK_STALE_MS = 60_000;
 
 const gitShape = (git) => (obj(git) && typeof git.branch === 'string' && !/[\u0000-\u001f\u007f-\u009f]/.test(git.branch)
-  ? { branch: git.branch, changes: num(git.changes) ?? 0, dirty: git.dirty === true, ahead: num(git.ahead) ?? 0, behind: num(git.behind) ?? 0 }
+  ? { branch: git.branch, changes: num(git.changes) ?? 0, dirty: git.dirty === true, ahead: num(git.ahead) ?? 0, behind: num(git.behind) ?? 0, ...(git.partial === true ? { partial: true } : {}) }
   : null);
 
 const gitWait = (w) => (num(w) !== null && w >= GIT_TTL_MS && w <= GIT_SLOW_MAX_MS ? w : GIT_TTL_MS);
@@ -339,7 +339,7 @@ export function gitStatusCached(dir, env, now, run = gitStatusText) {
         const prev = gitWait(hit?.wait);
         wait = prev >= GIT_SLOW_MS ? Math.min(prev * 2, GIT_SLOW_MAX_MS) : GIT_SLOW_MS;
         const branch = last ? null : currentBranch(dir)?.branch;
-        git = last ?? gitShape(branch ? { branch } : null);
+        git = last ?? gitShape(branch ? { branch, partial: true } : null); // partial: only the branch is known
       }
     }
     try {
@@ -628,7 +628,7 @@ function segments(input, ctx) {
   if (git) {
     const sync = `${git.ahead > 0 ? `↑${git.ahead}` : ''}${git.behind > 0 ? `↓${git.behind}` : ''}`;
     const mark = g === GLYPHS.ascii ? sync.replace(/↑/g, '+').replace(/↓/g, '-') : sync;
-    const text = `git ${clean(git.branch, 28, g)}${git.changes > 0 ? ` +${git.changes}` : ''} ${mark || g.done}`;
+    const text = `git ${clean(git.branch, 28, g)}${git.changes > 0 ? ` +${git.changes}` : ''}${git.partial ? '' : ` ${mark || g.done}`}`;
     segs.push({ id: 'git', prio: 7, forms: [[sp(text)], [sp(`git ${clean(git.branch, 14, g)}`)]] });
   }
 

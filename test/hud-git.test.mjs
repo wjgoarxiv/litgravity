@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stateRoot } from '../plugin/hooks/lib/common.mjs';
-import { gitStatusCached } from '../plugin/hud/render.mjs';
+import { gitStatusCached, renderStatus } from '../plugin/hud/render.mjs';
 
 // The status line is a new process on every refresh, so a slow `git status` (a repository on a network or Windows
 // drive) must not start one collector per refresh, block every few seconds, or lose the branch it already knew.
@@ -126,8 +126,23 @@ test('a timeout keeps the last known value and backs off 1, 2, 4, then 5 minutes
 test('a timeout with nothing known falls back to the branch in .git/HEAD, without a change count', () => {
   const f = fixture();
   const r = runner(timeout());
-  assert.deepEqual(gitStatusCached(f.ws, f.env, NOW, r.run), { branch: 'slow-branch', changes: 0, dirty: false, ahead: 0, behind: 0 });
+  assert.deepEqual(gitStatusCached(f.ws, f.env, NOW, r.run), { branch: 'slow-branch', changes: 0, dirty: false, ahead: 0, behind: 0, partial: true });
   assert.equal(JSON.parse(readFileSync(f.file, 'utf8')).wait, 60_000);
+  // The record says the sync state is unknown, and it still says so when the next refresh reads it from the cache.
+  assert.equal(gitStatusCached(f.ws, f.env, NOW + 1000, r.run).partial, true);
+});
+
+test('the line leaves the in-sync mark out when only the branch is known, and keeps it for a full record', () => {
+  const strip = (text) => String(text).replace(/\u001b\[[0-9;]*m/g, '');
+  const draw = (git) => {
+    const f = fixture();
+    seed(f, { at: NOW, git, wait: 60_000 });
+    return strip(renderStatus({ cwd: f.ws }, { env: { ...f.env, NO_COLOR: '1', COLUMNS: '200' }, now: NOW + 1000, persist: false }));
+  };
+  const partial = draw({ branch: 'slow-branch', partial: true });
+  assert.match(partial, /git slow-branch/);
+  assert.doesNotMatch(partial, /git slow-branch \S/, partial);
+  assert.match(draw({ branch: 'slow-branch' }), /git slow-branch \S/);
 });
 
 test('a cached record is shape-checked and a branch with a control character is dropped', () => {
