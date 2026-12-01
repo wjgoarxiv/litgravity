@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.24 — 2026-12-01
 
 - A one-shot record could be taken by two callers at once: the pending goal approval (`yes`, `yes goal`), a goal cleared by `lit cancel`, met or swept, and the next step a `go` consumes. Each was claimed by deleting the file, which is not exclusive on macOS, or by reading it before deleting it. The record is now moved to a name only the caller holds first, and a caller that finds it gone does nothing, so two simultaneous callers start one run.
 - After the handoff note is saved, nothing told you so. The first turn after the first save now asks the model to say one line, once per conversation: `Handoff saved (.litgravity/handoff/auto.md). This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.` agy has no way for a plugin to compact a conversation, and the line is the model's to say, so it is advisory. `LITGRAVITY_AUTO_HANDOFF=0` turns it off with the save.
-- lit-humanizer's scanner skipped every file whose full path had a folder named `plans`, `evidence`, `ledgers`, `.lit…` or `.gemini` above the project, so a repository checked out under such a folder was never scanned and reported nothing. It now reads the path from the project root (the nearest folder with a `.git`) down, so only those folders inside the project count as internal; with no `.git` above the file the whole path counts, as before.
+- lit-humanizer's scanner skipped every file whose full path had a folder named `plans`, `evidence`, `ledgers`, `.lit…` or `.gemini` above the project, so a repository checked out under such a folder was never scanned and reported nothing. It now reads an absolute path from the project root (the nearest folder with a `.git` that is not itself one of those folders) down, so only those folders inside the project count as internal. A relative name, `-` and stdin are judged as written, never against the folder your shell is in, and a path with no project root above it counts whole, as before.
+- The one-line handoff notice is shown only when the note's own header names this conversation, and only when LitGravity can keep a record that it was shown, so it never repeats every turn. It is added beside the other text a turn injects instead of replacing it.
+- Maintainers only, not packed: the three retired pictures are deleted, and CI now fails the release-command guard when a path it scans is missing.
 
 ## 0.1.23 — 2026-12-01
 
