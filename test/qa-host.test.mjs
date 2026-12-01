@@ -1,9 +1,9 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, agyCalls, sandbox } from './helpers.mjs';
 
@@ -251,16 +251,22 @@ test('--work must sit under the system temp folder and neither --out nor --work 
   const { env, home } = sandboxed();
   const cwd = tmp('litgravity-qa-cwd-');
   const go = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env: { ...env, TMPDIR: tmpdir() }, encoding: 'utf8' });
-  const elsewhere = go(['--live', '--out', tmp('litgravity-qa-out-'), '--budget', '1', '--work', join(ROOT, 'qa-work-never-created')]);
+  // A folder that can never sit under the temp folder, wherever the checkout or HOME are: the file system root plus a made-up name. It is never created.
+  const outside = join(parse(realpathSync(tmpdir())).root, 'litgravity-qa-never-created-0c1f');
+  assert.ok(!existsSync(outside));
+  const elsewhere = go(['--live', '--out', tmp('litgravity-qa-out-'), '--budget', '1', '--work', outside]);
   assert.equal(elsewhere.status, 2);
   assert.match(elsewhere.stderr, /--work must be a folder under the system temp folder/);
+  // The state folder of a HOME that itself sits under the temp folder is still refused, as --out and as --work.
   const inState = go(['--live', '--out', join(home, '.local', 'state', 'litgravity', 'qa'), '--budget', '1']);
   assert.equal(inState.status, 2);
   assert.match(inState.stderr, /real state or data folder/);
+  const workInState = go(['--live', '--out', tmp('litgravity-qa-out-'), '--budget', '1', '--work', join(home, '.local', 'share', 'litgravity', 'work')]);
+  assert.equal(workInState.status, 2);
+  assert.match(workInState.stderr, /real state or data folder/);
   assert.deepEqual(readdirSync(cwd), []);
-  const created = existsSync(join(ROOT, 'qa-work-never-created'));
-  rmSync(join(ROOT, 'qa-work-never-created'), { recursive: true, force: true });
-  assert.ok(!created, 'nothing was created outside the temp folder');
+  assert.ok(!existsSync(outside), 'nothing was created outside the temp folder');
+  assert.ok(!existsSync(join(home, '.local', 'share', 'litgravity')), 'nothing was created in the state or data folders');
 });
 
 // ---- the verdict rules ---------------------------------------------------------------------------------------------

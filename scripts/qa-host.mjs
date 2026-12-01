@@ -38,7 +38,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnPlan } from '../plugin/lib/host-exec.mjs';
 import { paths as hostPaths } from '../lib/paths.mjs';
@@ -399,6 +399,19 @@ function readLedgerDir(dir) {
 
 const USAGE = 'usage: node scripts/qa-host.mjs --dry | --live --out <dir> --budget <n> [--only <id>[,<id>]] [--work <dir>] [--timeout <s>] | --hud --out <dir> [--work <dir>] [--payload <file>] | --rejudge <saved-out-dir>';
 
+// The real path of the deepest folder that exists, with the rest of the name appended, so a folder not made yet compares as it will.
+function looseReal(p) {
+  let rest = '';
+  let cur = resolve(p);
+  for (;;) {
+    try { return join(realpathSync(cur), rest); } catch { /* not there yet: try the parent */ }
+    const parent = dirname(cur);
+    if (parent === cur) return resolve(p);
+    rest = join(basename(cur), rest);
+    cur = parent;
+  }
+}
+
 export function parseArgs(argv) {
   const o = { mode: null, out: null, work: null, budget: DEFAULT_BUDGET, only: null, timeout: DEFAULT_TIMEOUT_S, payload: null, rejudge: null };
   const usage = (msg) => { throw Object.assign(new Error(`${msg}\n${USAGE}`), { usage: true }); };
@@ -434,8 +447,7 @@ export function parseArgs(argv) {
     let inTemp = false;
     try {
       const r = realpathSync(tmpdir());
-      let w;
-      try { w = realpathSync(o.work); } catch { w = join(realpathSync(dirname(o.work)), basename(o.work)); }
+      const w = looseReal(o.work);
       inTemp = w === r || w.startsWith(`${r}/`) || w.startsWith(`${r}\\`);
     } catch { inTemp = false; }
     if (!inTemp) usage(`--work must be a folder under the system temp folder (${tmpdir()}), got ${o.work}`);
@@ -450,11 +462,9 @@ export function parseArgs(argv) {
 // The script never writes there and refuses an --out or --work that sits inside one.
 const realFolders = () => [join(homedir(), '.local', 'state'), join(homedir(), '.local', 'share'), process.env.XDG_STATE_HOME, process.env.XDG_DATA_HOME].filter(Boolean);
 export function realFolder(dir) {
-  let target;
-  try { target = realpathSync(dir); } catch { target = dir; }
+  const target = looseReal(dir);
   for (const real of realFolders()) {
-    let r;
-    try { r = realpathSync(real); } catch { r = real; }
+    const r = looseReal(real);
     if (target === r || target.startsWith(`${r}/`) || target.startsWith(`${r}\\`)) return real;
   }
   return null;
