@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
-import { charterCheck, classify, isOutward, isPlainRead, lex, stepContext } from './steps.mjs';
+import { charterCheck, classify, isOutward, isOwnHelper, isPlainRead, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
 import { maskSecrets } from './redact.mjs';
 
@@ -240,7 +240,7 @@ export function newRun(payload, plan, text, askedHash = null) {
 
 // `scratch` is the conversation's artifact folder agy names in the payload: a commit message file may sit there.
 const ctxFor = (payload, cwd, run, extra = {}) => stepContext(workspaceOf(payload), cwd, {
-  stateDir: join(stateRoot(), 'sessions'), scratch: typeof payload.artifactDirectoryPath === 'string' && payload.artifactDirectoryPath ? payload.artifactDirectoryPath : null, ...extra, run,
+  stateDir: join(stateRoot(), 'sessions'), pluginRoot: PLUGIN_ROOT, scratch: typeof payload.artifactDirectoryPath === 'string' && payload.artifactDirectoryPath ? payload.artifactDirectoryPath : null, ...extra, run,
 });
 
 // ---- parking (from the ledger) ----------------------------------------------------------------------------------
@@ -276,6 +276,7 @@ export function ingestParks(payload, run, nextRow) {
     let realCwd;
     try { realCwd = realpathSync(cwd); } catch { realCwd = null; }
     const ctx = ctxFor(payload, realCwd ?? cwd, run, { doneCheck: check });
+    if (realCwd && !masked.masked && isOwnHelper(e.command, ctx)) { notes.push(`not parked: ${codeSpan(e.command)} is this plugin's own read-only helper; run it yourself`); continue; }
     let c;
     try { c = classify(raw.command, ctx); } catch { c = { tier: 'refused', reason: 'the step reader failed on it' }; }
     const key = stepKey(e.command, realCwd ?? cwd);

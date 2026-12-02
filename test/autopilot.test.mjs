@@ -160,6 +160,52 @@ test('B7 a plain read that reaches park intake is answered "run it, do not park"
   assert.deepEqual(readRunFile(ws, env).parked, []);
 });
 
+// The scripts a skill tells the model to run in the middle of a run (review-work's lane check, start-work's progress
+// probe, lit-plan's structure check, litgoal's record check). Each reads and prints; none writes.
+const OWN_HELPERS = [
+  ['review-work', 'check-lanes.mjs', '.litgravity/evidence/p/review/review.json'],
+  ['start-work', 'next-row.mjs', 'plans/p.md --json'],
+  ['lit-plan', 'check-plan.mjs', '--complete plans/p.md'],
+  ['litgoal', 'check-goal.mjs', '.litgravity/goals/p.json --json'],
+];
+const ownCommand = ([skill, script, rest]) => `node "${join(PLUGIN, 'skills', skill, 'scripts', script)}" ${rest}`;
+
+test('F1 PreToolUse lets every helper script of the running skills through during a start-work run', () => {
+  const { env, ws } = setup(OPEN, OK);
+  for (const h of OWN_HELPERS) {
+    const r = runHook('pre-tool-use', basePayload(ws, { toolCall: { name: 'run_command', args: { CommandLine: ownCommand(h) } }, stepIdx: 4 }), env);
+    assert.deepEqual(r.json, { decision: 'allow' }, h[1]);
+  }
+});
+
+test('F1 a plugin helper script that reaches park intake is answered "run it, do not park" and is not stored', () => {
+  const { env, ws } = setup(OPEN, OK);
+  for (const h of OWN_HELPERS) park(ws, ownCommand(h));
+  const text = reason(say(stop(ws, env)));
+  for (const h of OWN_HELPERS) {
+    assert.ok(text.includes(`not parked: ${codeSpan(ownCommand(h))} is this plugin's own read-only helper; run it yourself`), `${h[1]}\n${text}`);
+  }
+  assert.deepEqual(readRunFile(ws, env).parked, []);
+});
+
+test('F1 only the exact shipped path counts: a copy elsewhere, a write-capable script, an outside operand and a chain stay parked', () => {
+  const { env, ws } = setup(OPEN, OK);
+  mkdirSync(join(ws.dir, 'copy'), { recursive: true });
+  writeFileSync(join(ws.dir, 'copy', 'check-lanes.mjs'), 'process.exit(0);\n');
+  const own = join(PLUGIN, 'skills', 'review-work', 'scripts', 'check-lanes.mjs');
+  const cmds = [
+    'node copy/check-lanes.mjs review.json',
+    `node "${join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-append.mjs')}" --conversation x --kind note --text hi`,
+    `node "${own}" /etc/hosts`,
+    `node "${own}" review.json && git push origin main`,
+    `/tmp/elsewhere/node "${own}" review.json`,
+  ];
+  for (const c of cmds) park(ws, c);
+  say(stop(ws, env));
+  const parked = readRunFile(ws, env).parked.map((s) => s.command);
+  for (const c of cmds) assert.ok(parked.includes(c), c);
+});
+
 test('B7 a finished run whose only set-aside steps are plain reads closes; push, tag, publish and network calls keep it open', () => {
   for (const [cmd, closes] of [['git -C plans grep -n one', true], ['git -C plans show HEAD', true], ['git grep -c one -- plans', true],
     ['git -C plans push origin main', false], ['git tag v1', false], ['npm publish', false], ['curl https://example.com', false], ['git grep x -O vim', false]]) {

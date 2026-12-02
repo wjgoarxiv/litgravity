@@ -550,6 +550,29 @@ export function isPlainRead(command, ctx) {
   return true;
 }
 
+// The read-only scripts this plugin ships for a skill to run in the middle of a run: the lane check of review-work, the
+// progress probe of start-work, the structure check of lit-plan and the record check of litgoal. Each reads one file and
+// prints. The model has no reason to park one, and a parked copy would sit in the inbox as an irreversible step.
+const OWN_HELPERS = [['review-work', 'check-lanes.mjs'], ['start-work', 'next-row.mjs'], ['lit-plan', 'check-plan.mjs'], ['litgoal', 'check-goal.mjs']];
+
+// True only for `node <this plugin's script>` with flags and operands inside the workspace: the script path must
+// resolve to the shipped file, so the same file copied elsewhere is an ordinary step.
+export function isOwnHelper(command, ctx) {
+  if (!ctx.pluginRoot) return false;
+  const lexed = lex(String(command ?? ''));
+  if (lexed.parts.length !== 1 || lexed.flags.size || heldReason(lexed) || lexed.parts[0].redirects.length) return false;
+  const [verb, script, ...args] = lexed.parts[0].words;
+  if (!/^node(?:\.exe)?$/i.test(verb ?? '') || !script) return false;
+  const shipped = OWN_HELPERS.map(([skill, file]) => realOr(join(ctx.pluginRoot, 'skills', skill, 'scripts', file)));
+  if (!shipped.includes(realOr(resolve(ctx.cwd, script)))) return false;
+  const ws = realOr(ctx.workspace);
+  return args.every((a) => {
+    if (a.startsWith('-')) return !a.includes('=');
+    const t = realTarget(ctx.cwd, a);
+    return !t.dangling && within(t.real, ws) && !protectedReason(resolve(ctx.cwd, a), ctx);
+  });
+}
+
 // A parked step that may reach outside the machine or the project, or cannot be undone. It keeps a finished run open.
 export function isOutward(command, ctx) {
   const lexed = lex(String(command ?? ''));
