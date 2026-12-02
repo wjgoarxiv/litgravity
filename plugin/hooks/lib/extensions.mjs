@@ -17,24 +17,39 @@ export const oldRuntimeDir = (data) => join(data, 'runtime');
 const flagFile = (data) => join(data, 'extensions-notice.json');
 
 /** `findings`: how many things `extensions check` asked to act on when the notice was queued (0 or absent: none). */
-export function extensionNotice(data, { findings = 0 } = {}) {
-  const lines = [
+function noticeParts(data, { findings = 0 } = {}) {
+  const head = [
     'LitGravity is the LitFamily core for agy. It is complete and works on its own.',
     `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, figures, design, video covers) are LitFamily extensions now, kept on the extension shelf at ${EXTENSION_SHELF}.`,
     `Install the ones you use alongside LitGravity to get the full LitFamily experience. The short route is one command in a terminal: \`${EXTENSIONS_CLI} install <id>\` shows what it would do and adds the skill with --yes (--project for one workspace); \`${EXTENSIONS_CLI} list\`, \`update\`, \`remove\` and \`check\` manage them after that.`,
+  ];
+  const byHand = [
     'By hand it is the same steps: clone the shelf once, then paste these four lines per skill, with its id. They list any same-name skill agy could load, move an existing copy into a dated folder under ' + EXTENSION_BACKUPS + ', copy the skill in and write a receipt. Run them again to update.',
     `  git clone ${EXTENSION_SHELF}`,
     ...extensionLines('<id>').map((line) => `  ${line}`),
     '`npx @litfamily/litgravity list` names the ids. A new conversation, or /skills reload, picks a copy up.',
   ];
+  const tail = [];
   if (findings > 0) {
-    lines.push(`\`${EXTENSIONS_CLI} check\` found ${findings} thing${findings === 1 ? '' : 's'} to look at among the extension copies already on this machine (a duplicate, or a copy without a receipt). Nothing was changed; run it to see each one with its fix.`);
+    tail.push(`\`${EXTENSIONS_CLI} check\` found ${findings} thing${findings === 1 ? '' : 's'} to look at among the extension copies already on this machine (a duplicate, or a copy without a receipt). Nothing was changed; run it to see each one with its fix.`);
   }
   const runtime = oldRuntimeDir(data);
   if (existsSync(runtime)) {
-    lines.push(`Earlier releases left their engines in ${runtime}. Nothing reads that folder now and the extensions keep their own, so you can delete it: rm -rf "${runtime}"`);
+    tail.push(`Earlier releases left their engines in ${runtime}. Nothing reads that folder now and the extensions keep their own, so you can delete it: rm -rf "${runtime}"`);
   }
-  return lines;
+  return { head, byHand, tail };
+}
+
+/** The whole notice: the installer prints it, and `docs/reference.md` and the stub skills carry the by-hand lines. */
+export function extensionNotice(data, options) {
+  const { head, byHand, tail } = noticeParts(data, options);
+  return [...head, ...byHand, ...tail];
+}
+
+/** What SessionStart gives the model to repeat in a reply: the three summary lines and the one-line pointer, never the by-hand block. */
+export function extensionNoticeForModel(data, options) {
+  const { head, tail } = noticeParts(data, options);
+  return [...head, ...tail];
 }
 
 export function queueExtensionNotice(data, version, { findings = 0 } = {}) {

@@ -3,11 +3,14 @@
 // Dependency-free Node ESM. Touches nothing else.
 //
 //   node ledger-append.mjs --conversation <id> --kind note|evidence|decision --text "<text>" [--path <path>] [--workspace <root>]
-//   node ledger-append.mjs --conversation <id> --kind park --command "<shell step>" [--cwd <dir>] [--text "<why>"] [--workspace <root>]
+//   node ledger-append.mjs --conversation <id> --kind park --command "<shell step>" [--cwd <dir>] [--row <id>] [--text "<why>"] [--workspace <root>]
+//
+// A park line may add `--row N` (a plan row id such as 3 or F1): the row the step was set aside from; without it, or when
+// the plan has no open row with that id, the hook files the step under the first workable row.
 //
 // The line is {"ts","kind","text","path"?} appended to .litgravity/ledger/<id>.jsonl in the workspace root: the
 // --workspace folder, else the nearest folder at or above this one that holds the ledger. A park line sets a step aside instead of running it:
-// {"ts","kind":"park","command","cwd","text"?}, with cwd made absolute; the Stop hook sorts it into the run's inbox at
+// {"ts","kind":"park","command","cwd","row"?,"text"?}, with cwd made absolute; the Stop hook sorts it into the run's inbox at
 // the next turn end. Refuses a symlinked .litgravity or ledger folder. Exit 0 prints the file written, exit 2 is a
 // usage error.
 
@@ -42,6 +45,10 @@ if (kind === 'park' && (!command || command.length > 4000)) {
   process.stderr.write('--command is required for a park line and at most 4000 characters\n');
   process.exit(2);
 }
+if (flags.has('row') && (kind !== 'park' || !/^(\d+|F\d+)$/.test(flags.get('row')))) {
+  process.stderr.write('--row is a plan row id such as 3 or F1, and only a park line takes it\n');
+  process.exit(2);
+}
 if (kind !== 'park' && (!text || text.length > 4000)) {
   process.stderr.write('--text is required and at most 4000 characters\n');
   process.exit(2);
@@ -49,7 +56,7 @@ if (kind !== 'park' && (!text || text.length > 4000)) {
 
 // A secret in a parked step never reaches the ledger file: it is written masked, and the Stop hook holds a masked step.
 const entry = kind === 'park'
-  ? { ts: new Date().toISOString(), kind, command: maskSecrets(command).text, cwd: resolve(flags.get('cwd') ?? process.cwd()), ...(text ? { text: text.slice(0, 4000) } : {}) }
+  ? { ts: new Date().toISOString(), kind, command: maskSecrets(command).text, cwd: resolve(flags.get('cwd') ?? process.cwd()), ...(flags.has('row') ? { row: flags.get('row') } : {}), ...(text ? { text: text.slice(0, 4000) } : {}) }
   : { ts: new Date().toISOString(), kind, text };
 if (flags.has('path')) entry.path = flags.get('path');
 

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sandbox, collect } from './helpers.mjs';
 import { install } from '../lib/install.mjs';
 import { doctor } from '../lib/doctor.mjs';
@@ -53,7 +54,7 @@ test('doctor fails and says how to install when nothing is installed', async () 
   const r = await check(env, cwdOf());
   assert.equal(r.code, 1);
   assert.match(r.text, /FAIL install — LitGravity is not installed/);
-  assert.match(r.text, /npx @litfamily\/litgravity install/);
+  assert.match(r.text, /npx @litfamily\/litgravity@latest install/);
 });
 
 test('doctor fails when agy is missing and when the host validator reports an error', async () => {
@@ -119,6 +120,30 @@ test('doctor runs the hook smoke with the environment it was given, never the ca
   const r = await check({ ...env, LITGRAVITY_HOOK_TRACE: trace }, cwd);
   assert.match(r.text, /PASS hook smoke/);
   assert.ok(existsSync(trace) && readFileSync(trace, 'utf8').trim().split('\n').length >= 6, 'every smoked hook saw the sandbox env');
+});
+
+test('D-ALL1 every doctor fix runs the latest release, and the stale agent file row says the file is older than the latest release', async () => {
+  const { env } = sandbox();
+  const none = await check(env, cwdOf());
+  assert.match(none.text, /npx @litfamily\/litgravity@latest install/);
+  assert.doesNotMatch(none.text, /npx @litfamily\/litgravity (install|update|doctor)/, 'no unpinned form');
+  const cwd = cwdOf();
+  await installAt(env, 'user', cwd);
+  const rule = paths(env, cwd).geminiRulesFile;
+  writeFileSync(rule, readFileSync(rule, 'utf8').replace(/rule v=[\d.]+/, 'rule v=0.0.1'));
+  const stale = await check(env, cwd);
+  assert.match(stale.text, /WARN agent file.*stale v=0\.0\.1; the installed agent file is older than the latest release/);
+  assert.match(stale.text, /npx @litfamily\/litgravity@latest install --yes/);
+  assert.doesNotMatch(stale.text, /this package is/);
+  assert.doesNotMatch(stale.text, /npx @litfamily\/litgravity (install|update|doctor)/, 'no unpinned form');
+});
+
+test('D-ALL1 no install or update line in the installer, the doctor, the READMEs or the references is the unpinned form', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  for (const f of ['lib/doctor.mjs', 'lib/install.mjs', 'README.md', 'README_ko-KR.md', 'docs/reference.md', 'docs/reference_ko-KR.md']) {
+    const text = readFileSync(join(root, f), 'utf8');
+    assert.doesNotMatch(text, /npx (--yes )?@litfamily\/litgravity (install|update|doctor)\b/, f);
+  }
 });
 
 test('B12 the version mismatch row says which side is older and what to type', async () => {

@@ -89,7 +89,7 @@ test('READMEs: both languages, the seven-member cover, install line, no "X, not 
     assert.match(text, /prefers-reduced-motion: reduce\)" srcset="\.\/docs\/assets\/cover-motion-still\.webp"/, `${f}: still under reduced motion`);
     assert.match(text, /\bseven\b|일곱/, `${f}: seven-member family`);
     assert.doesNotMatch(text, /\b(five|다섯) (LitFamily|armored|products|robots|machines)|(다섯 제품|로봇 다섯|기계 다섯)/i, `${f}: five-member family wording`);
-    assert.match(text, /npx @litfamily\/litgravity install/, `${f}: install line`);
+    assert.match(text, /npx @litfamily\/litgravity@latest install/, `${f}: install line`);
     assert.doesNotMatch(text, /\b\w+, not \w+/, `${f}: X, not Y pair`);
   }
   for (const f of ['AGENTS.md', 'CHANGELOG.md', 'RELEASE_CHECKLIST.md', 'LICENSE']) assert.ok(statSync(join(ROOT, f)).size > 100, f);

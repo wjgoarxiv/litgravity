@@ -202,7 +202,7 @@ When a hold arrives, treat the named criterion as the next piece of work, or clo
 
 - `read_file` (older builds: `view_file`) and `rg` through `run_command` to load records and find evidence.
 - `write_file` (older builds: `write_to_file`) for whole-record writes; the goal directory is workspace state.
-- `run_command` for JSON validation and `test -e` checks, both offline. Headless runs auto-deny `run_command` unless agy runs in a permissive mode: then write the record by hand, say validation could not run, and keep the `BLOCKED` note short.
+- `run_command` for JSON validation and `test -e` checks, both offline. Whether a headless run may use `run_command` depends on the account's permission settings; when it is refused, write the record by hand, say validation could not run, and keep the `BLOCKED` note short.
 - No goal tool: agy's `/goal` is the user's interactive command, and the record stands on its own.
 - `invoke_subagent` with `lit-verifier` (and `quality-reviewer` for the gate) when the agents are installed.
 - `ask_question` to confirm a criterion text change, a `dropped` close, a host-goal replacement or an ambiguous objective; where nobody can answer, write the question into the reply and stop with BLOCKED.

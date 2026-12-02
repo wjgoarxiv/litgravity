@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The note about the extensions that moved out no longer puts the by-hand block (a clone line and four shell lines, about twelve lines) into the first reply after an install or update. The model gets the three summary lines and the one-line `extensions install <id>` pointer; the by-hand lines stay in the installer's output, `docs/reference.md` and the stub skills.
+- After `lit approve` or `lit approve x`, the same turn's end no longer draws the inbox a second time. The answer draws it; a later change to the rows, the parked steps or the lanes draws it again.
+- Text that said headless `agy -p` auto-denies `run_command` and `write_file` now says it depends on the account's agy permission settings (denied on agy 1.4.3 by default, both ran on 1.5.20 in the maintainer's setup). The advice to read first and report `BLOCKED` with the permission needed stays.
+- `extensions install --project` now also looks for a same-name skill in the user-level skill folders of the other tools that read the workspace `.agents/skills`, and stops on one unless `--allow-shadow`, which turns it into a warning.
+- Doctor's install fixes, the installer's hints and the README and reference install lines now name `npx @litfamily/litgravity@latest`, so a machine with an older global copy no longer runs that copy. The stale agent file row says the installed agent file is older than the latest release.
+- A park line takes an optional `--row <id>` (ledger-append.mjs) naming the row the step was set aside from. The hooks file the step under it, falling back to the first workable row when it is absent or not an open row of the plan, so `lit skip-row` drops the right steps. The park line the hook shows at every Stop now names `--row`, so the model sees it without opening the reference.
+- `extensions update --project` with the workspace at your home folder no longer stops on its own installed copy in `~/.agents/skills`, and a same-name skill in a folder agy already loads is no longer reported twice.
+
 ## 0.1.25 — 2026-12-02
 
 - `lit start plans/foo.md` with a plan that still carries `Status: awaiting approval` (the status lit-plan writes before the user approves) now drives the autopilot at the first Stop hook, the same as a plan already marked `Status: approved`. A `Status: draft` plan still does not drive, so incomplete drafts are not executed by mistake.

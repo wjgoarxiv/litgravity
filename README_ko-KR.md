@@ -42,7 +42,7 @@ agy가 목표를 정하고, 실패하는 테스트를 쓰고, 버그를 고치�
 설치는 한 줄입니다. 그다음 프로젝트에서 agy를 여세요(자세한 내용은 [설치](#설치), 처음 써 보는 과정은 [빠른 시작](#빠른-시작)에 있습니다).
 
 ```bash
-npx @litfamily/litgravity install
+npx @litfamily/litgravity@latest install
 ```
 
 ## 데모
@@ -95,7 +95,7 @@ LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가
 
 ### 설치와 확인
 
-`npx @litfamily/litgravity install`은 LIT 마크로 시작해 쓸 위치를 모두 보여 준 뒤, 한 번에 질문 하나씩 묻고 기본값은 No입니다. `doctor`는 확인마다 한 줄을 출력합니다. 아래 두 그림은 이 저장소의 agy 테스트 대역으로 갈무리했으므로, 그림 속 agy 버전과 검증 결과는 그 대역이 낸 값입니다.
+`npx @litfamily/litgravity@latest install`은 LIT 마크로 시작해 쓸 위치를 모두 보여 준 뒤, 한 번에 질문 하나씩 묻고 기본값은 No입니다. `doctor`는 확인마다 한 줄을 출력합니다. 아래 두 그림은 이 저장소의 agy 테스트 대역으로 갈무리했으므로, 그림 속 agy 버전과 검증 결과는 그 대역이 낸 값입니다.
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="신스웨이브 LIT 마크, 호스트·범위·플러그인 폴더·에이전트 파일·영수증·검증·승인을 나열한 설치 계획, 그리고 Yes와 No(기본값)가 있는 첫 질문." /><br /><b>install</b> · 계획을 보여 주고 질문 하나</td></tr>
@@ -136,8 +136,8 @@ LitGravity만으로는 덱이나 도면을 만들지 않습니다. LitGravity가
 Node.js 20 이상과, 한 번 로그인해 둔 Antigravity CLI가 필요합니다. 아무 폴더에서 실행하세요. 깨진 곳이 없으면 확인 명령의 마지막 줄이 `LitGravity: ready`입니다.
 
 ```bash
-npx @litfamily/litgravity install
-npx @litfamily/litgravity doctor
+npx @litfamily/litgravity@latest install
+npx @litfamily/litgravity@latest doctor
 ```
 
 나중에 업데이트할 때는 `npx @litfamily/litgravity@latest update`를 실행합니다. 매번 npm 레지스트리에 물어 찾은 버전을 알려 주고, 자기보다 오래된 사본을 다시 설치하지 않으며, PATH의 `litgravity`와 설치된 플러그인이 맞는지 한 줄로 말하고 끝납니다. 수명 주기 명령은 모두 [안전과 제거](#안전과-제거)에 있습니다. 코딩 에이전트에게 설치를 맡기려면 [참고 문서](./docs/reference_ko-KR.md#코딩-에이전트에게-설치-맡기기)의 프롬프트를 붙여 넣으세요.
@@ -354,7 +354,7 @@ agy는 받은편지함을 모델에게만 보여 줍니다. 그래서 당신이 
 아래는 실제 설치에서 확인한 agy 1.4.3의 사실입니다. LitGravity는 이 한계 안에서 동작하며, 항목마다 전체 내용은 [참고 문서](./docs/reference_ko-KR.md#지금-agy가-막아-두는-것-자세히)에 있습니다.
 
 - **쓰기 전에 막을 수 없습니다.** agy의 PreToolUse 훅은 보이는 모든 호출에 결정을 내려야 하므로, LitGravity는 파일 변경과 글을 일어난 뒤에 확인합니다. 유일한 사전 차단은 lit-plan 턴에서 쓰기가 가능한 하위 에이전트입니다.
-- **헤드리스 실행은 물어볼 수 없습니다.** `agy -p`에서 권한이 필요한 `run_command`나 `write_file`은 거부되고 실행이 끝납니다. 스킬은 먼저 읽고, 필요한 권한을 적어 `BLOCKED`로 보고합니다.
+- **헤드리스 실행은 물어볼 수 없습니다.** `agy -p` 실행이 명령을 실행하거나 파일을 쓸 수 있는지는 계정의 agy 권한 설정에 달려 있고, 거부되면 실행이 끝납니다. 스킬은 먼저 읽고, 필요한 권한을 적어 `BLOCKED`로 보고합니다.
 - **이미지 보기.** agy의 모델은 `read_file`로 PNG를 보고, 시각 스킬의 모든 확인 단계가 이것에 기댑니다.
 - **Starter Quota.** 모델 호출은 모두 계정 할당량에서 차감되므로, 테스트와 확인은 비용이 들지 않는 `agy plugin validate`와 `/hooks`, `/skills`, `/agents`를 씁니다.
 - **압축 이벤트도, 슬래시 명령 폴더도, 플러그인의 MCP 서버도 아직 없습니다.** 인계 메모, 명령 역할을 하는 스킬(`/litgravity:<스킬-id>`), 스크립트 하위 명령이 그 자리를 채웁니다.
@@ -366,11 +366,11 @@ agy는 받은편지함을 모델에게만 보여 줍니다. 그래서 당신이 
 
 | 작업 | 명령 |
 |---|---|
-| 설치 | `npx @litfamily/litgravity install` |
+| 설치 | `npx @litfamily/litgravity@latest install` |
 | 업데이트 | `npx @litfamily/litgravity@latest update` (레지스트리에 묻고, 검증하고 그 자리에서 교체하며 설정은 그대로) |
 | 전역 규칙 끄기/켜기 | `npx @litfamily/litgravity config agentFile off` (또는 `on`) |
 | 프로젝트 블록 | `npx @litfamily/litgravity agent-file project --dir <경로>` (저장소의 `AGENTS.md`에 표시된 블록만 씀) |
-| 확인 | `npx @litfamily/litgravity doctor` |
+| 확인 | `npx @litfamily/litgravity@latest doctor` |
 | 확장 | `npx @litfamily/litgravity extensions list` (그다음 `install`, `update`, `remove`, `check`, `prune-backups`) |
 | 제거 | `npx @litfamily/litgravity uninstall --yes` |
 

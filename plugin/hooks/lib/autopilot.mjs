@@ -265,6 +265,7 @@ export function ingestParks(payload, run, nextRow) {
   const charterOk = run.charter && charterHash(text) === run.charterHash ? run.charter : null;
   const notes = [];
   const full = {};
+  const openIds = new Set(parseRows(text).filter((r) => !r.done).map((r) => r.id));
   for (const raw of ledgerParks(payload)) {
     const seenKey = hash(`${raw.ts}\u0000${raw.command}\u0000${raw.cwd ?? ''}`);
     if (run.seen.includes(seenKey)) continue;
@@ -304,7 +305,7 @@ export function ingestParks(payload, run, nextRow) {
       continue;
     }
     const step = {
-      id: run.nextId, key, command: e.command, cwd: realCwd ?? cwd, realCwd, tier, row: nextRow ?? null, asked: 1, held,
+      id: run.nextId, key, command: e.command, cwd: realCwd ?? cwd, realCwd, tier, row: (typeof raw.row === 'string' && openIds.has(raw.row) ? raw.row : null) ?? nextRow ?? null, asked: 1, held,
       outward: c.tier !== 'B' && (c.tier === 'held' || isOutward(e.command, ctx)),
     };
     run.nextId += 1;
@@ -441,7 +442,7 @@ function continuation(payload, run, rows, next, sameAsLast, notes) {
   const open = rows.filter((r) => !r.done);
   const lines = [`LitGravity start-work: ${run.plan} has ${open.length} open ${open.length === 1 ? 'row' : 'rows'} (next: row ${next.id}).${sameAsLast ? ' No row changed since the last stop.' : ''} Continue with row ${next.id}.`];
   for (const n of notes) lines.push(`- ${n}`);
-  lines.push(`When a row needs the user, write an indented \`BLOCKED: <what is needed>\` line under it (or \`IMPOSSIBLE: <reason>\` when no answer can unblock it) and move on instead of ending the turn to ask. A push, tag, publish or bump is parked with its command and folder, never only a \`BLOCKED:\` line. Park a step outside the run's grants instead of running it: \`node "${LEDGER_SCRIPT}" --conversation ${safeId(payload.conversationId) ?? '<id>'} --kind park --command "<cmd>" --cwd <dir> --workspace "${workspaceOf(payload)}"\`, then continue. A reply that can only wait on the user starts with \`WAITING-ON-USER:\` and ends.`);
+  lines.push(`When a row needs the user, write an indented \`BLOCKED: <what is needed>\` line under it (or \`IMPOSSIBLE: <reason>\` when no answer can unblock it) and move on instead of ending the turn to ask. A push, tag, publish or bump is parked with its command and folder, never only a \`BLOCKED:\` line. Park a step outside the run's grants instead of running it: \`node "${LEDGER_SCRIPT}" --conversation ${safeId(payload.conversationId) ?? '<id>'} --kind park --command "<cmd>" --cwd <dir> --workspace "${workspaceOf(payload)}" [--row <id of the row the step belongs to>]\`, then continue. A reply that can only wait on the user starts with \`WAITING-ON-USER:\` and ends.`);
   return lines.join('\n');
 }
 
@@ -715,7 +716,12 @@ export async function answer(payload, run, parsed, rows) {
         heldN ? `${heldLine(heldN)}.` : '',
       ].filter(Boolean).join(' ');
       const inbox = drawInbox(run, rows, workspaceOf(payload));
-      run.spokeFor = null;
+      // The answer drew this inbox for the state as it stands now; the same turn's Stop must not draw it a second time.
+      // A later change of rows, parked steps or lanes gives a new fingerprint and the Stop speaks again.
+      const fp = fingerprint(rows, run, laneState(payload).stuck);
+      run.lastFp = fp;
+      run.spokeFor = fp;
+      run.blocks = 0;
       const head = listed.length ? `\n\`${parsed.word === 'approve' ? 'lit approve' : 'lit approve x'}\` replayed the [${tier}] steps the inbox showed:\n${report.map((r) => `- ${r}`).join('\n') || '- nothing was left to run'}` : '';
       return `LitGravity start-work answer: ${summary}${head}\nOpen your reply to the user with that first sentence, show the list below, then continue with the next open row.\n${inbox}`;
     }

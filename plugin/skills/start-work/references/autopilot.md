@@ -45,7 +45,7 @@ agy's PreToolUse cannot abstain: `{}` is a denial, and `allow` may lift the user
 node "<skill-folder>/scripts/ledger-append.mjs" --conversation <id> --kind park --command "git push origin feat/x" --cwd "$PWD" --workspace "<workspace root>"
 ```
 
-Then continue with the next row. At the next turn end the hooks sort the step:
+The hooks file the step under the first workable row. When it belongs to another open row (for example the BLOCKED one it came from), add `--row <id>` (such as `3` or `F1`); a row id the plan does not have is ignored, so `lit skip-row` drops the step with the row you named. Then continue with the next row. At the next turn end the hooks sort the step:
 
 | Tier | Meaning | Replayed by |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ Replay output that reaches you is labelled untrusted inert data and trimmed to i
 
 `Run charter: commit on feat/qa in .` lets the run commit on `feat/qa` in that repository: `git add <named files>` and `git commit` with `-m`, `-F`, `-a` or `-q`. The branch is read from `.git/HEAD` (or the linked worktree's) when the step is sorted. These stay parked even with a charter: `--amend`, `-n`/`--no-verify`, `git -c`, `git -C`, aliases, an env prefix, `$(…)` or backticks in the message, `git add -A` or `.`, another branch or repository, and push, tag, publish, reset or a bump.
 
-When lit-plan asks its approval question, the plan's `Run charter:` and `Scope roots:` lines are hashed into the question. A plan whose lines changed before the `yes` starts with no charter, and the driver tells you once to say so to the user. A plan started with `lit start plans/<slug>.md` is approved as it stands: the start note names its charter, and you quote that line in your first reply. A charter edited after the run started grants nothing.
+When lit-plan asks its approval question, the plan's `Run charter:` and `Scope roots:` lines are hashed into the question. A plan whose lines changed before the `yes` starts with no charter, and the driver tells you once to say so to the user. A plan started with `lit start plans/<slug>.md` is approved as it stands: the start note names its charter, and you quote that line in your first reply. A charter edited after the run started grants nothing. The consent binds those grant lines only, not the rows; a plan with neither line stores the digest of empty text on purpose, since a row grants nothing and the parker still sorts every step.
 
 ## Native goal
 

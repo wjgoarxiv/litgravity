@@ -32,7 +32,7 @@ The full entries, with triggers and fix patterns, are in [ub-taxonomy.md](ub-tax
 
 ## The hunt workflow
 
-Under headless `agy -p`, a refused `run_command` ends the run, so request the permission for the first Miri command up front. Miri runs take minutes: start them with the asynchronous wait option, poll with `command_status`, and keep the full output in an evidence file.
+Under headless `agy -p`, whether `run_command` is allowed depends on the account's permission settings, and a refused one ends the run, so request the permission for the first Miri command up front. Miri runs take minutes: start them with the asynchronous wait option, poll with `command_status`, and keep the full output in an evidence file.
 
 ### Phase 1: reconnaissance
 

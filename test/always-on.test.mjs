@@ -203,6 +203,19 @@ test('the extensions notice queued again by a later install is not repeated in t
   assert.equal(flag.shown, true, 'the queued flag is still used up');
 });
 
+test('D-GV1 the queued extensions notice gives the model the summary and the one-line pointer, not the by-hand block', () => {
+  const { env } = sandbox();
+  const data = join(env.XDG_DATA_HOME, 'litgravity');
+  queueExtensionNotice(data, '0.1.10', { findings: 2 });
+  const text = ctx(start(workspace(), env, 'conv-test-0001'));
+  assert.match(text, /installed or updated just before/);
+  assert.match(text, /litgravity extensions install <id>/, 'the one-line pointer');
+  assert.match(text, /found 2 things/, 'the findings line stays');
+  assert.doesNotMatch(text, /git clone/, 'no clone line');
+  assert.doesNotMatch(text, /By hand it is the same steps/);
+  assert.doesNotMatch(text, /extension-backups/, 'no by-hand shell lines');
+});
+
 test('a corrupt or unreadable record falls back to showing the notice as before', () => {
   const { env } = sandbox();
   setLatest(env, '99.0.0');

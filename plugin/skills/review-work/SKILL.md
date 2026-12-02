@@ -201,7 +201,7 @@ Plan review replies use the same shape with `Verdict: ITERATE (3 findings)`, the
 | Lanes | `invoke_subagent`, `send_message` | `TypeName` is `lit-verifier`, `quality-reviewer` or `qa-runner`; `lit-executor` implements and sits outside a review |
 | Plan choice, missing intent, one critical ambiguity | `ask_question` | a headless run logs the default as a `decision` or stops with `NEEDS-CONTEXT` |
 
-Tool names differ between agy builds, so use what the tool list offers. A headless `agy -p` run ends with no output when `run_command` is refused: begin with `read_file`, ask for the permission a probe needs, and report BLOCKED when it is withheld. Other skills load by reading their `SKILL.md` (`../visual-qa/SKILL.md`, `../debugging/SKILL.md`). The hooks add tool events to the ledger while the route is active.
+Tool names differ between agy builds, so use what the tool list offers. Whether a headless `agy -p` run may use `run_command` depends on the account's permission settings, and the run ends with no output when it is refused: begin with `read_file`, ask for the permission a probe needs, and report BLOCKED when it is withheld. Other skills load by reading their `SKILL.md` (`../visual-qa/SKILL.md`, `../debugging/SKILL.md`). The hooks add tool events to the ledger while the route is active.
 
 ## Evidence
 

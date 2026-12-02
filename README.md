@@ -48,7 +48,7 @@ and you can skip any step you do not need.
 Install with one line, then open agy in your project ([Install](#install) has the details and [Quick start](#quick-start) the first run):
 
 ```bash
-npx @litfamily/litgravity install
+npx @litfamily/litgravity@latest install
 ```
 
 ## Demo
@@ -101,7 +101,7 @@ The status card is an opt-in status line (`install --status-line`). It names the
 
 ### Install and check
 
-`npx @litfamily/litgravity install` opens with the LIT mark, shows every place it will write, then asks one question at a time with No as the default. `doctor` prints one line per check. These two pictures were captured against this repository's test double of agy, so the agy version and the validation result in them come from that double.
+`npx @litfamily/litgravity@latest install` opens with the LIT mark, shows every place it will write, then asks one question at a time with No as the default. `doctor` prints one line per check. These two pictures were captured against this repository's test double of agy, so the agy version and the validation result in them come from that double.
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="The LIT synthwave mark, the install plan listing host, scope, plugin folder, agent file, receipt, validation and approvals, and the first question with Yes and No (default)." /><br /><b>install</b> · the plan, then one question</td></tr>
@@ -142,8 +142,8 @@ You get all of this with LitGravity alone. Decks, Word reports, figures, schemat
 You need Node.js 20 or newer and the Antigravity CLI, signed in once. Run from any folder, and the check ends with `LitGravity: ready` when nothing is broken:
 
 ```bash
-npx @litfamily/litgravity install
-npx @litfamily/litgravity doctor
+npx @litfamily/litgravity@latest install
+npx @litfamily/litgravity@latest doctor
 ```
 
 To update later, run `npx @litfamily/litgravity@latest update`: it asks the npm registry each time, says which version it found, never reinstalls an older copy of itself, and ends with one line on whether the `litgravity` on your PATH and the installed plugin match; [Safety and uninstall](#safety-and-uninstall) lists every lifecycle command. To let a coding agent do the install, paste the prompt in the [reference](./docs/reference.md#let-a-coding-agent-install-it).
@@ -360,7 +360,7 @@ A prompt without `lit` may get a short hint as well. For a request like "plot th
 These are the facts of agy 1.4.3, probed on a real install. LitGravity works inside them, and the [reference](./docs/reference.md#what-agy-limits-today-in-detail) gives each one in full.
 
 - **No blocking before a write.** agy's PreToolUse hook has to decide every call it sees, so LitGravity checks file changes and prose after the fact. The one hard stop is a child agent that could write during a lit-plan turn.
-- **Headless runs cannot ask.** In `agy -p`, a `run_command` or `write_file` that needs permission is denied and ends the run. The skills read first and report `BLOCKED` with the permission they need.
+- **Headless runs cannot ask.** Whether an `agy -p` run may run a command or write a file depends on the account's agy permission settings; when one is denied, the denial ends the run. The skills read first and report `BLOCKED` with the permission they need.
 - **Seeing images.** agy's model reads a PNG through `read_file`, and every look step in the visual skills relies on that.
 - **Starter Quota.** Every model call counts against your account's quota, so tests and probes use the free `agy plugin validate` and `/hooks`, `/skills`, `/agents`.
 - **No compaction event, no slash-command folder, no MCP server from a plugin here.** Handoff notes, skills as commands (`/litgravity:<skill-id>`) and script subcommands take their place.
@@ -372,11 +372,11 @@ Every lifecycle command previews with `--dry-run`, and hooks fail open: if one b
 
 | Task | Command |
 |---|---|
-| Install | `npx @litfamily/litgravity install` |
+| Install | `npx @litfamily/litgravity@latest install` |
 | Update | `npx @litfamily/litgravity@latest update` (asks the registry, validates, replaces in place, keeps your settings) |
 | Global rule off or back on | `npx @litfamily/litgravity config agentFile off` (or `on`) |
 | Project block | `npx @litfamily/litgravity agent-file project --dir <path>` (writes only the marked block into the repo's `AGENTS.md`) |
-| Check | `npx @litfamily/litgravity doctor` |
+| Check | `npx @litfamily/litgravity@latest doctor` |
 | Extensions | `npx @litfamily/litgravity extensions list` (then `install`, `update`, `remove`, `check`, `prune-backups`) |
 | Remove | `npx @litfamily/litgravity uninstall --yes` |
 

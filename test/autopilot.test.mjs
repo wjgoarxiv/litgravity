@@ -362,6 +362,18 @@ test('B6 lit approve x runs exactly the listed [X] steps and the reply opens wit
   assert.match(out, /replayed the \[X\] steps the inbox showed/);
 });
 
+test('D-GV2 one lit approve x turn shows the inbox once: the same turn\'s Stop stays quiet, a changed state speaks again', () => {
+  const { env, ws, plan } = setup(WAIT, WRITE);
+  park(ws, 'touch keep.txt');
+  say(stop(ws, env));
+  const answerNote = injected(say(turn(ws, env, 'lit approve x', 10)));
+  assert.match(answerNote, /touch keep\.txt/, 'the answer drew the inbox with the step that stays parked');
+  const sameTurn = stop(ws, env);
+  assert.deepEqual(sameTurn.json, {}, reason(sameTurn));
+  writeFileSync(plan, `${readFileSync(plan, 'utf8')}- [ ] 3. three\n  BLOCKED: waiting\n`);
+  assert.match(reason(stop(ws, env, { executionNum: 2 })), /touch keep\.txt/, 'a later state change draws the inbox again');
+});
+
 test('B6 a failed step is counted as not run: ran 1 of 3, and the steps after it did not run', () => {
   const { env, ws } = setup(WAIT, { ...WRITE, 'fail.mjs': 'process.exit(3);\n' });
   park(ws, 'node w.mjs a');
@@ -580,6 +592,21 @@ const LEDGER_APPEND = join(PLUGIN, 'skills', 'start-work', 'scripts', 'ledger-ap
 const append = (cwd, ...args) => spawnSync(process.execPath, [LEDGER_APPEND, '--conversation', CONV, ...args], { cwd, encoding: 'utf8' });
 const parkedIn = (dir) => { try { return readFileSync(join(dir, '.litgravity', 'ledger', `${CONV}.jsonl`), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.kind === 'park'); } catch { return []; } };
 
+test('D-OC7 a park line may name the row the model was working; the step is filed under it, and skip-row drops it by that row', () => {
+  const plan = '> Status: approved\n\n- [ ] 1. one\n- [ ] 2. two\n  BLOCKED: waiting\n';
+  const { env, ws } = setup(plan, OK);
+  assert.equal(append(ws.dir, '--kind', 'park', '--command', 'touch under-two.txt', '--row', '2').status, 0);
+  assert.equal(append(ws.dir, '--kind', 'park', '--command', 'touch no-row.txt').status, 0);
+  assert.equal(append(ws.dir, '--kind', 'park', '--command', 'touch unknown-row.txt', '--row', '99').status, 0);
+  assert.equal(parkedIn(ws.dir)[0].row, '2');
+  assert.equal(append(ws.dir, '--kind', 'park', '--command', 'touch x', '--row', 'abc').status, 2, 'a row that is not a plan row id is a usage error');
+  say(stop(ws, env));
+  const byCommand = Object.fromEntries(readRunFile(ws, env).parked.map((s) => [s.command, s.row]));
+  assert.deepEqual(byCommand, { 'touch under-two.txt': '2', 'touch no-row.txt': '1', 'touch unknown-row.txt': '1' });
+  say(turn(ws, env, 'lit skip-row 2', 10));
+  assert.deepEqual(readRunFile(ws, env).parked.map((s) => s.command).sort(), ['touch no-row.txt', 'touch unknown-row.txt']);
+});
+
 // Fake tokens, built from parts so no token-shaped literal sits in the file for a secret scanner to flag.
 const FAKE = { gh: ['ghp', 'abcdefghijklmnopqrstuvwxyz0123'].join('_'), pat: ['github', 'pat', '11ABCDEFG0123456789', 'abcdefghijkl'].join('_'), sk: ['sk', 'proj', 'abcdefghijklmnop1234'].join('-'), slack: ['xoxb', '1234567890', 'abcdefghij'].join('-'), aws: ['AKIA', 'ABCDEFGHIJKLMNOP'].join('') };
 const SECRETS = [FAKE.gh, FAKE.pat, FAKE.sk, FAKE.slack, FAKE.aws, 'hunter2pass', 'tok3nvalue99', 's3cr3tquery', 'Zm9vOmJhcg=='];
@@ -663,6 +690,12 @@ test('B1 the continuation note names --workspace <root> on its park line', () =>
   const { env, ws } = setup(OPEN, OK);
   const text = reason(say(stop(ws, env)));
   assert.ok(text.includes(`--workspace "${ws.dir}"`), text);
+});
+
+test('D-OC7 the continuation note shows --row on its park line, so the common case files the step under its row', () => {
+  const { env, ws } = setup(OPEN, OK);
+  const text = reason(say(stop(ws, env)));
+  assert.match(text, /--kind park --command "<cmd>" --cwd <dir> --workspace "[^"]+" \[--row <id of the row the step belongs to>\]/);
 });
 
 test('S-A3-14/15 a replay that reaches its budget is killed, its later parts never run, and output is labelled', () => {

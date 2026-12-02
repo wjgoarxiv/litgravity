@@ -10,7 +10,7 @@ A claim needs this page when two sources disagree, when the user's decision rest
 2. Write the smallest reproduction: one file, the pinned dependency version the user runs, the input that exercises the claim.
 3. Run it with `run_command`. Capture the exact command line, working directory, OS, runtime and dependency versions, stdout, stderr and exit code.
 4. Network installs inside a probe need the user's agreement first; prefer a dependency already present in the repository or the engine cache.
-5. A headless run refuses `run_command` unless agy runs in a permissive mode. When refused, ask once through `list_permissions` or `ask_permission`; if the answer is still no, mark the claim `BLOCKED: probe refused` and keep the documentary verdict separate.
+5. Whether a headless run may use `run_command` depends on the account's permission settings. When refused, ask once through `list_permissions` or `ask_permission`; if the answer is still no, mark the claim `BLOCKED: probe refused` and keep the documentary verdict separate.
 
 A green test suite says the suite passed. It says nothing about a documented behavior the suite never exercises.
 

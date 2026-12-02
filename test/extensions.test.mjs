@@ -81,7 +81,8 @@ test('the first agy conversation after an install carries the notice once; the n
   assert.equal((await run(env, { yes: true, scope: 'user' }, cwd)).code, 0);
   const first = startText(env);
   assert.ok(first.includes(SHELF), first);
-  for (const line of extensionLines('<id>')) assert.ok(first.includes(line));
+  for (const line of extensionLines('<id>')) assert.ok(!first.includes(line), 'the by-hand lines stay out of the model context');
+  assert.match(first, /litgravity extensions install <id>/);
   assert.match(first, /complete and works on its own/);
   assert.ok(first.includes(runtime), 'the leftover path rides along on an update');
   assert.match(first, /first reply/);

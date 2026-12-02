@@ -21,7 +21,7 @@ Use this table while drafting rows for a repository that is an agy plugin (LitGr
 - Hooks read `transcriptPath` for the prompt, because the payload has no prompt field. `UserPromptSubmit` does not exist; `PreInvocation` with `invocationNum` 0 is the first model call of a user turn. `SessionStart` fires once per new conversation and not on resume.
 - A `PreToolUse` hook must answer every call with a decision. An empty object is read as a denial with no reason (observed on 1.4.3, where it blocked every tool of a planning turn), and `allow` may lift the user's own approval prompts, which no hook should do for file writes and commands. A plan for hooks therefore keeps the matcher on tools that never prompt (child agents) and checks writes after the fact.
 - `agy plugin validate <dir> --json` is free and offline; `agy -p "/hooks"`, `"/skills"` and `"/agents"` list loaded customizations without a model call. Real model calls count against the user's quota, so a plan caps them and says how many a row uses.
-- Headless runs (`agy -p`) auto-deny `run_command` unless agy runs in a permissive mode. A row whose proof needs a command in a headless run states that.
+- Whether a headless run (`agy -p`) may use `run_command` depends on the account's permission settings. A row whose proof needs a command in a headless run states that.
 - The status line is configured only in the user-level settings file. A plan never edits the user's real settings; installer tests run in a temporary HOME.
 
 ## Release neutrality

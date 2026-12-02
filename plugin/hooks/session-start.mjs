@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { run, injectSystem, workspaceOf, pluginVersion, cachedLatest, newerThan, sessionPath } from './lib/common.mjs';
 import { SKILL_ROUTES } from './lib/routes.mjs';
-import { extensionNotice, litgravityData, takeExtensionNotice } from './lib/extensions.mjs';
+import { extensionNoticeForModel, litgravityData, takeExtensionNotice } from './lib/extensions.mjs';
 import { HANDOFF_MAX_AGE_MS, autoHandoffOn, handoffContext } from './lib/auto-handoff.mjs';
 import { noticeOnce } from './lib/shown.mjs';
 import { sweepGoal } from './lib/goal.mjs';
@@ -46,7 +46,7 @@ run((payload) => {
   const data = litgravityData();
   const queued = payload.conversationId ? takeExtensionNotice(data) : false;
   if (queued) {
-    const notice = extensionNotice(data, queued).join('\n');
+    const notice = extensionNoticeForModel(data, queued).join('\n');
     if (noticeOnce(payload, 'extensions', notice)) {
       parts.push(`LitGravity was installed or updated just before this conversation. Once, in your first reply and after answering the user, add this short note in the user's language and keep the commands as written. Do not bring it up again.\n${notice}`);
     }

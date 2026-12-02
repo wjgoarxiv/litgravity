@@ -67,7 +67,7 @@ Core mode, in order. Every other mode follows its own contract and shares steps 
 
 ### Step 1: read first, then check the runtime
 
-Start with reads, because a headless `agy -p` run that hits a refused `run_command` ends with no output at all. Read `AGENTS.md`, the evaluator script, the guard command and any existing `.litgravity/evidence/<slug>/autoresearch/` with `read_file`. Then, with `run_command`:
+Start with reads, because a headless `agy -p` run (whether it may run commands depends on the account's permission settings) that hits a refused `run_command` ends with no output at all. Read `AGENTS.md`, the evaluator script, the guard command and any existing `.litgravity/evidence/<slug>/autoresearch/` with `read_file`. Then, with `run_command`:
 
 ```bash
 git --version && git rev-parse --show-toplevel

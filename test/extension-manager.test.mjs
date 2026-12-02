@@ -125,6 +125,44 @@ test('a same-name skill in another folder agy loads stops the install and is nam
   assert.ok(existsSync(join(mine, 'SKILL.md')), 'still untouched');
 });
 
+test('D-EXT1 --project stops on a same-name skill in the user-level folder of another tool that reads the workspace .agents/skills; --allow-shadow only warns; user scope is not asked', async () => {
+  const s = setup();
+  const shelf = fakeShelf();
+  const folders = ['.agents/skills', '.codex/skills', '.claude/skills', '.config/opencode/skills'];
+  const hits = folders.map((f) => skill(join(s.home, ...f.split('/'), 'any-name'), 'lit-pptx'));
+  const dest = join(s.cwd, '.agents', 'skills', 'lit-pptx');
+  const r = await ext(s, ['install', 'lit-pptx'], { from: shelf, yes: true, project: true });
+  assert.equal(r.code, 1, r.text);
+  for (const hit of hits) assert.ok(r.text.includes(hit), `${hit} named`);
+  assert.match(r.text, /STOP +another skill named lit-pptx at .*other tools that read/);
+  assert.ok(!existsSync(dest), 'nothing written');
+  const shadow = await ext(s, ['install', 'lit-pptx'], { from: shelf, yes: true, project: true, allowShadow: true });
+  assert.equal(shadow.code, 0, shadow.text);
+  assert.match(shadow.text, /WARN +another skill named lit-pptx at .*other tools that read/);
+  assert.ok(existsSync(join(dest, RECEIPT)));
+  for (const hit of hits) assert.ok(existsSync(join(hit, 'SKILL.md')), 'the other tools\' skills are never touched');
+  const u = setup();
+  skill(join(u.home, '.agents', 'skills', 'any-name'), 'lit-pptx');
+  const user = await ext(u, ['install', 'lit-pptx'], { from: shelf, yes: true });
+  assert.equal(user.code, 0, user.text);
+  assert.doesNotMatch(user.text, /other tools that read/);
+});
+
+test('D-EXT1 with the workspace at HOME, an update --project does not stop on its own installed copy', async () => {
+  const s = setup();
+  s.cwd = s.home;
+  const shelf = fakeShelf('v1', ['lit-pptx']);
+  const first = await ext(s, ['install', 'lit-pptx'], { from: shelf, yes: true, project: true });
+  assert.equal(first.code, 0, first.text);
+  const own = join(s.home, '.agents', 'skills', 'lit-pptx');
+  assert.ok(existsSync(join(own, RECEIPT)));
+  writeFileSync(join(shelf, 'variants', 'litgravity', 'lit-pptx', 'references', 'guide.md'), 'guide v2\n');
+  const r = await ext(s, ['update', 'lit-pptx'], { from: shelf, yes: true, project: true });
+  assert.equal(r.code, 0, r.text);
+  assert.doesNotMatch(r.text, /STOP/);
+  assert.equal(readFileSync(join(own, 'references', 'guide.md'), 'utf8'), 'guide v2\n');
+});
+
 test('update reports current, then reinstalls with a new backup when the source changed', async () => {
   const s = setup();
   const shelf = fakeShelf('v1', ['lit-pptx']);

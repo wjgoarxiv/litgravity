@@ -53,8 +53,9 @@ export function decide(hit, previous, plan) {
 }
 
 const skillPath = (route) => join(PLUGIN_ROOT, 'skills', route, 'SKILL.md');
-// Probed on 1.4.3: a headless `agy -p` run auto-denies run_command and write_file, and the denial ends the run with no
-// output, so the model is told up front to read first and to report the permission it needs.
+// Whether a headless `agy -p` run may use run_command and write_file depends on the account's permission settings (denied
+// on 1.4.3 by default, both ran on 1.5.20 in the maintainer's setup). A denial ends the run with no output, so the model
+// is told up front to read first and to report the permission it needs.
 const HEADLESS_NOTE = 'Read first: use read_file (and list_dir or grep_search when your tool list offers them) before any run_command or write_file. A headless `agy -p` run cannot prompt for permission, so a refused command or file write ends it with no output; when the work needs one, name the permission and report BLOCKED instead of trying again.';
 const PLAN_REMINDER = 'This is a planning turn: write only under plans/ or .litgravity/, and end after plans/<slug>.md exists.';
 

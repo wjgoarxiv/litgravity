@@ -96,7 +96,7 @@ It does not apply when:
 
 ## agy tools and permissions
 
-- `run_command` runs the probe, the driver CLI, Node scripts and process checks. A long flow returns early; read it with `command_status` and answer a driver prompt with `send_command_input`. Headless `agy -p` refuses `run_command` unless the user started agy in a permissive mode: read first with `read_file`, then ask for exactly the permission you need, and report BLOCKED when it is refused.
+- `run_command` runs the probe, the driver CLI, Node scripts and process checks. A long flow returns early; read it with `command_status` and answer a driver prompt with `send_command_input`. Whether a headless `agy -p` run may use `run_command` depends on the account's permission settings: read first with `read_file`, then ask for exactly the permission you need, and report BLOCKED when it is refused.
 - `write_file` (and the host's edit tool: `replace_file_content` on older builds) writes the script and evidence files under `.litgravity/evidence/<slug>/` only.
 - `read_file` shows screenshots and extracted text. Older builds call it `view_file`.
 - `ask_question` carries approvals: network access, each state-changing action, a saved login state. Each question gets a recommended default. When nobody can answer (headless), stop before the action and write a `decision` ledger line that records the withheld approval.
