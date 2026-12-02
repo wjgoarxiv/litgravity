@@ -90,7 +90,7 @@ function bounded(payload, state, prefix, fingerprint, label) {
 
 export const approvedPlan = (text) => {
   const status = /^[>\s*_-]*Status\**:\**\s*(.+)$/im.exec(String(text ?? ''));
-  return Boolean(status && /^approved\b/i.test(status[1].replace(/^[*_\s]+/, '')));
+  return Boolean(status && /^(approved|awaiting approval)\b/i.test(status[1].replace(/^[*_\s]+/, '')));
 };
 
 // The run this conversation drives: the plan its start named (state.planPath), else the plan it last touched, under

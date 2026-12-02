@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `lit start plans/foo.md` with a plan that still carries `Status: awaiting approval` (the status lit-plan writes before the user approves) now drives the autopilot at the first Stop hook, the same as a plan already marked `Status: approved`. A `Status: draft` plan still does not drive, so incomplete drafts are not executed by mistake.
 - On a slow repository, such as one on a network or Windows drive, the status line lost the branch and paused about every 5 seconds while it waited for `git status`. It now keeps showing the last branch it knew, or reads the branch name alone when it knew none, and waits 1 minute before it tries again, then longer up to 5 minutes while git stays slow. Only one refresh at a time asks git; the others show the last result. A fast repository looks and refreshes as before.
 - start-work gave two answers for a push, tag, publish or bump: park it, or write only a `BLOCKED:` line, and lit-adhd claimed a boundary module denies those commands, which agy has no hook to do. Every text now says one thing: the step is parked with its command and folder, the inbox lists it, and the run goes on. A `BLOCKED:` line is only for a missing answer or access.
 - A prompt typed without `lit` that got a skill suggestion left no record. It now adds one `suggestion` line to the ledger with the skill ids, never the prompt text. A prompt that fires no rule and gets only the catalog line writes nothing, so a plain chat creates no `.litgravity` folder in your project.

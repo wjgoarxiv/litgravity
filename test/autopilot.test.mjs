@@ -1070,6 +1070,17 @@ test('C-4 an untouched snapshot still replays after its seal is checked', () => 
   assert.equal(existsSync(join(ws.dir, 'harmless.txt')), true);
 });
 
+test('S-A6-02 lit start drives the autopilot even when the plan has Status: awaiting approval at the first turn end', () => {
+  // A plan written by lit-plan has Status: awaiting approval until the model updates it. The Stop hook after
+  // the first lit-start turn must still drive: currentRun must treat a named-plan start as approved.
+  const PENDING = '# Plan\n\nStatus: awaiting approval\n\n- [x] 1. one\n- [ ] 2. two\n  BLOCKED: needs user approval\n';
+  const { env, ws } = setup(PENDING);
+  park(ws, 'git push origin feat');
+  const r = say(stop(ws, env));
+  assert.equal(r.json.decision, 'continue', 'Stop must hold with the autopilot wrap-up when the plan is unapproved');
+  assert.match(reason(r), /LitGravity start-work inbox for plans\/p\.md/);
+});
+
 test('S-A3-16 S-A6-01 the later fixtures say nothing about lit cancel either', () => {
   for (const text of all) assert.doesNotMatch(text, /lit cancel/i);
 });
