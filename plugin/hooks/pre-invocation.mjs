@@ -349,7 +349,14 @@ function route(payload) {
     ...(skillPlan ? { plan: skillPlanIds(skillPlan) } : {}),
     ...(goalExtra.loopGoal ? { goalAsked: goalExtra.loopGoal.condition } : {}),
   });
-  return inject(`${textFor(decision, hit, payload, skillPlan, goalExtra)}${charterLine(workspace, planPath)}`);
+  const typed = decision.route === 'start-work' && decision.kind !== 'continue' ? namedPlan(decision, hit, workspace) : null;
+  return inject(`${textFor(decision, hit, payload, skillPlan, goalExtra)}${typedApprovalLine(typed)}${charterLine(workspace, planPath)}`);
+}
+
+// `lit start plans/<x>.md` is the user's own message naming the plan, so it is the approval the skill would otherwise ask
+// for with ask_question. Only a start that names an existing plan says so; a bare start keeps the ask.
+function typedApprovalLine(plan) {
+  return plan ? `\nThe user typed \`lit start ${plan}\`: that typed start is the user's approval of ${plan}. Start the first open row now (row 1 on a fresh plan); do not ask again.` : '';
 }
 
 // A typed start approves the plan as it stands, charter included; the model quotes the charter so the user sees it.

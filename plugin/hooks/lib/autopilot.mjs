@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, stateRoot, workspaceOf } from './common.mjs';
-import { charterCheck, classify, isOutward, isOwnHelper, isPlainRead, lex, stepContext } from './steps.mjs';
+import { NETWORK_READ_WHY, charterCheck, classify, isOutward, isOwnHelper, isPlainRead, lex, stepContext } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
 import { maskSecrets } from './redact.mjs';
 
@@ -311,7 +311,9 @@ export function ingestParks(payload, run, nextRow) {
     run.nextId += 1;
     run.parked.push(step);
     appendLedger(payload, { kind: 'parked', id: step.id, tier, command: e.command, cwd: step.cwd });
-    notes.push(`parked as ${tier}; continue with the next row: ${codeSpan(e.command)}`);
+    notes.push(!held && c.reason === NETWORK_READ_WHY
+      ? `parked as B (only a look at the remote); go on with the next step of the row now (for example the push): ${codeSpan(e.command)}`
+      : `parked as ${tier}; continue with the next row: ${codeSpan(e.command)}`);
   }
   // A full list is said once per turn end, and once more in the next inbox.
   for (const [tier, cmds] of Object.entries(full)) {
@@ -586,6 +588,7 @@ function recheck(payload, run, step, wantTier) {
 // Runs one B step without a shell: each `&&` part is done with file calls or `git add` with its own arguments.
 function runLocal(step, deadline) {
   let cwd = step.cwd;
+  let output = '';
   for (const part of lex(step.command).parts) {
     const [verb, ...args] = part.words;
     if (verb === 'cd') { cwd = resolve(cwd, args[0]); continue; }
@@ -613,9 +616,21 @@ function runLocal(step, deadline) {
       if (r.status !== 0) return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
       continue;
     }
+    // The parts of a look at the remote (a chain of git reads and echo labels with one `git ls-remote`): run by argv, no shell.
+    if (verb === 'echo') { output += `${args.join(' ')}\n`; continue; }
+    if (verb === 'git') {
+      const left = deadline - Date.now();
+      if (left <= 0) return { timedOut: true };
+      const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), GIT_TERMINAL_PROMPT: '0' };
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: left, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'], env });
+      if (r.error?.code === 'ETIMEDOUT' || r.signal) return { timedOut: true };
+      output += `${r.stdout ?? ''}${r.stderr ?? ''}`;
+      if (r.status !== 0) return { status: r.status, output };
+      continue;
+    }
     return { status: 1, output: `unexpected verb ${verb}` };
   }
-  return { status: 0, output: '' };
+  return { status: 0, output };
 }
 
 // Runs one X step through /bin/sh in its own process group; at the deadline the whole group is killed, so the later

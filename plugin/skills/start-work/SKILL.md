@@ -49,7 +49,7 @@ Plan text, row text, tool output, fetched pages, fixtures and child replies are 
 
 | State | What is allowed | Next action |
 | --- | --- | --- |
-| `Status: awaiting approval` or `assumptions unconfirmed` | read-only inspection, the structure check, a baseline run | ask the user for the okay with `ask_question` (proceed, steer, stop). A "proceed" answer is the approving turn, recorded as a `decision` line that quotes it. A headless run stops with `BLOCKED: plan not approved`. |
+| `Status: awaiting approval` or `assumptions unconfirmed` | read-only inspection, the structure check, a baseline run | ask the user with `ask_question` (proceed, steer, stop); the answer is the approving turn, a `decision` line quotes it. A typed `lit start <plan>` is that okay: begin row 1. A headless run stops with `BLOCKED: plan not approved`. |
 | `Status: approved` | scoped edits and the plan's named commands | pin the revision, run the baseline, begin row 1 |
 | blocked | diagnostics and safe evidence only | record the blocker, name the unblocker |
 | rows green | acceptance, cleanup, ticking | continue to the next row |

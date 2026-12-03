@@ -508,8 +508,16 @@ function plainGitGrep(rest) {
   return tail.filter((_, k) => k !== dash);
 }
 
+// `git remote`, `-v` and `get-url [--push|--all] <name>` read .git/config only; `remote show` asks the remote and the
+// rest change it.
+function remoteRead(rest) {
+  const listing = rest.every((a) => a === '-v' || a === '--verbose');
+  const getUrl = rest[0] === 'get-url' && rest.slice(1).every((a) => a === '--push' || a === '--all' || !a.startsWith('-')) && rest.length >= 2;
+  return listing || getUrl;
+}
+
 // A step that only reads inside the workspace: readers (cat, grep, rg, ls, sed without writes ...), `git
-// status|diff|log|show|blame|ls-files` and plain `git grep`, with an optional `-C <dir>` or `--no-pager`, joined
+// status|diff|log|show|blame|ls-files`, the remote reads above and plain `git grep`, with an optional `-C <dir>` or `--no-pager`, joined
 // by `|` or `&&`, with no redirect, no expansion and no protected or outside path. Its output only helps the
 // model, so it is run, never parked.
 export function isPlainRead(command, ctx) {
@@ -540,6 +548,8 @@ export function isPlainRead(command, ctx) {
         if (!paths) return false;
       } else if (READ_GIT.has(lead.sub) && !readerWrites('git', [lead.sub, ...lead.rest])) {
         paths = lead.rest;
+      } else if (lead.sub === 'remote' && remoteRead(lead.rest)) {
+        paths = [];
       } else return false;
     } else if (!READERS.has(verb) || readerWrites(verb, args)) return false;
     for (const a of paths.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
@@ -590,9 +600,7 @@ export function isOutward(command, ctx) {
       if (readerWrites('git', [sub, ...rest])) return true;
       // `git remote`, `-v` and `get-url` read .git/config only; `remote show` asks the remote, and the rest change it.
       if (sub === 'remote') {
-        const listing = rest.every((a) => a === '-v' || a === '--verbose');
-        const getUrl = rest[0] === 'get-url' && rest.slice(1).every((a) => a === '--push' || a === '--all' || !a.startsWith('-')) && rest.length >= 2;
-        if (!listing && !getUrl) return true;
+        if (!remoteRead(rest)) return true;
         continue;
       }
       if (!LOCAL_GIT.has(sub)) return true;
@@ -749,6 +757,69 @@ export function charterCheck(command, ctx, charter) {
 
 export const charterAllows = (command, ctx, charter) => charterCheck(command, ctx, charter).allow;
 
+// ---- a look at the remote ---------------------------------------------------------------------------------------
+
+// `git ls-remote <name>` only asks a configured remote which refs it holds. A `&&` chain of reads that holds one is
+// tier B (it never keeps a run open, and `lit approve` replays it without a shell); a push or any other step in the
+// chain, a URL, a second operand, `ext::`, `--upload-pack` or `-c` keeps the step out of it.
+export const NETWORK_READ_WHY = 'a look at the remote (`git ls-remote`) that only reads its refs';
+const LS_REMOTE_FLAGS = /^(?:--heads|--tags|--refs|-q|--quiet|--exit-code)$/;
+const REMOTE_NAME = /^[A-Za-z0-9_][\w.-]*$/;
+const BRANCH_LISTING = /^(?:--show-current|--list|-a|-v|-vv|--all|-r)$/;
+
+function lsRemoteOnly(rest) {
+  const operands = rest.filter((a) => !a.startsWith('-'));
+  return rest.filter((a) => a.startsWith('-')).every((a) => LS_REMOTE_FLAGS.test(a)) && operands.length === 1 && REMOTE_NAME.test(operands[0]);
+}
+
+// Every operand that names a path must resolve inside the workspace and clear of the protected places.
+function operandsInside(paths, cwd, ctx) {
+  const ws = realOr(ctx.workspace);
+  for (const a of paths.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
+    if (/^-[^=]*=/.test(a) || (a.startsWith('-') && !looksLikePath(a))) continue;
+    let present = false;
+    try { lstatSync(resolve(cwd, a)); present = true; } catch { /* not there */ }
+    if (!looksLikePath(a) && !present) continue;
+    const t = realTarget(cwd, a);
+    if (t.dangling || !within(t.real, ws) || protectedReason(resolve(cwd, a), ctx)) return false;
+  }
+  return true;
+}
+
+function networkReadChain(lexed, ctx) {
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return false;
+  const ws = realOr(ctx.workspace);
+  let looks = 0;
+  for (const part of lexed.parts) {
+    if (part.redirects.length) return false;
+    const [verb, ...args] = part.words;
+    let cwd = ctx.cwd;
+    let paths = args;
+    if (verb === 'echo') {
+      if (args.some((a) => /^-[neE]+$/.test(a))) return false;
+    } else if (verb === 'git') {
+      const lead = gitLead(args, ctx.cwd);
+      if (!lead || !lead.sub || lead.sub.startsWith('-') || !within(lead.base, ws)) return false;
+      if (lead.rest.some((w) => /^--(?:ext-diff|textconv)$/.test(w)) || readerWrites('git', [lead.sub, ...lead.rest])) return false;
+      cwd = lead.base;
+      if (lead.sub === 'ls-remote') {
+        if (!lsRemoteOnly(lead.rest)) return false;
+        looks += 1;
+        continue;
+      }
+      if (lead.sub === 'remote') {
+        if (!remoteRead(lead.rest)) return false;
+        continue;
+      }
+      const reads = READ_GIT.has(lead.sub) || lead.sub === 'rev-parse' || (lead.sub === 'branch' && lead.rest.every((a) => BRANCH_LISTING.test(a)));
+      if (!reads) return false;
+      paths = lead.rest;
+    } else return false;
+    if (!operandsInside(paths, cwd, ctx)) return false;
+  }
+  return looks > 0;
+}
+
 // ---- classify ---------------------------------------------------------------------------------------------------
 
 // A command longer than this is refused before it is read, so it is never stored or shown.
@@ -766,6 +837,7 @@ export function classify(command, ctx) {
   const held = heldReason(lexed);
   if (held) return { tier: 'held', reason: held };
   if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return { tier: 'X', reason: 'it chains with an operator other than &&' };
+  if (networkReadChain(lexed, ctx)) return { tier: 'B', reason: NETWORK_READ_WHY };
   let cwd = ctx.cwd;
   for (const part of lexed.parts) {
     const r = partTier(part, cwd, ctx);

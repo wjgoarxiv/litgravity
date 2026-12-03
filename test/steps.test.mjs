@@ -409,3 +409,29 @@ test('S-A4-05 a linked worktree .git file is read for the branch', () => {
   writeFileSync(join(gitdir, 'HEAD'), 'ref: refs/heads/other\n');
   assert.equal(charterAllows('git commit -m x', c, { branch: 'feat/qa', repo: '.' }), false);
 });
+
+const LIVE_CHAIN = "git status --porcelain && echo '---BRANCH---' && git rev-parse --abbrev-ref HEAD && git remote get-url origin && git ls-remote origin && git rev-parse HEAD";
+
+test('G154-b a chain of git reads with one git ls-remote is tier B, and a push or any other step keeps tier X', () => {
+  const b = classify(LIVE_CHAIN, P.ctx());
+  assert.equal(b.tier, 'B');
+  assert.match(b.reason, /remote/);
+  for (const cmd of ['git ls-remote origin', 'git ls-remote --heads origin', 'git ls-remote --tags origin', 'git ls-remote --refs origin', 'git ls-remote -q origin', 'git ls-remote --exit-code origin',
+    'git status && git ls-remote origin', 'git remote -v && git ls-remote upstream && git branch --show-current', 'git -C src ls-remote origin']) {
+    assert.equal(tier(cmd), 'B', cmd);
+  }
+  assert.equal(tier('git push origin main'), 'X');
+  for (const cmd of [`${LIVE_CHAIN} && git push origin main`, 'git ls-remote origin && git push origin main', 'git ls-remote origin && touch x.txt', 'git ls-remote origin && git add src/a.mjs',
+    'git ls-remote origin && git fetch origin', 'git ls-remote origin && echo -n hi', 'git ls-remote origin ; git status', 'git ls-remote origin || git status', 'git ls-remote origin | cat',
+    'git ls-remote origin > refs.txt', 'git ls-remote ext::sh origin', "git ls-remote 'ext::sh -c x'", 'git ls-remote --upload-pack=x origin', 'git ls-remote --upload-pack x origin',
+    'git -c protocol.ext.allow=always ls-remote origin', 'git ls-remote origin main', 'git ls-remote', 'git ls-remote --get-url origin', 'git ls-remote https://example.invalid/x.git',
+    'git ls-remote -- origin', 'git fetch origin', 'git remote show origin', `git -C ${P.outside} ls-remote origin`, 'git ls-remote origin $X', 'git ls-remote origin && git log --output=x', 'git ls-remote origin && git diff --ext-diff']) {
+    assert.notEqual(tier(cmd), 'B', cmd);
+  }
+});
+
+test('G154-c git remote, git remote -v and git remote get-url are plain reads; show, add, set-url and update are not', () => {
+  const c = P.ctx();
+  for (const cmd of ['git remote', 'git remote -v', 'git remote --verbose', 'git remote get-url origin', 'git remote get-url --push origin', 'git -C src remote get-url origin']) assert.equal(isPlainRead(cmd, c), true, cmd);
+  for (const cmd of ['git remote show origin', 'git remote add up https://example.invalid/x.git', 'git remote set-url origin x', 'git remote update', 'git remote -v show', 'git remote get-url', 'git remote get-url --x origin', `git -C ${P.outside} remote -v`]) assert.equal(isPlainRead(cmd, c), false, cmd);
+});
