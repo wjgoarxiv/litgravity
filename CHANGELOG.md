@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.26 — 2026-12-03
+
 - A session started inside LitGravity's own install folder (`~/.gemini/config/plugins/litgravity`, a project's `.agents/plugins/litgravity`, or the running plugin folder) made the hooks write a `.litgravity` state folder there, and the installer then read that extra folder as a hand edit and refused to update (`destination modified`). The hooks, `ledger-append.mjs` and the goal records now write no state when the workspace is inside the install folder (links followed). A copy that holds only a real `.litgravity` folder of plain files, left by an earlier release, is still treated as owned: `install` and `uninstall` replace or remove the copy whole, and any other extra file, a link or a file named `.litgravity` still stops them.
 - The note about the extensions that moved out no longer puts the by-hand block (a clone line and four shell lines, about twelve lines) into the first reply after an install or update. The model gets the three summary lines and the one-line `extensions install <id>` pointer; the by-hand lines stay in the installer's output, `docs/reference.md` and the stub skills.
 - After `lit approve` or `lit approve x`, the same turn's end no longer draws the inbox a second time. The answer draws it; a later change to the rows, the parked steps or the lanes draws it again.
