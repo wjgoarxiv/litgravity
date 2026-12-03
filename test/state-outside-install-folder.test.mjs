@@ -166,6 +166,44 @@ test('anything else beside or inside the run state still marks the copy as touch
   assert.equal(destState(dest).state, 'modified');
 });
 
+test('a folder holding only run state and no owner file reads absent, and install replaces it', async () => {
+  const { env } = sandbox();
+  const cwd = mkdtempSync(join(tmpdir(), 'lg-proj-'));
+  const dest = join(cwd, '.agents', 'plugins', 'litgravity');
+  leaveRunState(dest);
+  assert.equal(destState(dest).state, 'absent', 'residue and nothing else');
+
+  const done = await run(install, env, { yes: true, scope: 'project' }, cwd);
+  assert.equal(done.code, 0, done.text);
+  assert.equal(destState(dest).state, 'owned');
+  assert.ok(!existsSync(join(dest, '.litgravity')), 'the residue went with the replaced folder');
+});
+
+const SKILLS = join(PLUGIN, 'skills');
+const WORKING_FOLDER_SCRIPTS = [
+  ['lit-team init', process.execPath, [join(SKILLS, 'lit-team', 'scripts', 'team.mjs'), 'init', '--name', 'probe']],
+  ['wikify config', process.execPath, [join(SKILLS, 'wikify', 'scripts', 'wikify-knowledge.mjs'), 'config', '--capture', 'on']],
+  ['autoresearch scaffold', 'python3', [join(SKILLS, 'autoresearch', 'scripts', 'init_research.py'), '--goal', 'probe goal', '--metric', 'm', '--direction', 'minimize', '--yes']],
+  ['autoconference scaffold', 'python3', [join(SKILLS, 'autoconference', 'scripts', 'init_conference.py'), '--goal', 'probe goal', '--mode', 'qualitative', '--criteria', 'one named gap', '--researchers', '1', '--slug', 'probe']],
+];
+
+for (const [name, command, args] of WORKING_FOLDER_SCRIPTS) {
+  test(`${name} keeps its state out of the install folder and still writes in a project`, () => {
+    const { home, env } = sandbox();
+    const install = userCopy(home);
+    const before = walk(install);
+    const inside = spawnSync(command, args, { cwd: install, env, encoding: 'utf8' });
+    assert.notEqual(inside.status, 0, `${inside.stdout}${inside.stderr}`);
+    assert.match(inside.stderr, /install folder/);
+    assert.deepEqual(added(install, before), []);
+
+    const project = mkdtempSync(join(tmpdir(), 'lg-ordinary-'));
+    const outside = spawnSync(command, args, { cwd: project, env, encoding: 'utf8' });
+    assert.equal(outside.status, 0, `${outside.stdout}${outside.stderr}`);
+    assert.ok(existsSync(join(project, '.litgravity')), 'a normal project keeps its state');
+  });
+}
+
 test('ledger-append refuses to write into the install folder', () => {
   const { home, env } = sandbox();
   const install = userCopy(home);

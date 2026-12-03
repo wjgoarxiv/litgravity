@@ -323,12 +323,26 @@ def print_success(output: Path) -> None:
     print("  5. Start the approved, finite loop.")
 
 
+def inside_install_folder(path: Path) -> bool:
+    """True for the plugin's own install folder and anything inside it: state kept there reads as a hand edit."""
+    here = path.resolve()
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(Path.home())
+    for root in (Path(__file__).resolve().parents[3], Path(home, ".gemini", "config", "plugins", "litgravity").resolve()):
+        if here == root or root in here.parents:
+            return True
+    parts = here.parts
+    return any(p == ".agents" and parts[i + 1:i + 3] == ("plugins", "litgravity") for i, p in enumerate(parts))
+
+
 def main() -> None:
     args = parse_args()
     if args.max_iterations < 1 or args.noise_runs < 1 or args.model_call_cap < 0:
         print("error: --max-iterations and --noise-runs must be >= 1, --model-call-cap >= 0", file=sys.stderr)
         sys.exit(2)
     target = args.output or os.path.join(".litgravity", "evidence", goal_to_slug(args.goal), "autoresearch")
+    if inside_install_folder(Path(target)):
+        print(f"refused: '{target}' is inside the plugin's own install folder; run from the project or pass --output.", file=sys.stderr)
+        sys.exit(1)
     try:
         output = validate_output_tree(Path(target))
     except RuntimeError as error:

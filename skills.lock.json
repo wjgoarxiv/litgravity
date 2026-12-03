@@ -367,8 +367,8 @@
         "sha256": "bde817b51e43007c28687ef01b38b823afe9325980da371f053ff0f408d958a6"
       },
       "files": 29,
-      "bytes": 305885,
-      "sha256": "3352c16e58dffdf44e482d4f37167fc96c7b71a0a94236318f968b5eed9cc219"
+      "bytes": 306652,
+      "sha256": "27f2dc1d4898dad7fbd83e70dbfd30c877557acd027770b0a492e97e7ba1c4df"
     },
     "autoresearch": {
       "skillMd": {
@@ -377,8 +377,8 @@
         "sha256": "b16664ca302a7d6d791d18c858493359b0ab58cb5e19fbf6cf2dc52ddd34fb84"
       },
       "files": 32,
-      "bytes": 257756,
-      "sha256": "ef6dc3d5e7c46c001471faa3f64b35ad86fba29ff8f7c39d08a5a65130281045"
+      "bytes": 258564,
+      "sha256": "6a335422b847d5847a4e54d4fefd2df83a5494d6769d74e66bd28474f8d06df5"
     },
     "browser-drive": {
       "skillMd": {
@@ -627,8 +627,8 @@
         "sha256": "a2685bff89e5cf2c5d34d73ed21152ec2338f67ecc6681b172062f503e8cc02e"
       },
       "files": 7,
-      "bytes": 75763,
-      "sha256": "02627096667c7c6374a707b315401f91a860cc47c383fe15dafa2659239ed971"
+      "bytes": 76024,
+      "sha256": "c109268057a279d5166378106dcb1901afcf133b99adb1b5d5012e6ff609e7f0"
     },
     "lit-typographic-motion": {
       "skillMd": {
@@ -777,8 +777,8 @@
         "sha256": "914f709effffe72a136e1eb85e2e65abff45c29b74331bfcd61d3534d2403b9a"
       },
       "files": 22,
-      "bytes": 128426,
-      "sha256": "b09dc92a3aa3fecfe7ecf9f216d1fa16cf23a35cb7bed9a46b4830a64aadb2e4"
+      "bytes": 128667,
+      "sha256": "8cb16387d119baf3ffa649f915bf5125e7dd2b735a1886e5840d73a7c2f51566"
     }
   },
   "pack": [

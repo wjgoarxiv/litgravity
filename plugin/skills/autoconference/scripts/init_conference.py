@@ -18,6 +18,7 @@ Exit status: 0 scaffold written, 1 refused (existing non-empty directory, symlin
 """
 
 import argparse
+import os
 import re
 import string
 import sys
@@ -148,6 +149,17 @@ def usage_error(message: str) -> None:
 def refuse(message: str) -> None:
     print(f"init_conference: refused: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def inside_install_folder(path: Path) -> bool:
+    """True for the plugin's own install folder and anything inside it: state kept there reads as a hand edit."""
+    here = path.resolve()
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(Path.home())
+    for root in (Path(__file__).resolve().parents[3], Path(home, ".gemini", "config", "plugins", "litgravity").resolve()):
+        if here == root or root in here.parents:
+            return True
+    parts = here.parts
+    return any(p == ".agents" and parts[i + 1:i + 3] == ("plugins", "litgravity") for i, p in enumerate(parts))
 
 
 def slugify(text: str) -> str:
@@ -290,6 +302,8 @@ def scaffold(args: argparse.Namespace) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     date = stamp[:10]
     output = resolve_output(args)
+    if inside_install_folder(output):
+        refuse(f"'{output}' is inside the plugin's own install folder; run from the project or pass --output.")
     check_no_symlink(output)
     if output.exists() and not output.is_dir():
         refuse(f"'{output}' exists and is not a directory.")

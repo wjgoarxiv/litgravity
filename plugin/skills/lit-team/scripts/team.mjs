@@ -44,6 +44,7 @@ import { pathToFileURL } from "node:url";
 
 import { acquireOwnerLock, OwnerLockError, releaseOwnerLock } from "./owner-lock.mjs";
 import { pathIdentity, samePathIdentity } from "./secure-path.mjs";
+import { insideInstallFolder } from "../../../hooks/lib/common.mjs";
 import { ensureStateDirIgnored, PROJECT_STATE_DIR, resolveProjectStateRoot } from "./state-root.mjs";
 
 const MIN_MEMBERS = 2;
@@ -609,6 +610,10 @@ export const runTeamCli = (argv, io = { stdout: process.stdout, stderr: process.
   if (!Object.hasOwn(commands, command)) {
     io.stderr.write(`Unknown team command: ${command}\n`);
     return 64;
+  }
+  if (insideInstallFolder(resolveProjectStateRoot(cwd))) {
+    io.stderr.write("refusing to keep team state inside the plugin's own install folder; run from the project\n");
+    return 2;
   }
   try {
     const result = commands[command](cwd, rest);

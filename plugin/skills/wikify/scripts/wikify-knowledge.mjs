@@ -24,6 +24,7 @@ import {
   readSync, renameSync, rmSync, rmdirSync, writeFileSync, statSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { insideInstallFolder } from "../../../hooks/lib/common.mjs";
 import process, { argv, cwd, exit, kill, pid, stderr, stdout } from "node:process";
 
 const SCHEMA = "litgravity.wikify-claim.v1";
@@ -444,6 +445,7 @@ const main = () => {
     }
     const need = (k) => opts[k] ?? (() => { throw new KnowledgeError(`missing --${k}`); })();
     const base = baseDir(opts.base);
+    if (insideInstallFolder(base)) throw new KnowledgeError("knowledge state cannot live inside the plugin's own install folder; run from the project or pass --base", 64);
     let result;
     switch (command) {
       case "capture": {
