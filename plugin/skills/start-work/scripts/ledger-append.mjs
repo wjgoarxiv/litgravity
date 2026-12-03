@@ -11,11 +11,12 @@
 // The line is {"ts","kind","text","path"?} appended to .litgravity/ledger/<id>.jsonl in the workspace root: the
 // --workspace folder, else the nearest folder at or above this one that holds the ledger. A park line sets a step aside instead of running it:
 // {"ts","kind":"park","command","cwd","row"?,"text"?}, with cwd made absolute; the Stop hook sorts it into the run's inbox at
-// the next turn end. Refuses a symlinked .litgravity or ledger folder. Exit 0 prints the file written, exit 2 is a
+// the next turn end. Refuses a symlinked .litgravity or ledger folder, and a workspace inside the plugin's own install folder. Exit 0 prints the file written, exit 2 is a
 // usage error.
 
 import { appendFileSync, existsSync, lstatSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { insideInstallFolder } from '../../../hooks/lib/common.mjs';
 import { maskSecrets } from '../../../hooks/lib/redact.mjs';
 
 const KINDS = new Set(['note', 'evidence', 'decision', 'park']);
@@ -82,7 +83,12 @@ function workspaceRoot() {
     ?? process.cwd();
 }
 
-const state = join(workspaceRoot(), '.litgravity');
+const root = workspaceRoot();
+if (insideInstallFolder(root)) {
+  process.stderr.write(`refusing to keep state inside the plugin's own install folder: ${root}\n`);
+  process.exit(2);
+}
+const state = join(root, '.litgravity');
 const dir = join(state, 'ledger');
 for (const folder of [state, dir]) {
   try {

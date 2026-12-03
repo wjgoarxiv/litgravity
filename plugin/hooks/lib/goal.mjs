@@ -23,6 +23,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { answerChoices, answerGuide } from './goal-guide.mjs';
 import { join } from 'node:path';
+import { insideInstallFolder } from './common.mjs';
 import { planRows } from './continuation.mjs';
 import { charterHash, goalNative } from './autopilot.mjs';
 import { redact } from './redact.mjs';
@@ -205,6 +206,7 @@ export const readGoalRecord = (workspace, name) => {
 };
 
 export const writeGoalRecord = (workspace, name, value) => {
+  if (insideInstallFolder(workspace)) return false;
   const dir = goalDir(workspace);
   try {
     if (lstatSync(join(workspace, '.litgravity')).isSymbolicLink()) return false;

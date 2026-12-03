@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, existsSync, lstatSync, realpathSync, renameSync } from 'node:fs';
-import { join, dirname, resolve, basename, isAbsolute } from 'node:path';
+import { join, dirname, resolve, basename, isAbsolute, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -85,11 +85,34 @@ function isLink(p) {
   }
 }
 
+const realOrResolved = (p) => {
+  try { return realpathSync(p); } catch { return resolve(p); }
+};
+
+const within = (base, target) => {
+  const rel = relative(base, target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+};
+
+// True when `dir` is the plugin's own install folder or lies inside it: the running plugin root, the user-scope copy
+// (~/.gemini/config/plugins/litgravity) or a project-scope copy (.../.agents/plugins/litgravity). A `.litgravity` state
+// folder written there is an extra file the installer reads as a hand edit and then refuses to update over.
+export function insideInstallFolder(dir, env = process.env) {
+  if (typeof dir !== 'string' || !dir) return false;
+  const here = realOrResolved(dir);
+  const home = env.HOME || env.USERPROFILE || homedir();
+  const roots = [PLUGIN_ROOT, join(home, '.gemini', 'config', 'plugins', 'litgravity')].map(realOrResolved);
+  if (roots.some((root) => within(root, here))) return true;
+  const parts = here.split(/[\\/]/);
+  return parts.some((part, i) => part === '.agents' && parts[i + 1] === 'plugins' && parts[i + 2] === 'litgravity');
+}
+
 // State lives in real directories only: a `.litgravity` (or subdirectory) that is a link, for example one shipped in a
-// cloned repository, would send the hook's writes somewhere else, so the write is skipped.
+// cloned repository, would send the hook's writes somewhere else, so the write is skipped. A workspace inside the
+// plugin's own install folder keeps no state either.
 export function realStateDir(payload, sub) {
   const ws = workspaceOf(payload);
-  if (!ws) return null;
+  if (!ws || insideInstallFolder(ws)) return null;
   const top = join(ws, '.litgravity');
   for (const dir of [top, join(top, sub)]) {
     try {
