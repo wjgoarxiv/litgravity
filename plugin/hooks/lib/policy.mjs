@@ -1,5 +1,6 @@
-import { realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+import { checkRuns, parseDoneWhen } from './goal.mjs';
 
 // What a lit-plan (planning) turn may do. agy publishes no closed tool list, so the guard names the tools that change
 // things and lets the rest pass: the allowlist of the sibling hosts becomes a denylist here and is recorded as a
@@ -126,11 +127,29 @@ function realPath(p) {
   try { return realpathSync(p); } catch { return resolve(p); }
 }
 
-function planChecker(args, pluginRoot) {
+const within = (target, root) => target === root || target.startsWith(root + sep);
+
+// goal-propose runs the plan's check once, so the hook lets it run only for one plain plan file inside the workspace (no
+// link) whose check is absent or is one `checkRuns` (goal.mjs, which applies the same test inside the helper itself)
+// accepts. Any other plan, unreadable plan or check is refused like any other step.
+function proposeRuns(planArg, workspace) {
+  if (!workspace) return false;
+  const plan = resolve(workspace, planArg);
+  try {
+    const status = lstatSync(plan);
+    if (status.isSymbolicLink() || !status.isFile() || status.size > 1_000_000 || !within(realPath(plan), realPath(workspace))) return false;
+    const done = parseDoneWhen(readFileSync(plan, 'utf8'));
+    return !done.ok || checkRuns(done.check, workspace);
+  } catch {
+    return false;
+  }
+}
+
+function planChecker(args, pluginRoot, workspace) {
   if (!pluginRoot) return false;
-  // goal-propose writes only .litgravity/goal/consent.json and runs the plan's allowlisted check once.
+  // goal-propose writes only .litgravity/goal/consent.json and runs the plan's check once.
   if (args.length === 2 && realPath(args[0]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs'))) {
-    return /^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(args[1]);
+    return /^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(args[1]) && proposeRuns(args[1], workspace);
   }
   if (args.length !== 3) return false;
   const [script, flag, target] = args;
@@ -148,12 +167,12 @@ export function goalProposeCall(command, pluginRoot) {
   return realPath(argv[1]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs'));
 }
 
-export function shellReadOnly(command, { pluginRoot } = {}) {
+export function shellReadOnly(command, { pluginRoot, workspace } = {}) {
   if (typeof command !== 'string' || !command.trim() || SHELL_META.test(command)) return false;
   const argv = words(command.trim());
   if (!argv || !argv.length) return false;
   const [program, ...args] = argv;
-  if (program === 'node') return planChecker(args, pluginRoot);
+  if (program === 'node') return planChecker(args, pluginRoot, workspace);
   if (program === 'git') {
     const [sub, ...rest] = args;
     return GIT.subcommands.has(sub) && argsAllowed(rest, GIT);

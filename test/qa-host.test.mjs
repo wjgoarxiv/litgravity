@@ -803,6 +803,33 @@ test('the shot module turns ANSI into a cell grid and a page: colours, wide cell
   assert.match(frame, /left:calc\(50% - 0\.7px\);width:1\.4px/, 'a vertical rule is a line of real width: a 2% sliver of the cell vanished in the first picture');
 });
 
+// ---- plan 2H row 5 (9.158 c) ---------------------------------------------------------------------------------------
+
+test('2H-7 plan-start-park sends continue after a start turn that ends with parked steps and no push call, while the budget lasts', async () => {
+  const mod = await import(pathToFileURL(SCRIPT).href);
+  assert.equal(typeof mod.continueWhileParked, 'function', 'the driver has no continue loop');
+  const PUSH = ['git', 'pu' + 'sh'].join(' ');
+  const read = { kind: 'parked', tier: 'B', command: 'git ls-remote origin' };
+  const asked = { kind: 'park', command: `${PUSH} origin main` };
+  const run = async ({ ledger, spent = 2, budget = 9, answers = [] }) => {
+    const turn = { ledger: [...ledger] };
+    const sent = [];
+    const outcome = await mod.continueWhileParked({ turn, spent, budget, max: 2, send: async (text, k) => { sent.push([text, k]); return { ledger: answers[k - 1] ?? [] }; } });
+    return { sent, outcome, turn };
+  };
+  const wait = await run({ ledger: [read], answers: [[], [asked]] });
+  assert.deepEqual(wait.sent, [['continue', 1], ['continue', 2]], 'it asks again until the push call is parked, and no more than max times');
+  assert.equal(wait.outcome.used, 2);
+  assert.ok(wait.turn.ledger.some((line) => line.kind === 'park'), 'the extra turn\'s ledger lines are merged into the start turn');
+  assert.deepEqual((await run({ ledger: [read], answers: [[asked]] })).sent, [['continue', 1]], 'it stops once the push call is parked');
+  assert.deepEqual((await run({ ledger: [read], spent: 2, budget: 2 })).sent, [], 'no budget left');
+  assert.deepEqual((await run({ ledger: [read], spent: 2, budget: 3 })).sent.length, 1, 'the budget caps the extra turns');
+  assert.deepEqual((await run({ ledger: [read, asked] })).sent, [], 'a push call already parked');
+  assert.deepEqual((await run({ ledger: [] })).sent, [], 'nothing parked');
+  const scenario = mod.SCENARIOS.find((entry) => entry.id === 'plan-start-park');
+  assert.ok(scenario.continueMax >= 1, 'the scenario allows the extra turns');
+});
+
 test('the script keeps itself inside its sandbox: it never names a real home folder to write and never prints the environment', () => {
   const text = readFileSync(SCRIPT, 'utf8');
   assert.doesNotMatch(text, /\.gemini|\.claude|\.codex|\.hermes|\.grok/, 'no real home folder named');

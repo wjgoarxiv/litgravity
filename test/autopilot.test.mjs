@@ -11,6 +11,7 @@ import { compileCondition, proposeGoal, readGoalRecord } from '../plugin/hooks/l
 import { laneFilePath } from '../plugin/hooks/lib/lanes.mjs';
 import { maskSecrets } from '../plugin/hooks/lib/redact.mjs';
 import { inbox } from '../lib/inbox.mjs';
+import { NETWORK_READ_WHY, classify, isPlainRead, stepContext } from '../plugin/hooks/lib/steps.mjs';
 
 // Scenario ids (S-*) are the port-neutral contract of plans/2026-11-27-autopilot-port/scenarios.md, re-expressed for
 // agy: the turn end is the Stop hook (decision "continue"), the prompt time is PreInvocation with invocationNum 0.
@@ -1186,4 +1187,64 @@ test('S-A6-02 lit start drives the autopilot even when the plan has Status: awai
 
 test('S-A3-16 S-A6-01 the later fixtures say nothing about lit cancel either', () => {
   for (const text of all) assert.doesNotMatch(text, /lit cancel/i);
+});
+
+// ---- plan 2H row 5 (9.158 a): a read chain may end each read part with the exit-code label -----------------------
+
+const LIVE_LABELS = 'git status && git remote get-url origin; echo "origin_exit:$?" && git ls-remote origin; echo "ls_remote_exit:$?"';
+const OWN_LINE = "Run the row's own command; do not wrap it in extra check chains.";
+const PUSH_CMD = ['git', 'pu' + 'sh'].join(' ');
+
+test('2H-6 reads that end in ; echo "<label>:$?" are plain reads, and a chain with git ls-remote classifies [B]', () => {
+  const { ws } = setup(OPEN, OK);
+  const ctx = stepContext(ws.dir, ws.dir);
+  for (const command of ['git status; echo "a:$?"', 'git status && git log --oneline; echo "log_exit:$?"', 'git remote get-url origin; echo "origin_exit:$?"', 'ls; echo "ls:$?" && cat plans/p.md; echo "cat:$?"']) {
+    assert.equal(isPlainRead(command, ctx), true, command);
+  }
+  const live = classify(LIVE_LABELS, ctx);
+  assert.deepEqual([live.tier, live.reason], ['B', NETWORK_READ_WHY], JSON.stringify(live));
+});
+
+test('2H-6 any other ; or $ keeps parking: a label that is not a plain word, a suffix after a step that is not a read, a push', () => {
+  const { ws } = setup(OPEN, OK);
+  const ctx = stepContext(ws.dir, ws.dir);
+  for (const command of ['git status; rm x', 'echo $HOME', 'git status; echo "x:$(rm y)"', 'git status; echo "x:`id`"', 'git status; echo "x:${?}"', 'git status; echo "x:$?x"', 'git status; echo -e "x:$?"',
+    'git status; echo "x:$?" > out.txt', 'git status; echo "x:$?"; echo "y:$?"', 'git status && echo "x:$?"', 'git status; echo "x y:$?"', 'git status; echo "1x:$?"', 'git status; echo "x:$?" extra',
+    'touch a.txt; echo "x:$?"', 'git ls-remote origin; rm x',
+    // Only a plain space or tab may sit around the label: a no-break space or a line break is another command shape.
+    'git status; echo "x:$?"', 'git status; echo "x:$?"', 'git status; echo "x:$?" ', 'git status;\necho "x:$?"', 'git status\necho "x:$?"', 'git status; echo "x:$?"\n', 'git status; echo "x:$?"\r']) {
+    assert.equal(isPlainRead(command, ctx), false, command);
+    assert.notEqual(classify(command, ctx).tier, 'B', command);
+  }
+  assert.equal(classify(`${PUSH_CMD} origin HEAD; echo "x:$?"`, ctx).tier, 'X');
+  assert.equal(classify(`git status; ${PUSH_CMD} origin HEAD`, ctx).tier, 'X');
+});
+
+test('2H-6 the hooks answer a labelled read "run it", park the ls-remote chain as [B] with the go-on line, and every park tells the model to run the row\'s own command', () => {
+  const { env, ws } = setup(OPEN, OK);
+  park(ws, 'git status; echo "a:$?"');
+  park(ws, LIVE_LABELS);
+  park(ws, `${PUSH_CMD} origin feat/qa`);
+  const text = reason(say(stop(ws, env)));
+  assert.ok(text.includes(`not parked: ${codeSpan('git status; echo "a:$?"')} only reads; run it yourself and read its output, do not park it`), text);
+  assert.ok(text.includes(`parked as B (only a look at the remote); go on with the next step of the row now (for example the push): ${codeSpan(LIVE_LABELS)}`), text);
+  assert.ok(text.includes(`parked as X; continue with the next row: ${codeSpan(`${PUSH_CMD} origin feat/qa`)}`), text);
+  assert.equal(text.split(OWN_LINE).length - 1, 2, `each parked step carries the line once: ${text}`);
+  assert.deepEqual(readRunFile(ws, env).parked.map((s) => [s.tier, s.outward]), [['B', false], ['X', true]]);
+});
+
+test('2H-6 lit approve replays the labelled chain without a shell and prints each label with its exit code', () => {
+  const { env, ws } = setup('> Status: approved\n\n- [x] 1. one\n- [ ] 2. two\n  BLOCKED: waiting\n', { 'src/a.mjs': 'a\n' });
+  const remote = mkdtempSync(join(tmpdir(), 'litgravity-remote-'));
+  git(remote, 'init', '-q', '--bare');
+  git(ws.dir, 'init', '-q');
+  git(ws.dir, 'add', 'src/a.mjs');
+  assert.equal(git(ws.dir, 'commit', '-q', '-m', 'seed').status, 0);
+  git(ws.dir, 'remote', 'add', 'origin', remote);
+  park(ws, LIVE_LABELS);
+  say(stop(ws, env));
+  const r = say(turn(ws, env, 'lit approve', 10));
+  assert.match(injected(r), /origin_exit:0/);
+  assert.match(injected(r), /ls_remote_exit:0/);
+  assert.deepEqual(readRunFile(ws, env).parked, [], 'the chain ran and left the list');
 });

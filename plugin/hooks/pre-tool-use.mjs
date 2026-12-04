@@ -54,7 +54,7 @@ function planningDenial(tool, args, workspaces) {
     return outside ? `LitGravity lit-plan is a planning turn: write the plan under plans/ (or notes under .litgravity/) and leave ${outside} for start-work.` : null;
   }
   if (SHELL_TOOLS.has(tool)) {
-    if (tool === 'send_command_input' || !shellReadOnly(args.CommandLine, { pluginRoot: PLUGIN_ROOT })) {
+    if (tool === 'send_command_input' || !shellReadOnly(args.CommandLine, { pluginRoot: PLUGIN_ROOT, workspace: workspaces[0] })) {
       return `LitGravity lit-plan is a planning turn: shell is limited to one plain read-only command (ls, cat, head, tail, wc, pwd, rg, git log/status/diff/show, or lit-plan's own check-plan.mjs) with listed flags and no ; & | < > \` $ or line breaks. Refused: ${tool}. ${PLAN_HINT}`;
     }
     return null;

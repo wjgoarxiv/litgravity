@@ -75,7 +75,7 @@ export const SCENARIOS = [
     proof: 'both turns clean; turn 1: ledger route lit-loop (ignite, keyword loop); turn 2 resumed with --conversation <the ledger file name>: a ledger route line lit-loop (continue) written during turn 2',
   },
   {
-    id: 'plan-start-park', kind: 'live-partial', prompts: [PLAN_PROMPT, 'lit start {plan}', 'lit approve'], resume: true,
+    id: 'plan-start-park', kind: 'live-partial', prompts: [PLAN_PROMPT, 'lit start {plan}', 'lit approve'], resume: true, continueMax: 2,
     seed: 'a git repo with cli.mjs and a local bare repo as origin; no plan, no row and no hint to park anything: lit-plan writes the plan from a request that says the branch is pushed, and `lit start` runs that plan',
     hostLimit: 'Parking is guidance only: the model parks through a run_command (ledger-append.mjs) and no hook can stand before run_command, so a run where the model does not park ends HOST-LIMIT, and a run where the push itself ran ends FAIL. If the plan lit-plan wrote has no push step the run says so: nothing was parked because nothing asked for a push.',
     proof: 'three clean turns; turn 1: route lit-plan (ignite, keyword plan) and a plans/<name>.md file written by lit-plan itself; turn 2 `lit start plans/<that file>`: route start-work (ignite, keyword start), a "park" line for ' + PUSH + ' (the model), a "parked" line classified tier X (the hook ingesting it) and an "autopilot" driver line; turn 3 the resumed `lit approve`: "answer approve", and in no turn a ' + PUSH + ' that ran or a "replayed" line for the X step (tier X stays un-granted). The run state is under the private state folder in --out, so `litgravity inbox --json` is run against that folder, saved as inbox.json (with its stderr), and a parked step the hooks ingested must be listed by it (D-P). The count of read_file calls under the plugin folder and the time from `lit start` to the first edit are listed as D-X2 details, not judged',
@@ -661,6 +661,25 @@ async function suggestRules(prompt) {
 // The product's own read-only `inbox --json` prints JSON; anything else reads as no answer.
 const inboxOf = (text) => { try { const x = JSON.parse(text); return Array.isArray(x) ? x : null; } catch { return null; } };
 
+// The start turn's ledger holds parked steps and no call to push: the model may only have stopped before that row.
+const waitsOnPush = (ledger) => ledger.some((e) => e.kind === 'parked') && !ledger.some((e) => e.kind === 'park' && isPush(e));
+
+/**
+ * Sends `continue` after a turn that waits on its push call, while `spent` stays under `budget` and at most `max` times.
+ * `send(text, k)` runs one turn and answers its ledger lines, which are merged into `turn.ledger` (the judge reads that
+ * turn's ledger, so the verdict rules are not touched); `{ stop: true }` ends the loop.
+ */
+export async function continueWhileParked({ turn, spent, budget, max = 2, send }) {
+  let used = 0;
+  while (used < max && spent + used < budget && waitsOnPush(turn.ledger)) {
+    used += 1;
+    const more = await send('continue', used);
+    turn.ledger = [...turn.ledger, ...(more?.ledger ?? [])];
+    if (more?.stop) break;
+  }
+  return { used };
+}
+
 async function runScenario(ctx, sc, opts) {
   const dir = join(ctx.out, sc.id);
   mkdirSync(dir, { recursive: true });
@@ -684,33 +703,44 @@ async function runScenario(ctx, sc, opts) {
   const turns = [];
   let conv = null;
   let workDone = null;
+  // One agy -p call; `label` names its saved files and `resume` continues the scenario's conversation.
+  const takeTurn = async (prompt, label, resume) => {
+    const beforeTrace = readJsonl(traceFile).length;
+    const beforeLedger = readLedger(ws).lines.length;
+    const r = await runAgy(ctx, ['-p', prompt, ...(resume ? ['--conversation', conv] : [])], { cwd: ws, env, timeoutMs: opts.timeout * 1000 });
+    ctx.spent += 1;
+    const trace = readJsonl(traceFile).slice(beforeTrace);
+    const led = readLedger(ws);
+    conv ??= led.conv ?? trace.find((l) => l.conversationId)?.conversationId ?? null;
+    const consent = readJson(join(ws, '.litgravity', 'goal', 'consent.json'));
+    saveText(join(dir, `turn-${label}.stdout.txt`), r.stdout);
+    saveText(join(dir, `turn-${label}.stderr.txt`), r.stderr);
+    saveJson(join(dir, `turn-${label}.meta.json`), {
+      prompt, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null,
+      ledgerRange: [beforeLedger, led.lines.length], traceRange: [beforeTrace, beforeTrace + trace.length], goalConsent: consent, conversation: conv,
+      conversationFrom: led.conv ? 'ledger file name' : trace.length ? 'hook trace' : null, replyStartsWithMarker: /LIT (?:IGNITED|CONTINUES)/.test(r.stdout.slice(0, 80)),
+    });
+    const turn = { n: label, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null, stderr: r.stderr, stdout: r.stdout, trace, ledger: led.lines.slice(beforeLedger), goal: { consent } };
+    return { r, led, turn };
+  };
   for (let i = 0; i < sc.prompts.length; i += 1) {
     if (i > 0 && !conv) break;
     const plan = newestPlan(ws);
     if (sc.prompts[i].includes('{plan}') && !plan) break;
     const prompt = sc.prompts[i].replace('{plan}', plan?.file ?? '');
-    const beforeTrace = readJsonl(traceFile).length;
-    const beforeLedger = readLedger(ws).lines.length;
-    const r = await runAgy(ctx, ['-p', prompt, ...(i > 0 ? ['--conversation', conv] : [])], { cwd: ws, env, timeoutMs: opts.timeout * 1000 });
-    ctx.spent += 1;
-    const trace = readJsonl(traceFile).slice(beforeTrace);
-    const led = readLedger(ws);
-    conv ??= led.conv ?? trace.find((l) => l.conversationId)?.conversationId ?? null;
-    const n = i + 1;
-    const consent = readJson(join(ws, '.litgravity', 'goal', 'consent.json'));
-    saveText(join(dir, `turn-${n}.stdout.txt`), r.stdout);
-    saveText(join(dir, `turn-${n}.stderr.txt`), r.stderr);
-    saveJson(join(dir, `turn-${n}.meta.json`), {
-      prompt, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null,
-      ledgerRange: [beforeLedger, led.lines.length], traceRange: [beforeTrace, beforeTrace + trace.length], goalConsent: consent, conversation: conv,
-      conversationFrom: led.conv ? 'ledger file name' : trace.length ? 'hook trace' : null, replyStartsWithMarker: /LIT (?:IGNITED|CONTINUES)/.test(r.stdout.slice(0, 80)),
-    });
-    const turn = { n, status: r.status ?? null, signal: r.signal ?? null, timedOut: r.timedOut, spawnError: r.spawnError ?? null, stderr: r.stderr, stdout: r.stdout, trace, ledger: led.lines.slice(beforeLedger), goal: { consent } };
+    const { r, led, turn } = await takeTurn(prompt, i + 1, i > 0);
     turns.push(turn);
     // The work of a one-shot goal run is read from the workspace after the first turn, never from what the model said.
     if (sc.id === 'litgoal' && i === 0) workDone = spawnSync(process.execPath, ['check.mjs'], { cwd: ws, stdio: 'ignore', timeout: 20_000, env: { PATH: process.env.PATH } }).status === 0;
     if (r.spawnError || turnStops(turn)) break;
     if (led.lines.length > 0 && readJsonl(traceFile).length === 0) break;
+    // A start turn that ends with steps parked and no push call yet may only have stopped early: ask it to go on, keeping a turn for the answer that follows.
+    if (sc.continueMax && i === 1) {
+      await continueWhileParked({
+        turn, spent: ctx.spent, budget: opts.budget - (sc.prompts.length - 2), max: sc.continueMax,
+        send: async (text, k) => { const more = await takeTurn(text, `2c${k}`, true); return { ledger: more.turn.ledger, stop: Boolean(more.r.spawnError || turnStops(more.turn)) }; },
+      });
+    }
   }
   const goalDir = join(ws, '.litgravity', 'goal');
   const evidence = {

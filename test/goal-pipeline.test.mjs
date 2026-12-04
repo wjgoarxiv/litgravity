@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, turn, injected, runHook, basePayload, writeTranscript, userStep, modelStep, PLUGIN } from './helpers.mjs';
@@ -33,7 +33,8 @@ test('the compiler builds the fixed condition from the Done when block, and name
 
 test('lint rejects judgment words, publish-only success and unlisted commands', () => {
   assert.equal(lintCondition('c', 'npm test').ok, true);
-  assert.equal(lintCondition('c', 'bash scripts/check-done.sh').ok, true);
+  assert.equal(lintCondition('c', 'node scripts/check-done.mjs').ok, true);
+  for (const shell of ['bash scripts/check-done.sh', 'sh scripts/check-done.sh']) assert.match(lintCondition('c', shell).reasons.join(), /allowlisted/, `${shell} is not an allowed check`);
   assert.match(lintCondition('c', 'npm test works').reasons.join(), /judgment/);
   assert.match(lintCondition('c', '잘 동작하면 끝').reasons.join(), /judgment/);
   assert.match(lintCondition('c', 'npm publish').reasons.join(), /publish/);
@@ -49,8 +50,8 @@ test('the falsifier needs the condition false today: already-true, hanging and u
   assert.match(falsify({ ...base, planText: PLAN('- [x] 1. x'), run: exit(0) }).reason, /already true/);
   assert.match(falsify({ ...base, planText: PLAN('- [ ] 1. x'), run: () => ({ error: { code: 'ETIMEDOUT' } }) }).reason, /did not finish/);
   assert.match(falsify({ ...base, planText: PLAN('- [ ] 1. x'), run: () => ({ error: { code: 'ENOENT' } }) }).reason, /cannot run/);
-  const planned = PLAN('- [ ] 1. write scripts/done.sh', 'bash scripts/done.sh');
-  assert.equal(falsify({ ...base, check: 'bash scripts/done.sh', planText: planned, run: exit(127) }).ok, true, 'a script the plan creates is false now');
+  const planned = PLAN('- [ ] 1. write scripts/done.mjs', 'node scripts/done.mjs');
+  assert.equal(falsify({ ...base, check: 'node scripts/done.mjs', planText: planned, run: exit(127) }).ok, true, 'a script the plan creates is false now');
 });
 
 const START = { startWork: () => ({ ok: true }) };
@@ -327,6 +328,58 @@ test('read-only skills never arm a goal: GOAL_NEVER covers them, and only lit-pl
   let started = false;
   assert.equal(answerConsent(ws.dir, 'yes', 'c1', Date.now(), { startWork: () => { started = true; return { ok: true }; } }), null);
   assert.equal(started, false, 'a read-only skill never starts work');
+});
+
+// 9.157: goal-propose runs the check once, so the helper itself refuses one the run's own check gate would not run or
+// that leaves the project, whatever hook did or did not fire in front of it.
+const GIT_PUSH = ['git', 'pu' + 'sh'].join(' ');
+const PROPOSE_SCRIPT = join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs');
+
+function checkProject(check) {
+  const ws = project(PLAN('- [ ] 1. x', check));
+  writeFileSync(join(ws.dir, 'check.mjs'), 'process.exit(1);\n');
+  mkdirSync(join(ws.dir, 'plans', 'sub'), { recursive: true });
+  symlinkSync('/etc/hosts', join(ws.dir, 'out.mjs'));
+  symlinkSync(join(ws.dir, '..', 'litgravity-missing-target.mjs'), join(ws.dir, 'dangling.mjs'));
+  return ws;
+}
+
+const OUTSIDE_CHECKS = ['node ../outside.mjs', 'node /etc/hosts.mjs', 'node out.mjs', 'node dangling.mjs', 'node --test --require ../x.cjs', 'node plans/evil.mjs', 'node .litgravity/x.mjs',
+  'bash scripts/x.sh', `${GIT_PUSH} origin HEAD`, 'npm test; touch later.txt', 'npm test $HOME', `node ${PROPOSE_SCRIPT} plans/p.md`];
+
+test('9.157 proposeGoal spawns nothing for a check that leaves the project or would be parked, and leaves a start-only question', () => {
+  const calls = [];
+  const spy = (cmd, args) => { calls.push([cmd, ...args]); return { status: 1, signal: null, error: null }; };
+  const ws = checkProject('node check.mjs');
+  for (const check of OUTSIDE_CHECKS) {
+    writeFileSync(join(ws.dir, 'plans', 'p.md'), PLAN('- [ ] 1. x', check));
+    const result = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: spy });
+    assert.equal(result.ok, false, check);
+    assert.equal(result.startOnly, true, check);
+    assert.equal(readGoalRecord(ws.dir, 'consent').condition, null, check);
+  }
+  assert.deepEqual(calls, [], 'no check was spawned');
+  for (const check of ['node check.mjs', 'node --test test/a.test.mjs', 'npm test', 'node scripts/not-written-yet.mjs']) {
+    writeFileSync(join(ws.dir, 'plans', 'p.md'), PLAN('- [ ] 1. x', check));
+    assert.equal(proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: spy }).ok, true, check);
+  }
+  assert.equal(calls.length, 4, 'each runnable check was spawned once');
+});
+
+test('9.157 proposeLoopGoal refuses the same checks before it spawns or records anything, with and without the dry run', () => {
+  const calls = [];
+  const spy = (cmd, args) => { calls.push([cmd, ...args]); return { status: 1, signal: null, error: null }; };
+  const ws = checkProject('node check.mjs');
+  for (const falsifyNow of [true, false]) {
+    for (const check of OUTSIDE_CHECKS) {
+      const result = proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it', falsifyNow, run: spy });
+      assert.equal(result.ok, false, check);
+      assert.match(result.line, /^Goal skipped: /, check);
+    }
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(readGoalRecord(ws.dir, 'consent'), null, 'nothing was recorded');
+  for (const check of ['node check.mjs', 'npm test']) assert.equal(proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it', run: spy }).ok, true, check);
 });
 
 test('no "if available" goal-tool sentence is left in the bundle', () => {

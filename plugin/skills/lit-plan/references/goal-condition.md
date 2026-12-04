@@ -22,10 +22,9 @@ One `check:` line, one command in backticks. The command must exit 0 only when t
 | pytest | `pytest tests/test_export.py`, `python3 -m pytest` |
 | cargo / go tests | `cargo test`, `go test ./...` |
 | make targets | `make test`, `make check`, `make verify` |
-| a shell script under `scripts/` | `bash scripts/<check>.sh` |
 
-A long plan whose finish line needs several commands points the check at one script under `scripts/` and makes writing
-that script a row. A script the plan creates may be missing today; that counts as "false now", not as broken.
+A long plan whose finish line needs several commands points the check at one node script under `scripts/` (`node
+scripts/<check>.mjs`) and makes writing that script a row. A shell script is not an allowed check. A script the plan creates may be missing today; that counts as "false now", not as broken.
 
 ## What goal-propose does
 

@@ -69,6 +69,54 @@ test('lit-plan: lit-plan\'s own structural checker may run, any other node scrip
   }
 });
 
+// 9.157: the plugin's own goal-propose runs the plan's `## Done when` check once, so a turn lets it run only when that
+// check is one the run's own check gate would run.
+const PROPOSE = join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs');
+const GIT_PUSH = ['git', 'pu' + 'sh'].join(' ');
+
+function planWithCheck(ws, check, name = 'p.md') {
+  mkdirSync(join(ws.dir, 'plans'), { recursive: true });
+  const done = check === null ? '' : `\n## Done when\n\n- check: \`${check}\`\n`;
+  writeFileSync(join(ws.dir, 'plans', name), `# p\n\n## Todos\n\n- [ ] 1. First row\n${done}`);
+}
+
+test('9.157 goal-propose is refused when the plan check is a push, holds ; or $, leaves the project or names the propose script itself', () => {
+  const { env, ws } = planning();
+  writeFileSync(join(ws.dir, 'check.mjs'), 'process.exit(0);\n');
+  symlinkSync('/etc/hosts', join(ws.dir, 'out.mjs'));
+  symlinkSync(join(ws.dir, '..', 'litgravity-missing-target.mjs'), join(ws.dir, 'dangling.mjs'));
+  const call = () => pre(ws, env, 'run_command', { CommandLine: `node "${PROPOSE}" plans/p.md` });
+  for (const check of [`${GIT_PUSH} origin HEAD`, 'node check.mjs; touch later.txt', 'node check.mjs $HOME', 'node check.mjs | sh', 'node ../outside.mjs', 'node /etc/hosts.mjs', 'touch later.txt', `node ${PROPOSE} plans/p.md`,
+    'node out.mjs', 'node dangling.mjs', 'node --test --require ../x.cjs', 'node plans/evil.mjs', 'bash scripts/x.sh']) {
+    planWithCheck(ws, check);
+    const out = call();
+    assert.ok(denied(out), `${check}: ${JSON.stringify(out.json)}`);
+    assert.match(out.json.reason, /planning turn/);
+  }
+});
+
+test('9.157 goal-propose runs when the plan check is a script inside the project, a test runner or absent', () => {
+  const { env, ws } = planning();
+  writeFileSync(join(ws.dir, 'check.mjs'), 'process.exit(0);\n');
+  for (const check of ['node check.mjs', 'node --test test/a.test.mjs', 'npm test', 'node scripts/not-written-yet.mjs', null]) {
+    planWithCheck(ws, check);
+    assert.deepEqual(pre(ws, env, 'run_command', { CommandLine: `node "${PROPOSE}" plans/p.md` }).json, PASS, String(check));
+  }
+});
+
+test('9.157 goal-propose is refused for a missing, unreadable or linked plan and for other argument shapes', () => {
+  const { env, ws } = planning();
+  planWithCheck(ws, 'node check.mjs');
+  mkdirSync(join(ws.dir, 'plans', 'dir.md'));
+  writeFileSync(join(ws.dir, 'real.md'), '# r\n\n## Done when\n\n- check: `node check.mjs`\n');
+  symlinkSync(join(ws.dir, 'real.md'), join(ws.dir, 'plans', 'link.md'));
+  for (const args of ['plans/missing.md', 'plans/dir.md', 'plans/link.md', 'plans/p.md plans/p.md', '--loop --check "node check.mjs" x', '../plans/p.md', 'p.md']) {
+    assert.ok(denied(pre(ws, env, 'run_command', { CommandLine: `node "${PROPOSE}" ${args}` })), args);
+  }
+  assert.deepEqual(pre(ws, env, 'run_command', { CommandLine: `node "${PROPOSE}" plans/p.md` }).json, PASS, 'the plain shape still runs');
+  assert.equal(shellReadOnly(`node "${PROPOSE}" plans/p.md`, { pluginRoot: PLUGIN }), false, 'without a workspace the plan cannot be read');
+});
+
 test('A5 lit-plan: the checker a planning turn may run fails a delegating plan with no ## Orchestration and names the part', () => {
   const { env, ws } = planning();
   const checker = join(PLUGIN, 'skills', 'lit-plan', 'scripts', 'check-plan.mjs');

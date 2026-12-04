@@ -73,6 +73,9 @@ export function realTarget(cwd, p) {
 
 // ---- word reader ------------------------------------------------------------------------------------------------
 
+// The exit-code label models put after a read: a literal word label, `$?` the only `$`, the closing quote ending the part.
+const STATUS_LABEL = /[ \t]*echo[ \t]+"([A-Za-z][A-Za-z0-9_-]*):\$\?"(?=[ \t]*(?:&&|;|$))/y;
+
 // Splits a command into parts joined by shell operators. Words come back with quotes removed. Anything the reader
 // cannot follow is a flag, and a flagged command is never treated as known.
 export function lex(command) {
@@ -108,7 +111,20 @@ export function lex(command) {
     if (c === '&' && command[i + 1] === '&') { brk('&&'); i += 1; continue; }
     if (c === '|' && command[i + 1] === '|') { brk('||'); i += 1; continue; }
     if (c === '|') { brk('|'); continue; }
-    if (c === ';') { brk(';'); continue; }
+    if (c === ';') {
+      brk(';');
+      const before = parts[parts.length - 2];
+      // `; echo "<label>:$?"` straight after a part that is not itself a label only prints a word and a number: it is
+      // one inert part, so its `$?` raises no expansion flag.
+      STATUS_LABEL.lastIndex = i + 1;
+      const label = before.words.length && !before.label ? STATUS_LABEL.exec(command) : null;
+      if (label) {
+        cur().words.push('echo', `${label[1]}:$?`);
+        cur().label = label[1];
+        i = STATUS_LABEL.lastIndex - 1;
+      }
+      continue;
+    }
     if (c === '&') { brk('&'); continue; }
     if (c === '>' || c === '<') {
       let fd = '';
@@ -523,7 +539,7 @@ function remoteRead(rest) {
 export function isPlainRead(command, ctx) {
   const lexed = lex(String(command ?? ''));
   if (heldReason(lexed) || findProtected(lexed, ctx)) return false;
-  if (lexed.parts.some((p, i) => i > 0 && p.op !== '|' && p.op !== '&&')) return false;
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '|' && p.op !== '&&' && !p.label)) return false;
   const ws = realOr(ctx.workspace);
   // An operand is checked when it looks like a path or names an entry that is there (a bare-name link included).
   const present = (cwd, a) => { try { lstatSync(resolve(cwd, a)); return true; } catch { return false; } };
@@ -787,7 +803,7 @@ function operandsInside(paths, cwd, ctx) {
 }
 
 function networkReadChain(lexed, ctx) {
-  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return false;
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&' && !p.label)) return false;
   const ws = realOr(ctx.workspace);
   let looks = 0;
   for (const part of lexed.parts) {
@@ -836,8 +852,8 @@ export function classify(command, ctx) {
   if (hint) return { tier: 'split', reason: hint };
   const held = heldReason(lexed);
   if (held) return { tier: 'held', reason: held };
-  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return { tier: 'X', reason: 'it chains with an operator other than &&' };
   if (networkReadChain(lexed, ctx)) return { tier: 'B', reason: NETWORK_READ_WHY };
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return { tier: 'X', reason: 'it chains with an operator other than &&' };
   let cwd = ctx.cwd;
   for (const part of lexed.parts) {
     const r = partTier(part, cwd, ctx);

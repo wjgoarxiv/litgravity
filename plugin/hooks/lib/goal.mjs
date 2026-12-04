@@ -20,12 +20,12 @@
 // start-work run. See offerLoopGoal and proposeLoopGoal.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { answerChoices, answerGuide } from './goal-guide.mjs';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { insideInstallFolder } from './common.mjs';
 import { planRows } from './continuation.mjs';
-import { charterHash, goalNative } from './autopilot.mjs';
+import { charterHash, checkAllowed, goalNative } from './autopilot.mjs';
 import { redact } from './redact.mjs';
 import { GOAL_NEVER, LOOP_GOAL_ROUTES } from './routes.mjs';
 
@@ -59,7 +59,6 @@ const CHECK_ALLOWLIST = [
   /^cargo test(?: [\w-]+)*$/u,
   /^go test(?: [\w./-]+)*$/u,
   /^make (?:test|check|verify)$/u,
-  /^(?:bash|sh) scripts\/[\w./-]+\.sh$/u,
 ];
 
 export const conditionHash = (condition) => createHash('sha256').update(String(condition)).digest('hex').slice(0, 16);
@@ -127,6 +126,39 @@ export const lintCondition = (condition, check) => {
   else if (!CHECK_ALLOWLIST.some((re) => re.test(text))) reasons.push(`\`${text}\` is not an allowlisted test command`);
   return { ok: reasons.length === 0, reasons };
 };
+
+// The real location of a path that may not exist yet: the nearest entry above it (a dangling link counts as present and
+// resolves nowhere), resolved, plus the rest. Null when a link on the way dangles.
+const realTarget = (abs) => {
+  const rest = [];
+  let head = abs;
+  while (!lstatSync(head, { throwIfNoEntry: false }) && dirname(head) !== head) {
+    rest.unshift(basename(head));
+    head = dirname(head);
+  }
+  try { return resolve(realpathSync(head), ...rest); } catch { return null; }
+};
+
+const withinFolder = (target, root) => target === root || target.startsWith(root + sep);
+
+/**
+ * Whether the run's own check gate (`checkAllowed`) would run this check in this workspace: a test runner or a script,
+ * typed plainly, with every path operand of a `node` check inside the workspace and outside the folders a planning turn
+ * may write (`plans/`, `.litgravity/`). The propose script itself is not one, since it would start itself again.
+ */
+export const checkRuns = (check, workspace) => {
+  if (!checkAllowed(check) || /goal-propose\.mjs/u.test(check)) return false;
+  const [program, ...rest] = check.split(/\s+/u);
+  if (program !== 'node') return true;
+  let root;
+  try { root = realpathSync(workspace); } catch { return false; }
+  return rest.filter((word) => !word.startsWith('-')).every((word) => {
+    const real = realTarget(resolve(workspace, word));
+    return real !== null && withinFolder(real, root) && !['plans', '.litgravity'].some((dir) => withinFolder(real, join(root, dir)));
+  });
+};
+
+const CHECK_NOT_RUN = (check) => `\`${check}\` is not a check the run would run here (a test runner or a script inside the project), so it was not run`;
 
 const runCheck = (cwd, check, timeoutMs, run) => {
   const [cmd, ...args] = check.split(/\s+/u);
@@ -393,6 +425,7 @@ export const proposeGoal = ({ workspace, plan, conversationId = null, run = spaw
   if (!built.ok) return startOnly(built.reason);
   const lint = lintCondition(built.condition, done.check);
   if (!lint.ok) return startOnly(lint.reasons.join('; '));
+  if (!checkRuns(done.check, workspace)) return startOnly(CHECK_NOT_RUN(done.check));
   const dry = falsify({ cwd: workspace, plan, planText, check: done.check, timeoutMs, run });
   if (!dry.ok) return startOnly(dry.reason);
   // Without `goal: native` the plan is asked only to start, and the goal is the second answer: a plain `yes` arms
@@ -429,6 +462,7 @@ export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop
   if (!built.ok) return skip(built.reason);
   const lint = lintCondition(built.condition, command);
   if (!lint.ok) return skip(lint.reasons.join('; '));
+  if (!checkRuns(command, workspace)) return skip(CHECK_NOT_RUN(command));
   const dry = falsifyNow ? falsifyLoop({ cwd: workspace, check: command, timeoutMs, run }) : { ok: true };
   if (!dry.ok) return skip(dry.reason);
   if (owner) dropGoalRecord(workspace, 'owner');

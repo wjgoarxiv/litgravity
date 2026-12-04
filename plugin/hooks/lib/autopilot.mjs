@@ -255,6 +255,8 @@ function ledgerParks(payload) {
     .filter((e) => e && e.kind === 'park' && typeof e.command === 'string');
 }
 
+const OWN_COMMAND_LINE = "Run the row's own command; do not wrap it in extra check chains.";
+
 const stepKey = (command, cwd) => hash(`${command}\u0000${cwd}`);
 
 // Reads new `park` lines into the run. Returns the notes for the model about what happened to each.
@@ -311,9 +313,9 @@ export function ingestParks(payload, run, nextRow) {
     run.nextId += 1;
     run.parked.push(step);
     appendLedger(payload, { kind: 'parked', id: step.id, tier, command: e.command, cwd: step.cwd });
-    notes.push(!held && c.reason === NETWORK_READ_WHY
+    notes.push(`${!held && c.reason === NETWORK_READ_WHY
       ? `parked as B (only a look at the remote); go on with the next step of the row now (for example the push): ${codeSpan(e.command)}`
-      : `parked as ${tier}; continue with the next row: ${codeSpan(e.command)}`);
+      : `parked as ${tier}; continue with the next row: ${codeSpan(e.command)}`} ${OWN_COMMAND_LINE}`);
   }
   // A full list is said once per turn end, and once more in the next inbox.
   for (const [tier, cmds] of Object.entries(full)) {
@@ -591,6 +593,8 @@ function runLocal(step, deadline) {
   let output = '';
   for (const part of lex(step.command).parts) {
     const [verb, ...args] = part.words;
+    // An exit-code label prints its word and 0: a part that failed already ended this loop.
+    if (part.label) { output += `${part.label}:0\n`; continue; }
     if (verb === 'cd') { cwd = resolve(cwd, args[0]); continue; }
     if (verb === 'touch') {
       for (const a of args) { const p = resolve(cwd, a); closeSync(openSync(p, 'a')); const now = new Date(); utimesSync(p, now, now); }
