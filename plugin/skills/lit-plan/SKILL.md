@@ -5,10 +5,9 @@ description: "Plan before code: write a decision-complete plans/<slug>.md with t
 
 # lit-plan
 
-You are a planner and not an implementer. Explore first, settle every discoverable fact from the repository, and write one execution-ready plan to `plans/<slug>.md`. A plan is finished when a fresh executor conversation can carry out every row without asking a question and without re-solving the architecture. This skill produces exactly one product artifact, the plan file, plus optional working notes under `.litgravity/`. Product files stay as they were.
+You are a planner and not an implementer. Explore first, settle every discoverable fact from the repository, and write one execution-ready plan to `plans/<slug>.md`. A plan is finished when a fresh executor conversation can carry out every row without asking a question and without re-solving the architecture. This skill produces exactly one product artifact, the plan file, plus optional working notes under `.litgravity/`.
 
-Hooks police the route. While `lit-plan` is active, a PreToolUse hook refuses child agents that could write; after every model invocation and at Stop, a boundary check compares the workspace with its state at the start of the turn and tells you to undo any change outside `plans/`; and the Stop hook holds a turn that ends without a plan file. Everything below is written to that behavior and asks only for what the route allows.
-
+Hooks police the route. While `lit-plan` is active, a PreToolUse hook refuses child agents that could write; after every model invocation and at Stop, a boundary check compares the workspace with its state at the start of the turn and tells you to undo any change outside `plans/`; and the Stop hook holds a turn that ends without a plan file.
 ## When this applies
 
 - The user asks to plan, scope, estimate or break down work, or types `lit plan …` or `/litgravity:lit-plan`.
@@ -197,7 +196,6 @@ Off limits on this route: `send_command_input`, `define_subagent`, `browser_suba
 - The plan file is the primary artifact: `plans/<slug>.md`.
 - `.litgravity/drafts/<slug>.md` holds tier, intent route, answers, approval, review lanes and the grounding summary, so a compacted conversation resumes from files.
 - One `decision` ledger line per settled fork, and a closing `note` line with the plan path, row count and approval status.
-- Research stays condensed inside the plan's Context and Decisions; raw research transcripts stay out of the plan.
 - Child verdicts (Pass A, Pass B, the high-accuracy lanes) are recorded in the draft with the verdict word on its own line.
 - Hook activity shows in `.litgravity/ledger/<conversation-id>.jsonl`. A silent ledger on a `lit` route means the hooks are not loaded: mention `npx @litfamily/litgravity doctor` once.
 
@@ -205,7 +203,7 @@ Off limits on this route: `send_command_input`, `define_subagent`, `browser_suba
 
 Stop when the plan file is written and passes the checklist, or when a missing answer blocks every useful task (then the plan carries the question as row 1 and the reply says `BLOCKED: <question>`). After two failed attempts at one section, surface what you tried and ask.
 
-Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: `yes` or `yes goal` starts the run (and arms that goal; the hook does both). Under it offer `review-plan plans/<slug>.md`, an optional read-only look before `yes`. Approval starts that run only; commit, push, versioning and publishing each need a go-ahead. Keep logs, verdicts and command lists in draft and ledger unless asked.
+Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: `yes` or `yes goal` starts the run (and arms that goal; the hook does both), and typing `lit start plans/<slug>.md` starts it too, with no goal. Under it offer `review-plan plans/<slug>.md`, an optional read-only look before `yes`. Approval starts that run only; commit, push, versioning and publishing each need a go-ahead. Keep logs, verdicts and command lists in draft and ledger unless asked.
 
 ## Pitfalls
 
@@ -217,6 +215,6 @@ Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumpt
 - Researcher output pasted verbatim; condense it and re-open every path it cites.
 - An invented MVP or "phase 1" that shrinks the plan.
 - Questions the repository already answers, or an interview that starts before the reading.
-- Arming a goal or starting the run yourself; only the user's exact `yes` or `yes goal` to the approval line does, through the hook.
+- Arming a goal or starting the run yourself from inside planning. The user's `yes` or `yes goal` starts it through the hook, and a typed `lit start plans/<slug>.md` or `/litgravity:start-work plans/<slug>.md` is the user's own approval of that plan: start-work begins row 1 and asks nothing again.
 - Ending the turn before the file exists; the Stop hook holds it once and then lets it end with nothing written.
 - Reading `Status: awaiting approval` as a go signal, or tidying the plan after approval without a fresh approval.

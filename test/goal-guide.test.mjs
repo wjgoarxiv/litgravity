@@ -126,3 +126,13 @@ test('Given the plan and loop skills, each tells the model to put the answer gui
   assert.match(ref, /`yes goal`/u);
   assert.doesNotMatch(ref, /Type the word alone/u);
 });
+
+test('Given the plan and start-work skills, a typed start is the user\'s approval and yes is not the only way to start', () => {
+  const plan = readFileSync(join(PLUGIN, 'skills/lit-plan/SKILL.md'), 'utf8');
+  const start = readFileSync(join(PLUGIN, 'skills/start-work/SKILL.md'), 'utf8');
+  assert.doesNotMatch(plan, /only the user's exact `yes` or `yes goal`/u, 'lit-plan no longer says only yes starts the run');
+  assert.match(plan, /typed `lit start plans\/<slug>\.md`[^\n]*user's own approval of that plan/u, 'the Pitfalls line names the typed start as approval');
+  assert.match(plan, /typing `lit start plans\/<slug>\.md` starts it too, with no goal/u, 'the closing reply line names the typed start');
+  assert.match(start, /typed `lit start <plan>`[^\n]*user's approval of that plan as it stands: begin row 1, do not ask again/u, 'start-work takes a typed start as approval');
+  assert.match(start, /do not refuse it for lack of a `yes`/u, 'start-work does not refuse a typed start for lack of a yes');
+});

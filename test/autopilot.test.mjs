@@ -1017,7 +1017,7 @@ test('G153 a typed `lit start <plan>` says it is the user\'s approval of that pl
     const other = sandbox();
     assert.doesNotMatch(injected(say(turn(ws, other.env, prompt, i * 10))), /that typed start is the user's approval|do not ask again/, prompt);
   }
-  assert.match(readFileSync(join(PLUGIN, 'skills', 'start-work', 'SKILL.md'), 'utf8'), /A typed `lit start <plan>` is that okay: begin row 1\./, 'the skill gives the same rule');
+  assert.match(readFileSync(join(PLUGIN, 'skills', 'start-work', 'SKILL.md'), 'utf8'), /A typed `lit start <plan>` or `\/litgravity:start-work <plan>` is that okay and the user's approval of that plan as it stands: begin row 1, do not ask again, and do not refuse it for lack of a `yes`\./, 'the skill gives the same rule');
 });
 
 test('S-A3-12 lit resume answers with the continue marker and drives the run again', () => {
