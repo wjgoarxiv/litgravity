@@ -382,6 +382,24 @@ test('9.157 proposeLoopGoal refuses the same checks before it spawns or records 
   for (const check of ['node check.mjs', 'npm test']) assert.equal(proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it', run: spy }).ok, true, check);
 });
 
+test('9.163 a path typed in another case reaches plans/ and .litgravity/ on a case-insensitive file system, so the check is refused there', () => {
+  const calls = [];
+  const spy = (cmd, args) => { calls.push([cmd, ...args]); return { status: 1, signal: null, error: null }; };
+  const ws = checkProject('node check.mjs');
+  mkdirSync(join(ws.dir, '.litgravity'), { recursive: true });
+  const insensitive = existsSync(join(ws.dir, 'PLANS'));
+  for (const check of ['node PLANS/evil.mjs', 'node Plans/sub/evil.mjs', 'node .LITGRAVITY/x.mjs', 'node ./plans/../PLANS/evil.mjs']) {
+    writeFileSync(join(ws.dir, 'plans', 'p.md'), PLAN('- [ ] 1. x', check));
+    const before = calls.length;
+    const result = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: spy });
+    // On a case-sensitive file system `PLANS` is a different (absent) folder, so the same words are an ordinary script.
+    assert.equal(result.ok, !insensitive, `${check} (case-insensitive: ${insensitive})`);
+    assert.equal(calls.length - before, insensitive ? 0 : 1, check);
+  }
+  writeFileSync(join(ws.dir, 'plans', 'p.md'), PLAN('- [ ] 1. x', 'node check.mjs'));
+  assert.equal(proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: spy }).ok, true, 'a script outside both folders still runs');
+});
+
 test('no "if available" goal-tool sentence is left in the bundle', () => {
   const hits = readdirSync(PLUGIN, { recursive: true }).map(String).filter((f) => f.endsWith('.md'))
     .filter((f) => /(?:get|create|update)_goal|goal tool[^.\n]*if (?:available|offered)/iu.test(readFileSync(join(PLUGIN, f), 'utf8')));

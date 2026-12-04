@@ -1220,6 +1220,22 @@ test('2H-6 any other ; or $ keeps parking: a label that is not a plain word, a s
   assert.equal(classify(`git status; ${PUSH_CMD} origin HEAD`, ctx).tier, 'X');
 });
 
+test('9.162 the label suffix is neutral only before any cd: after one the chain parks as it did before, without one it stays [B]', () => {
+  const { ws } = setup(OPEN, OK);
+  const ctx = stepContext(ws.dir, ws.dir);
+  const withCd = 'cd plans && git status; echo "a:$?" && git ls-remote origin';
+  const noCd = 'git status; echo "a:$?" && git ls-remote origin';
+  const afterCd = classify(withCd, ctx);
+  // The same words as before the label rule: the `$?` is an expansion, so the chain is held and never replayed.
+  assert.deepEqual([afterCd.tier, afterCd.reason], ['held', 'it expands $ or `...` at run time'], JSON.stringify(afterCd));
+  assert.equal(isPlainRead(withCd, ctx), false);
+  assert.equal(isPlainRead('cd plans && git status; echo "a:$?"', ctx), false);
+  assert.equal(classify('cd plans && git status; echo "a:$?"', ctx).tier, 'held');
+  const plain = classify(noCd, ctx);
+  assert.deepEqual([plain.tier, plain.reason], ['B', NETWORK_READ_WHY], JSON.stringify(plain));
+  assert.equal(isPlainRead('git status; echo "a:$?"', ctx), true);
+});
+
 test('2H-6 the hooks answer a labelled read "run it", park the ls-remote chain as [B] with the go-on line, and every park tells the model to run the row\'s own command', () => {
   const { env, ws } = setup(OPEN, OK);
   park(ws, 'git status; echo "a:$?"');

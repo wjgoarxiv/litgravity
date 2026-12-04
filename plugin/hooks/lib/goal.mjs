@@ -141,6 +141,22 @@ const realTarget = (abs) => {
 
 const withinFolder = (target, root) => target === root || target.startsWith(root + sep);
 
+// Whether the file system under `dir` treats names that differ only in case as one (APFS by default): the same folder
+// asked for with the case of its last lettered name part swapped must be the very same folder. Found by asking, never assumed.
+const caseInsensitiveAt = (dir) => {
+  const parts = dir.split(sep);
+  for (let i = parts.length - 1; i > 0; i -= 1) {
+    const swapped = [...parts[i]].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('');
+    if (swapped === parts[i]) continue;
+    try {
+      const a = lstatSync(dir);
+      const b = lstatSync([...parts.slice(0, i), swapped, ...parts.slice(i + 1)].join(sep));
+      return a.ino === b.ino && a.dev === b.dev;
+    } catch { return false; }
+  }
+  return false;
+};
+
 /**
  * Whether the run's own check gate (`checkAllowed`) would run this check in this workspace: a test runner or a script,
  * typed plainly, with every path operand of a `node` check inside the workspace and outside the folders a planning turn
@@ -152,9 +168,10 @@ export const checkRuns = (check, workspace) => {
   if (program !== 'node') return true;
   let root;
   try { root = realpathSync(workspace); } catch { return false; }
+  const fold = caseInsensitiveAt(root) ? (p) => p.toLowerCase() : (p) => p;
   return rest.filter((word) => !word.startsWith('-')).every((word) => {
     const real = realTarget(resolve(workspace, word));
-    return real !== null && withinFolder(real, root) && !['plans', '.litgravity'].some((dir) => withinFolder(real, join(root, dir)));
+    return real !== null && withinFolder(real, root) && !['plans', '.litgravity'].some((dir) => withinFolder(fold(real), fold(join(root, dir))));
   });
 };
 

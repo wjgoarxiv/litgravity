@@ -115,9 +115,11 @@ export function lex(command) {
       brk(';');
       const before = parts[parts.length - 2];
       // `; echo "<label>:$?"` straight after a part that is not itself a label only prints a word and a number: it is
-      // one inert part, so its `$?` raises no expansion flag.
+      // one inert part, so its `$?` raises no expansion flag. After a `cd` in the chain it stays an expansion and the
+      // chain parks as it did before the label rule (9.162).
       STATUS_LABEL.lastIndex = i + 1;
-      const label = before.words.length && !before.label ? STATUS_LABEL.exec(command) : null;
+      const afterCd = parts.some((p) => p.words[0] === 'cd');
+      const label = before.words.length && !before.label && !afterCd ? STATUS_LABEL.exec(command) : null;
       if (label) {
         cur().words.push('echo', `${label[1]}:$?`);
         cur().label = label[1];

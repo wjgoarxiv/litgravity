@@ -830,6 +830,20 @@ test('2H-7 plan-start-park sends continue after a start turn that ends with park
   assert.ok(scenario.continueMax >= 1, 'the scenario allows the extra turns');
 });
 
+test('2H-7 a continue turn that stops (timeout, quota, spawn error) ends the loop at once, and its ledger lines are still merged', async () => {
+  const mod = await import(pathToFileURL(SCRIPT).href);
+  const read = { kind: 'parked', tier: 'B', command: 'git ls-remote origin' };
+  const seen = { kind: 'note' };
+  const turn = { ledger: [read] };
+  const sent = [];
+  const outcome = await mod.continueWhileParked({ turn, spent: 2, budget: 9, max: 2, send: async (text, k) => { sent.push([text, k]); return { ledger: [seen], stop: true }; } });
+  assert.deepEqual(sent, [['continue', 1]], 'no second continue after a stopping turn');
+  assert.equal(outcome.used, 1);
+  assert.deepEqual(turn.ledger, [read, seen]);
+  const spentUp = await mod.continueWhileParked({ turn: { ledger: [read] }, spent: 5, budget: 5, max: 2, send: async () => { throw new Error('no turn is left to spend'); } });
+  assert.equal(spentUp.used, 0, 'the budget is a hard stop');
+});
+
 test('the script keeps itself inside its sandbox: it never names a real home folder to write and never prints the environment', () => {
   const text = readFileSync(SCRIPT, 'utf8');
   assert.doesNotMatch(text, /\.gemini|\.claude|\.codex|\.hermes|\.grok/, 'no real home folder named');
