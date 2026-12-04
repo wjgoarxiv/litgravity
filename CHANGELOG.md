@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.28 — 2026-12-04
+
 ## 0.1.27 — 2026-12-04
 
 - A typed `lit start plans/<name>.md` now tells the model, in its start note, that the typed start is the user's approval of that plan: start the first open row now and do not ask again. A start that names no plan, or a plan that does not exist, keeps the ask. The start-work skill says the same.
