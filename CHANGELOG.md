@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.27 — 2026-12-04
+
 - A typed `lit start plans/<name>.md` now tells the model, in its start note, that the typed start is the user's approval of that plan: start the first open row now and do not ask again. A start that names no plan, or a plan that does not exist, keeps the ask. The start-work skill says the same.
 - A pre-push chain of git reads with one `git ls-remote [--heads|--tags|--refs|-q|--exit-code] <remote name>` now sorts as `[B]` instead of an outward `[X]`: park intake tells the model to go on with the next step of the row (for example the push), a finished run is not held open by it, and `lit approve` replays the chain without a shell (git by argv, `GIT_*` variables dropped). A URL, `ext::`, `--upload-pack`, `-c`, two operands, a redirect or any other step keeps today's tier, and `git push` stays `[X]`.
 - `git remote`, `git remote -v` and `git remote get-url <name>` are plain reads at park intake: the model is told to run them, and they are no longer stored as `[X]`.
