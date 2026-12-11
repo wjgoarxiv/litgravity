@@ -200,15 +200,20 @@ function modelOf(input) {
   const raw = name.replace(UNSAFE, ' ');
   const n = /\d+(?:\.\d+)?/.exec(raw)?.[0] ?? '';
   let short;
-  // One letter per family and the version, as the family line shortens its models: GF3.8, GP3.1, O4.6, S4.6.
-  if (/gemini/i.test(raw)) short = `G${/lite/i.test(raw) ? 'L' : /pro/i.test(raw) ? 'P' : /flash/i.test(raw) ? 'F' : ''}${n}`;
+  // One letter per family and the version, as the family line shortens its models: GF3.8, GP3.1, GN4, GC4, O4.6, S4.6.
+  // An orchestrator ("Orchestrator (Neon)", id gemini-pro-orchestrator-neon) keeps its planner's letter: Orch-N.
+  const planner = /orchestrator/i.test(raw) ? /(neon|carbon|hydrogen|argon)/i.exec(raw)?.[1] : undefined;
+  if (/orchestrator/i.test(raw)) short = `Orch${planner ? `-${planner[0].toUpperCase()}` : ''}`;
+  else if (/gemini/i.test(raw)) short = `G${/lite/i.test(raw) ? 'L' : /pro/i.test(raw) ? 'P' : /flash/i.test(raw) ? 'F' : /neon/i.test(raw) ? 'N' : /carbon/i.test(raw) ? 'C' : /hydrogen/i.test(raw) ? 'H' : /argon/i.test(raw) ? 'A' : ''}${n}`;
   else if (/opus|sonnet|haiku/i.test(raw)) short = `${/opus/i.test(raw) ? 'O' : /sonnet/i.test(raw) ? 'S' : 'H'}${n}`;
   else if (/gpt-oss/i.test(raw)) short = `gpt-oss${/(\d+b)/i.exec(raw) ? `-${/(\d+b)/i.exec(raw)[1].toLowerCase()}` : ''}`;
   else short = raw.replace(/\([^)]*\)/g, '').trim();
   const effortField = input.effort ?? m?.effort ?? input.reasoning_effort;
   const fromField = typeof effortField === 'string' ? effortField : obj(effortField)?.level;
-  const fromName = /\(([^)]+)\)/.exec(raw)?.[1] ?? /-(low|medium|high|xhigh|max)$/i.exec(String(m?.id ?? ''))?.[1];
-  const effort = [fromField, fromName].map((e) => String(e ?? '').toLowerCase().trim()).find((e) => EFFORTS.has(e)) ?? null;
+  // "(Neon)" in an orchestrator's name is its planner, not an effort, so the id's -xhigh suffix still gets a look.
+  const fromName = /\(([^)]+)\)/.exec(raw)?.[1];
+  const fromId = /-(low|medium|high|xhigh|max)$/i.exec(String(obj(m) ? (m.id ?? '') : raw))?.[1];
+  const effort = [fromField, fromName, fromId].map((e) => String(e ?? '').toLowerCase().trim()).find((e) => EFFORTS.has(e)) ?? null;
   return { short, effort, raw };
 }
 
@@ -237,7 +242,7 @@ function quotaOf(input, model) {
     return { left: Math.max(0, Math.min(100, left)), reset: num(r.reset_in_seconds ?? r.refreshes_in_seconds), label };
   }).filter(Boolean);
   if (!rows.length || !read.length) return null;
-  const tier = model ? /lite|flash|pro|opus|sonnet|haiku|gpt-oss/i.exec(model.raw)?.[0]?.toLowerCase() : null;
+  const tier = model ? /lite|flash|pro|neon|carbon|hydrogen|argon|opus|sonnet|haiku|gpt-oss/i.exec(model.raw)?.[0]?.toLowerCase() : null;
   return read.find((r) => tier && r.label.toLowerCase().includes(tier)) ?? read.reduce((a, b) => (b.left < a.left ? b : a));
 }
 
