@@ -34,7 +34,7 @@ test('list --json carries the same rows for tools, and every moved row names its
   const out = collect();
   list({ flags: { json: true }, print: out.print });
   const doc = JSON.parse(out.text());
-  assert.equal(doc.skills.length, 42);
+  assert.equal(doc.skills.length, 43);
   assert.equal(doc.agents.length, 11);
   for (const r of doc.skills) assert.equal(r.moved, MOVED_SKILLS[r.id] ?? null, r.id);
 });

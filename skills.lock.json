@@ -11,6 +11,7 @@
     "movedStubs": {
       "lit-pptx": "decks",
       "lit-docx": "documents",
+      "lit-xlsx": "sheets",
       "lit-diagram-drawer": "figures",
       "lit-schematic": "figures",
       "lit-scientific-visualization": "figures",
@@ -239,6 +240,14 @@
       "maxTotalBytes": 106000
     },
     "lit-typographic-motion": {
+      "minSkillBytes": 4800,
+      "minBodyBytes": 4600,
+      "minFiles": 1,
+      "minTotalBytes": 4800,
+      "maxFiles": 1,
+      "maxTotalBytes": 7000
+    },
+    "lit-xlsx": {
       "minSkillBytes": 4800,
       "minBodyBytes": 4600,
       "minFiles": 1,
@@ -639,6 +648,16 @@
       "files": 1,
       "bytes": 6835,
       "sha256": "a5413c3adf4282fa5f8f86ec572dce5bfd81dc71d9ccde1b03383f19855c2499"
+    },
+    "lit-xlsx": {
+      "skillMd": {
+        "bytes": 5877,
+        "bodyBytes": 5632,
+        "sha256": "7128cdb83d9fae4f30e2cb9059da70d6745b44451eb4eedd4ae126f983b44704"
+      },
+      "files": 1,
+      "bytes": 5877,
+      "sha256": "9201280c93e3f4870c5474af781e33e5f6ca7cac12bb149a4868dadb8ea28d60"
     },
     "litgoal": {
       "skillMd": {
@@ -1215,6 +1234,7 @@
     "plugin/skills/lit-team/scripts/state-root.mjs",
     "plugin/skills/lit-team/scripts/team.mjs",
     "plugin/skills/lit-typographic-motion/SKILL.md",
+    "plugin/skills/lit-xlsx/SKILL.md",
     "plugin/skills/litgoal/SKILL.md",
     "plugin/skills/litgoal/references/close-gate.md",
     "plugin/skills/litgoal/references/host-goal-binding.md",

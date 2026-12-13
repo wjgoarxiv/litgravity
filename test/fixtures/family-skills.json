@@ -4,6 +4,6 @@
   "lit-comprehend", "lit-crucible", "lit-diagram-drawer", "lit-docx", "lit-handoff", "lit-hijack",
   "lit-humanizer", "lit-init", "lit-loop", "lit-plan", "lit-pptx", "lit-schematic",
   "lit-scientific-visualization",
-  "lit-team", "lit-typographic-motion", "litgoal", "litresearch", "litwork", "lsp", "lsp-setup",
+  "lit-team", "lit-typographic-motion", "lit-xlsx", "litgoal", "litresearch", "litwork", "lsp", "lsp-setup",
   "readme-studio", "refactor", "review-work", "rules", "start-work", "structural-search", "ultra-brainstorm", "visual-qa", "wikify"
 ]

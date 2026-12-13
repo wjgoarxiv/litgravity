@@ -13,12 +13,13 @@ import { doctor } from '../lib/doctor.mjs';
 import { install } from '../lib/install.mjs';
 import { readLock } from '../scripts/sync-lock.mjs';
 
-// Five families left LitGravity for the separate wjgoarxiv-skills repository. Each id stays as a same-name pointer
+// Six families left LitGravity for the separate wjgoarxiv-skills repository. Each id stays as a same-name pointer
 // stub: the routes, the slash form and the listings still reach it, and it says where the skill went and gives the
 // one line that copies its agy folder (variants/litgravity/<id>) into agy's user skills. The engines, the motion done gate and the runtime command left with the bodies.
 const FAMILIES = {
   decks: ['lit-pptx'],
   documents: ['lit-docx'],
+  sheets: ['lit-xlsx'],
   figures: ['lit-diagram-drawer', 'lit-schematic', 'lit-scientific-visualization'],
   design: ['frontend-ui-ux', 'visual-qa'],
   'video-covers': ['lit-typographic-motion', 'readme-studio'],
@@ -45,7 +46,7 @@ test('N-GV1 every stub looks at the workspace copy first, the order agy loads th
   }
 });
 
-test('the route table names the five moved families and nothing else', () => {
+test('the route table names the six moved families and nothing else', () => {
   assert.deepEqual(Object.entries(MOVED_SKILLS).sort(), MOVED.slice().sort());
   for (const [id] of MOVED) assert.ok(SKILL_ROUTES.some((r) => r.id === id), `${id} keeps its route`);
 });

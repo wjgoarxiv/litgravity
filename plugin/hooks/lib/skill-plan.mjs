@@ -37,6 +37,8 @@ export const PLAN_ALIASES = Object.freeze({
   pptx: 'lit-pptx',
   doc: 'lit-docx',
   docx: 'lit-docx',
+  xlsx: 'lit-xlsx',
+  excel: 'lit-xlsx',
   diagram: 'lit-diagram-drawer',
   schematic: 'lit-schematic',
   motion: 'lit-typographic-motion',
@@ -62,7 +64,7 @@ const WHEN = new Map(SKILL_ROUTES.map((r) => [r.id, r.when.replace(/ \(moved\)$/
 // Large or risky design asks: lit-crucible joins as the first companion. A request to explain or describe stays out.
 const RISKY_DESIGN = /\b(?:redesign(?:ing)?|re-?architect(?:ure|ing)?|architecture|migrat(?:e|ion|ing)|overhaul(?:ing)?)\b|재설계|설계|아키텍처|마이그레이션|전면\s?개편/iu;
 const EXPLAIN = /\b(?:explain|describe|summari[sz]e|what\s+is)\b|설명|요약/iu;
-const DELIVERABLES = new Set(['lit-pptx', 'lit-docx', 'frontend-ui-ux', 'lit-scientific-visualization', 'lit-diagram-drawer', 'lit-schematic', 'lit-typographic-motion', 'readme-studio']);
+const DELIVERABLES = new Set(['lit-pptx', 'lit-docx', 'lit-xlsx', 'frontend-ui-ux', 'lit-scientific-visualization', 'lit-diagram-drawer', 'lit-schematic', 'lit-typographic-motion', 'readme-studio']);
 
 export const wantsCrucible = (task, ids) => {
   if (EXPLAIN.test(task)) return false;
@@ -82,7 +84,7 @@ const CLAUSE = /[^.;!?\n,]+[.;!?]*/gu;
 const CLAUSE_JOINT = /\s+(?:but|then)\s+|그리고|하지만|그런데/iu;
 // The negation counts only when a deliverable follows it (after an optional verb, article and one modifier), the way
 // a Korean refusal names what it refuses: "no slide deck", "don't make slides", but not "don't forget to add a chart".
-const EN_DELIVERABLE = '(?:slides?|decks?|presentations?|pptx?|powerpoints?|keynotes?|docx|documents?|docs?|reports?|memos?|charts?|graphs?|plots?|figures?|diagrams?|schematics?|flowcharts?|visuali[sz]ations?|videos?|films?|animations?|clips?|readmes?|covers?|ui|pages?|websites?|sites?|dashboards?|mockups?|screens?|images?|pictures?|illustrations?)';
+const EN_DELIVERABLE = '(?:slides?|decks?|presentations?|pptx?|powerpoints?|keynotes?|docx|xlsx|spreadsheets?|workbooks?|documents?|docs?|reports?|memos?|charts?|graphs?|plots?|figures?|diagrams?|schematics?|flowcharts?|visuali[sz]ations?|videos?|films?|animations?|clips?|readmes?|covers?|ui|pages?|websites?|sites?|dashboards?|mockups?|screens?|images?|pictures?|illustrations?)';
 const EN_REFUSAL = new RegExp(`^\\s*(?:no|not|without|never|skip|don'?t|do not)\\s+(?:(?:make|draw|build|create|write|add|use|include|want|need|do|produce|render|generate|bother with)\\s+)?(?:(?:a|an|the|any|another|more|my|our)\\s+)?(?:[\\w-]+\\s+)?${EN_DELIVERABLE}\\b`, 'iu');
 const EN_REFUSED_AFTER = /\b(?:instead of|rather than)\b/iu;
 const KO_REFUSED_BEFORE = /말고|빼고|없이|대신/u;

@@ -51,7 +51,7 @@ export function firedRules(text) {
   return RULES.filter((r) => r.test(t)).map((r) => r.id);
 }
 
-const CATALOG_IDS = ['lit-loop', 'lit-plan', 'start-work', 'litwork', 'debugging', 'review-work', 'lit-brainstorm', 'deep-interview', 'litresearch', 'lit-docx', 'lit-pptx', 'lit-scientific-visualization', 'lit-diagram-drawer', 'readme-studio', 'lit-humanizer'];
+const CATALOG_IDS = ['lit-loop', 'lit-plan', 'start-work', 'litwork', 'debugging', 'review-work', 'lit-brainstorm', 'deep-interview', 'litresearch', 'lit-docx', 'lit-xlsx', 'lit-pptx', 'lit-scientific-visualization', 'lit-diagram-drawer', 'readme-studio', 'lit-humanizer'];
 export const CATALOG_LINE = `LitGravity skills (read one only if it fits; \`lit <word>\` routes directly): ${CATALOG_IDS.join(', ')}. Files: ${join(PLUGIN_ROOT, 'skills')}/<id>/SKILL.md.`;
 
 const whenOf = (id) => SKILL_ROUTES.find((r) => r.id === id)?.when ?? '';

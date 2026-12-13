@@ -76,7 +76,7 @@ test('S-B-04 no rule fired: one compact catalog line, within its pinned per-prom
   assert.equal(suggestionNote('thanks, that works'), CATALOG_LINE);
   assert.ok(Buffer.byteLength(CATALOG_LINE) <= 600 - 60, `catalog line ${Buffer.byteLength(CATALOG_LINE)} B`);
   const ids = /routes directly\): ([^.]+)\./.exec(CATALOG_LINE)[1].split(', ');
-  assert.equal(ids.length, 15);
+  assert.equal(ids.length, 16);
   for (const id of ids) assert.ok(SKILL_IDS.has(id), id);
   const longest = suggestionNote('fix the crash and debug the stack trace, then plot the benchmark results data and make slides and a docx report and a kinetic typography video');
   assert.ok(Buffer.byteLength(longest) < 4096, 'the largest suggestion stays well inside one injected step');

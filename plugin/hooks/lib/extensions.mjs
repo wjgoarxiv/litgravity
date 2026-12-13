@@ -20,7 +20,7 @@ const flagFile = (data) => join(data, 'extensions-notice.json');
 function noticeParts(data, { findings = 0 } = {}) {
   const head = [
     'LitGravity is the LitFamily core for agy. It is complete and works on its own.',
-    `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, figures, design, video covers) are LitFamily extensions now, kept on the extension shelf at ${EXTENSION_SHELF}.`,
+    `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, sheets, figures, design, video covers) are LitFamily extensions now, kept on the extension shelf at ${EXTENSION_SHELF}.`,
     `Install the ones you use alongside LitGravity to get the full LitFamily experience. The short route is one command in a terminal: \`${EXTENSIONS_CLI} install <id>\` shows what it would do and adds the skill with --yes (--project for one workspace); \`${EXTENSIONS_CLI} list\`, \`update\`, \`remove\` and \`check\` manage them after that.`,
   ];
   const byHand = [

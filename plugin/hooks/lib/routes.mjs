@@ -30,6 +30,7 @@ export const SKILL_ROUTES = [
   { id: 'frontend-ui-ux', when: 'build or restyle a user interface (moved)' },
   { id: 'readme-studio', when: 'write or refresh a README from repository facts (moved)' },
   { id: 'lit-docx', when: 'a Word document, or DOCX/PDF converted to Markdown (moved)' },
+  { id: 'lit-xlsx', when: 'an Excel workbook with live formulas (moved)' },
   { id: 'lit-pptx', when: 'a slide deck (moved)' },
   { id: 'lit-schematic', when: 'a P&ID, PFD, equipment layout, journal apparatus figure or isometric cutaway of real hardware (moved)' },
   { id: 'lit-scientific-visualization', when: 'a publication-ready figure from data (moved)' },
@@ -55,12 +56,13 @@ export const GOAL_NEVER = new Set(['lit-adhd', 'review-work', 'litresearch', 'li
 // hand-held goal tool, and every GOAL_NEVER skill stay out.
 export const LOOP_GOAL_ROUTES = new Set(['lit-loop', 'litwork', 'lit-hijack']);
 
-// Five content families moved to the separate wjgoarxiv-skills repository. Each id keeps its route and a same-name
+// Six content families moved to the separate wjgoarxiv-skills repository. Each id keeps its route and a same-name
 // pointer stub; the value is the family that holds the skill there. agy installs it from the repository's agy copy,
 // one folder per skill (variants/litgravity/<id>), as a standalone user skill.
 export const MOVED_SKILLS = {
   'lit-pptx': 'decks',
   'lit-docx': 'documents',
+  'lit-xlsx': 'sheets',
   'lit-diagram-drawer': 'figures',
   'lit-schematic': 'figures',
   'lit-scientific-visualization': 'figures',
@@ -157,6 +159,7 @@ export const KEYWORD_ROUTES = {
   pptx: 'lit-pptx',
   ppt: 'lit-pptx',
   docx: 'lit-docx',
+  xlsx: 'lit-xlsx',
   schematic: 'lit-schematic',
   pid: 'lit-schematic',
   pfd: 'lit-schematic',

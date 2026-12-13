@@ -12,8 +12,8 @@ import { SKILL_ROUTES } from '../plugin/hooks/lib/routes.mjs';
 // One place that proves a skill is enrolled on every surface a user or the package touches, not only present on disk.
 const ids = skillIds();
 
-test('the plugin folder, the route table and the family list agree on 42 skills and 11 agents', () => {
-  assert.equal(ids.length, 42);
+test('the plugin folder, the route table and the family list agree on 43 skills and 11 agents', () => {
+  assert.equal(ids.length, 43);
   assert.deepEqual(SKILL_ROUTES.map((r) => r.id).sort(), ids);
   assert.equal(agentNames().length, 11);
   for (const a of agentNames()) assert.ok(existsSync(join(PLUGIN, 'agents', `${a}.md`)), a);
@@ -72,12 +72,12 @@ test('doctor --json lists every skill, agent and route, and the moved skills wit
   assert.equal(code, 0, JSON.stringify(doc.checks.filter((c) => c.status === 'FAIL')));
   assert.deepEqual(doc.skills, ids);
   assert.equal(doc.agents.length, 11);
-  assert.equal(doc.routes.length, 42);
+  assert.equal(doc.routes.length, 43);
   assert.ok(doc.checks.some((c) => c.name === 'moved skills'));
   for (const label of ['handoff closure', 'wikify script', 'checker inventory']) {
     assert.equal(doc.checks.find((c) => c.name === label)?.status, 'PASS', label);
   }
-  assert.match(doc.checks.find((c) => c.name === 'skills').detail, /42 shipped, all present in the installed copy/);
+  assert.match(doc.checks.find((c) => c.name === 'skills').detail, /43 shipped, all present in the installed copy/);
 });
 
 test('the installed copy carries every skill (the moved ones as stubs) and the shared libraries, byte for byte', async () => {

@@ -318,7 +318,7 @@ test('--family and --all pick ids from the family table; an unknown id is refuse
   assert.equal(bad.code, 2);
   assert.match(bad.text, /not a LitGravity extension: lit-plan/);
   const all = await ext(s, ['install'], { from: shelf, all: true });
-  assert.match(all.text, /Add --yes to install these 9/);
+  assert.match(all.text, /Add --yes to install these 10/);
 });
 
 test('a destination that is a symbolic link, or a skills root behind one, fails closed', async () => {

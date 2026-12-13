@@ -39,7 +39,7 @@ test('every skill folder that ships is enrolled in the route table', () => {
   for (const d of dirs) assert.ok(SKILL_IDS.has(d), `${d} has no route`);
 });
 
-test('all 42 family skills are shipped', () => {
+test('all 43 family skills are shipped', () => {
   const dirs = new Set(readdirSync(join(PLUGIN, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
   assert.deepEqual(FAMILY.filter((id) => !dirs.has(id)), []);
 });

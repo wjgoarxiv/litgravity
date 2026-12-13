@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `lit-xlsx` (Excel workbooks with live formulas, recalculated and audited) joins the LitFamily extensions as a sixth family, `sheets`, in wjgoarxiv-skills: a same-name stub, the `lit xlsx` route word and `lit +xlsx` / `lit +excel`, a `sheets` row in the `extensions` list, and the same four install lines as the other stubs.
+
 ## 0.1.29 — 2026-12-11
 
 - The status line and card now tell the Gemini 4 models of agy 1.5.25 apart: "Gemini 4 Neon (High)" reads `GN4 [high]`, Carbon `GC4`, Hydrogen `GH4` (and Argon `GA4`), where all of them used to read `G4`. An orchestrator keeps its planner, so "Orchestrator (Neon)", "(Carbon)" and "(Argon)" read `Orch-N`, `Orch-C` and `Orch-A` instead of one `Orchestrator`, and the planner in brackets is never shown as an effort. A model with no effort in its name still takes it from an id ending in `-low` to `-xhigh`, and the quota row named for the running Gemini 4 model is the one shown.

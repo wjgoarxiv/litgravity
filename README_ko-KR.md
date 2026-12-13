@@ -180,11 +180,11 @@ npx @litfamily/litgravity@latest doctor
 
 | 부분 | 내용 | 역할 |
 |---|---|---|
-| 스킬 42개 | 참고 문서와 스크립트를 담은 agy 스킬 33개와 확장의 스텁 9개 | 계획, 구현, 확인, 조사, 작성, 인계 |
+| 스킬 43개 | 참고 문서와 스크립트를 담은 agy 스킬 33개와 확장의 스텁 10개 | 계획, 구현, 확인, 조사, 작성, 인계 |
 | 에이전트 11개 | agy가 타입 이름으로 시작하는 하위 에이전트 | 계획, 실행, 검증, 검토, 한국어 글 |
 | 훅 6개 | 세션 시작, 매 턴, 매 도구 호출, 종료 게이트에서 실행 | `lit` 라우팅, 미완 턴 붙잡기, 도구 ledger 기록 |
 
-agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽는 스킬 33개는 참고 문서, 스크립트, 템플릿을 자기 폴더에 두고 긴 내용은 `references/`에 넣어 스킬이 열 파일을 알려 줍니다. 스킬 묶음은 루프와 목표, 아이디어와 계획, 구현, 검토와 정리, 조사와 지식, 팀, 글, 이어가기와 안내, 도구이고, 옮겨 간 묶음의 스텁 9개가 더해집니다([확장](#확장) 참고).
+agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽는 스킬 33개는 참고 문서, 스크립트, 템플릿을 자기 폴더에 두고 긴 내용은 `references/`에 넣어 스킬이 열 파일을 알려 줍니다. 스킬 묶음은 루프와 목표, 아이디어와 계획, 구현, 검토와 정리, 조사와 지식, 팀, 글, 이어가기와 안내, 도구이고, 옮겨 간 묶음의 스텁 10개가 더해집니다([확장](#확장) 참고).
 
 - **호스트 프로그램.** 스킬은 이미 설치된 Python 3, 브라우저 작업용 Chrome 또는 Chromium, ast-grep, ripgrep, `lsp`가 돌리는 언어별 검사기를 부릅니다. 빠진 것과 설치 명령은 `doctor`가 알려 주며, LitGravity는 소프트웨어를 전역으로 설치하지 않습니다.
 - **에이전트.** agy가 `invoke_subagent`로 타입 이름을 지정해 시작합니다. lit-planner, lit-executor, lit-verifier, qa-runner, quality-reviewer, librarian-researcher, 그리고 한국어 글 에이전트 5개(korean-style-analyzer, korean-prose-editor, meaning-preservation-auditor, native-flow-reviewer, polish-orchestrator)입니다. 검토용 에이전트와 한국어 에이전트는 읽기와 검색 도구만 받습니다.
@@ -227,6 +227,7 @@ LitGravity는 agy용 LitFamily 코어이고, 그 자체로 완결되어 있습�
 |---|---|
 | `decks` | `lit-pptx` |
 | `documents` | `lit-docx` |
+| `sheets` | `lit-xlsx` |
 | `figures` | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |

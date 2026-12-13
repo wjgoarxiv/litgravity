@@ -186,11 +186,11 @@ A lit turn runs the same routine through these parts. A bigger change gets a wri
 
 | Part | Contents | Role |
 |---|---|---|
-| 42 skills | 33 dense agy skills with their references and scripts, plus 9 stubs for moved skills | Plan, build, check, research, write, hand off |
+| 43 skills | 33 dense agy skills with their references and scripts, plus 10 stubs for moved skills | Plan, build, check, research, write, hand off |
 | 11 agents | Child agents agy starts under their type names | Plan, execute, verify, review, Korean prose |
 | 6 hooks | Run at session start, each turn, each tool call, and the stop gate | Route `lit`, hold unfinished turns, ledger every tool |
 
-agy loads only the first 24,000 bytes of a `SKILL.md`, so each of the 33 dense skills, read on demand, keeps its references, scripts and templates in its own folder, with the long material in `references/` and the skill naming the file to open. The skill groups are loop and goals, ideas and planning, building, review and cleanup, research and knowledge, teams, prose, continuity and guidance, and tools, plus the nine stubs of the moved families (see [Extensions](#extensions)).
+agy loads only the first 24,000 bytes of a `SKILL.md`, so each of the 33 dense skills, read on demand, keeps its references, scripts and templates in its own folder, with the long material in `references/` and the skill naming the file to open. The skill groups are loop and goals, ideas and planning, building, review and cleanup, research and knowledge, teams, prose, continuity and guidance, and tools, plus the ten stubs of the moved families (see [Extensions](#extensions)).
 
 - **Host programs.** The skills call programs already on your machine: Python 3, Chrome or Chromium for browser work, ast-grep, ripgrep and the language checkers that `lsp` drives. `doctor` names what is missing and the command that installs it; LitGravity never installs software globally.
 - **Agents.** agy starts them with `invoke_subagent` under their type name: lit-planner, lit-executor, lit-verifier, qa-runner, quality-reviewer, librarian-researcher, and five Korean prose agents (korean-style-analyzer, korean-prose-editor, meaning-preservation-auditor, native-flow-reviewer, polish-orchestrator). Reviewers and the Korean agents get read and search tools only.
@@ -218,7 +218,7 @@ The sun is drawn only in cells no text uses and gets smaller when words need its
 
 ## Extensions
 
-LitGravity is the LitFamily core for agy, and it is complete on its own: planning, building, checking, research, handoffs and the `lit` router all ship in this package. The skills that make files (slides, Word documents, diagrams, schematics, figures, interfaces, films and README covers) each pull in their own engines, and together they used to be most of the package, while most people use one or two of them. They are now LitFamily extensions on one extension shelf, the wjgoarxiv-skills repository, where each skill has a folder written for agy.
+LitGravity is the LitFamily core for agy, and it is complete on its own: planning, building, checking, research, handoffs and the `lit` router all ship in this package. The skills that make files (slides, Word documents, Excel workbooks, diagrams, schematics, figures, interfaces, films and README covers) each pull in their own engines, and together they used to be most of the package, while most people use one or two of them. They are now LitFamily extensions on one extension shelf, the wjgoarxiv-skills repository, where each skill has a folder written for agy.
 
 Everything on the left ships in the npm package, and the core needs nothing on the right to plan, build, check, research or hand off. Install the extensions you use alongside LitGravity for the full LitFamily experience; leave the rest out and nothing in the core is missing.
 
@@ -233,6 +233,7 @@ Everything on the left ships in the npm package, and the core needs nothing on t
 |---|---|
 | `decks` | `lit-pptx` |
 | `documents` | `lit-docx` |
+| `sheets` | `lit-xlsx` |
 | `figures` | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |
