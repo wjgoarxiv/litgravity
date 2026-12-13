@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.30 — 2026-12-13
+
 - `lit-xlsx` (Excel workbooks with live formulas, recalculated and audited) joins the LitFamily extensions as a sixth family, `sheets`, in wjgoarxiv-skills: a same-name stub, the `lit xlsx` route word and `lit +xlsx` / `lit +excel`, a `sheets` row in the `extensions` list, and the same four install lines as the other stubs.
 
 ## 0.1.29 — 2026-12-11
