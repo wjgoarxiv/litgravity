@@ -13,7 +13,9 @@ const C = {
   text: [230, 237, 243], dim: [125, 133, 144], faint: [72, 79, 88], track: [42, 35, 64], ink: [11, 14, 20],
   green: [86, 211, 120], amber: [255, 176, 32], red: [255, 94, 94], yellow: [224, 175, 60], pink: [255, 45, 149], violet: [180, 140, 255], gold: [255, 210, 74],
 };
-export const BRAND = [[255, 160, 51], [255, 106, 85], [255, 51, 136]];
+// The LIT brand pill runs the Tokyo Night stops from cyan through blue and magenta to red, each letter in its cell's own
+// hue (toneInk below).
+export const BRAND = [[125, 207, 255], [122, 162, 247], [187, 154, 247], [247, 118, 142]];
 export const ACCENT = [255, 99, 55];
 export const NEON = [C.pink, C.violet, ACCENT];
 export const STAGE = [C.violet, ACCENT];
@@ -50,12 +52,46 @@ const s = (t, fg = C.text, extra = {}) => ({ t, fg, ...extra });
 const bold = (t, fg = C.text) => s(t, fg, { b: true });
 const size = (spans) => spans.reduce((w, sp) => w + cellsOf(sp.t), 0);
 
+// --- brand ink ----------------------------------------------------------------------------------------------------------
+
+// WCAG 2 contrast between two RGB colours.
+const channel = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+export const contrast = (a, b) => {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+};
+const hueOf = ([r, g, b]) => {
+  const [x, y, z] = [r / 255, g / 255, b / 255];
+  const max = Math.max(x, y, z);
+  const d = max - Math.min(x, y, z);
+  if (d === 0) return 0;
+  const h = max === x ? ((y - z) / d) % 6 : max === y ? (z - x) / d + 2 : (x - y) / d + 4;
+  return (h * 60 + 360) % 360;
+};
+const fromHsl = (h, sat, l) => {
+  const a = sat * Math.min(l, 1 - l);
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+};
+/** Tone-on-tone ink for a letter on `ground`: the ground's own hue at saturation 0.95, deepened from lightness 0.40 (0.48
+ *  on a dot) one step at a time until it reads at 4.5:1 or better; black if no step does. */
+export function toneInk(ground, ch = '') {
+  const start = ch === '.' ? 0.48 : 0.4;
+  for (let step = 0; step < 40; step += 1) {
+    const ink = fromHsl(hueOf(ground), 0.95, start - step * 0.01);
+    if (contrast(ink, ground) >= 4.5) return ink;
+  }
+  return [0, 0, 0];
+}
+
 // --- pills and gauges, round or square, always in the same cells --------------------------------------------------------
 
-function pill(text, stops, round) {
+// `ink` colours each letter from its cell's ground; without it every letter takes the dark pill ink.
+function pill(text, stops, round, ink = null) {
   const chars = [...text];
   const at = (i) => (stops.length > 1 ? along(stops, chars.length > 1 ? i / (chars.length - 1) : 0) : stops[0]);
-  const body = chars.map((ch, i) => ({ t: ch, fg: C.ink, bg: at(i), b: true }));
+  const body = chars.map((ch, i) => ({ t: ch, fg: ink ? ink(at(i), ch) : C.ink, bg: at(i), b: true }));
   return round
     ? [s(CAPS[0], at(0), { cap: true }), ...body, s(CAPS[1], at(chars.length - 1), { cap: true })]
     : [{ t: ' ', fg: C.ink, bg: at(0) }, ...body, { t: ' ', fg: C.ink, bg: at(chars.length - 1) }];
@@ -143,7 +179,7 @@ function rosterRows(model, limit, { round }) {
     const known = Number.isInteger(r.total) && r.total > 0;
     if (known) out.push(...eighthCells(r.done / r.total, 5, tone, round), s(' '), ...count(r.done, r.total), s(' '));
     else if (rosterGauge) out.push(live ? s('─────', C.faint) : s('     '), s('     '));
-    out.push(s(r.state === 'waiting' ? 'waiting on you' : r.state, tone));
+    out.push(s(r.stateLabel ?? (r.state === 'waiting' ? 'waiting on you' : r.state), tone));
     if (r.note) out.push(s(` · ${r.note}`, C.dim));
     return out;
   };
@@ -233,9 +269,11 @@ function emit(cells, depth) {
 export function drawCard(model, { width, bodyRows, round, hue = null, now = Date.now(), depth = 'truecolor' }) {
   const inner = width - 4;
   const amber = model.look === 'your-turn';
+  const club = Boolean(model.club) && !amber;
   const opts = { round, amber };
-  const accent = amber ? C.amber : ACCENT;
-  const tone = { accent, amber: C.amber, red: C.red, green: C.green, dim: C.dim, pink: C.pink }[model.word.tone];
+  const baseAccent = Array.isArray(model.accentRgb) ? model.accentRgb : ACCENT;
+  const accent = amber ? C.amber : club ? C.gold : baseAccent;
+  const tone = { accent, amber: C.amber, red: C.red, green: C.green, dim: C.dim, pink: C.pink, gold: C.gold }[model.word.tone];
 
   // Body: the map, the task, the roster, the skills; three rows at least, so the sun has its place and an idle card
   // and a working one stand equally tall until lanes run.
@@ -269,9 +307,9 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
   }
   const grid = lefts.map((left, i) => cellsRow(inner, left(inner - (right[i]?.length ? size(right[i]) + 3 : 0)), right[i] ?? []));
   const sceneRows = grid.slice(-3);
-  const sun = paintScene(sceneRows, { look: amber ? 'amber' : 'sunset', hue, time: now });
+  const sun = paintScene(sceneRows, { look: amber ? 'amber' : club ? 'club' : 'sunset', hue, time: now });
 
-  const stops = amber ? [C.amber, [255, 214, 130], C.amber] : model.word.tone === 'red' ? [C.red, C.pink, C.red] : NEON;
+  const stops = amber ? [C.amber, [255, 214, 130], C.amber] : club ? [C.gold, [255, 232, 130], C.gold] : model.word.tone === 'red' ? [C.red, C.pink, C.red] : NEON;
   const border = (x) => (hue ? hue(x, 0.65) : along(stops, Math.floor(x / 3) * 3 / width));
   const edge = (open, close, left, rightSide, glow) => {
     const cells = Array.from({ length: width }, (_, x) => {
@@ -291,16 +329,18 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
     return cells;
   };
 
-  const title = [...pill('🔥 LIT', amber ? [C.amber] : BRAND, round), s(' · ', C.dim), bold(model.crumb, model.route ? accent : C.text)];
-  for (const c of model.crumbTail) title.push(s(` ${c.t}`, c.tone === 'pink' ? C.pink : C.dim, { b: c.tone === 'pink' }));
-  const word = [bold(model.word.text, tone), s(' '), s(model.word.mark, tone)];
+  const title = [...(amber ? pill('🔥 LIT', [C.amber], round) : club ? pill('🔥 LIT', [C.gold], round) : pill('🔥 LIT', BRAND, round, toneInk)), s(' · ', C.dim), bold(model.crumb, model.route ? accent : C.text)];
+  for (const c of model.crumbTail) title.push(s(` ${c.t}`, c.tone === 'pink' ? C.pink : c.tone === 'gold' ? C.gold : C.dim, { b: c.tone === 'pink' || c.tone === 'gold' }));
+  const restart = model.restartVersion ? [bold(`restart to ${model.restartVersion}`, C.amber), s(' · ', C.dim)] : [];
+  const word = [...restart, bold(model.word.text, tone), s(' '), s(model.word.mark, tone)];
   const top = edge('╭', '╮', title, word, null);
 
-  // The bottom edge drops its parts from the end until they fit; context stays to the last.
-  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : C.text)] : [bold(p.text, band(p.pct, accent)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent), round)] : [])]), ...(p.after ? [s(` ${p.after}`, C.dim)] : [])]);
+  // The bottom edge drops its parts from the end until they fit; context stays to the last. The card shows no version;
+  // the one-row status line keeps it in its pill.
+  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : p.tone === 'amber' ? C.amber : C.text, p.tone === 'amber' ? { b: true } : {})] : [bold(p.text, band(p.pct, accent)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent), round)] : [])]), ...(p.after ? [s(` ${p.after}`, p.afterTone === 'amber' ? C.amber : C.dim)] : [])]);
   const keep = parts.map((_, i) => i);
   const joined = () => keep.flatMap((i, k) => [...(k ? [s(' · ', C.dim)] : []), ...parts[i]]);
-  const tail = [s(model.version, C.dim)];
+  const tail = [];
   const roomFor = (t) => width - 6 - (t.length ? size(t) + 4 : 0);
   const rank = model.edge.map((p) => p.prio);
   while (keep.length > 1 && size(joined()) > roomFor(tail)) keep.splice(keep.indexOf(keep.reduce((a, b) => (rank[b] > rank[a] ? b : a))), 1);

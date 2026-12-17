@@ -218,10 +218,8 @@ The user's preference for the CLI is valid. Suggest a switch in one short senten
 
 ```bash
 git diff | grep -E '(debugger;|console\.log\(.*DEBUG|\[DEBUG)'
-git checkout <file>   # for any matching file
+# delete each line the grep flags with the edit tool; a whole-file git checkout would drop the fix and the user's own edits too
 
-pkill -f 'node --inspect' || true
-pkill -f 'bun --inspect' || true
-pkill -f 'deno.*--inspect' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 lsof -iTCP:9229 -sTCP:LISTEN -nP 2>/dev/null
 ```

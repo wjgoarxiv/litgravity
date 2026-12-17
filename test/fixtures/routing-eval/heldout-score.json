@@ -25,14 +25,6 @@
       "nearMissFP": 0,
       "pass": true
     },
-    "debugging": {
-      "shipped": true,
-      "positives": 9,
-      "nearMisses": 5,
-      "recall": 1,
-      "nearMissFP": 0,
-      "pass": true
-    },
     "lit-typographic-motion": {
       "shipped": true,
       "positives": 7,

@@ -1,6 +1,6 @@
 {
   "name": "@litfamily/litgravity",
-  "version": "0.1.30",
+  "version": "1.1.0",
   "description": "Installer for LitGravity: skills, hooks and agents that help Google's Antigravity CLI (agy) plan, build, check and hand off work.",
   "keywords": [
     "antigravity",
@@ -22,12 +22,13 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --import ./test/support/suite-temp.mjs test/*.test.mjs",
     "check:version": "node scripts/check-version.mjs",
     "scan:legacy-tokens": "node scripts/scan-legacy-tokens.mjs",
     "validate": "node scripts/validate-plugin.mjs",
     "qa:host": "node scripts/qa-host.mjs",
-    "sync:lock": "node scripts/sync-lock.mjs"
+    "sync:lock": "node scripts/sync-lock.mjs",
+    "postinstall": "node -e \"process.stdout.write('LitGravity is downloaded. Set it up with: npx @litfamily/litgravity@latest install\\n')\""
   },
   "files": [
     "bin",

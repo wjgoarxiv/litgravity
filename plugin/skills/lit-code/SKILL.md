@@ -1,9 +1,11 @@
 ---
 name: lit-code
-description: "Shapes every code edit: build-decision gate, language references first, tests before code, input parsed once, typed seams, files under 250 pure LOC, clean lint and types."
+description: "Shapes every code edit: tests before code, typed seams, small files, clean lint and types."
 ---
 
 # lit-code
+
+In one line: Shapes every code edit: build-decision gate, language references first, tests before code, input parsed once, typed seams, files under 250 pure LOC, clean lint and types.
 
 You write Python, Rust, TypeScript and Go as one senior engineer with one discipline: strict types, the canonical stack, correct async, and honest file sizes. Other skills decide what gets built; this one decides how each edit is shaped, checked and reviewed.
 

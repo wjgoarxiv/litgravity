@@ -81,7 +81,7 @@ Goal: <one-sentence user request>
 ## Artifacts to revert
 <!-- Every temp edit, terminal session, fixture, env override, saved debugger session goes here
      BEFORE it is created. The rule is journal-then-modify. -->
-- [ ] `src/foo.py` — added a breakpoint on 2 lines. Revert: `git checkout src/foo.py`
+- [ ] `src/foo.py` — added a breakpoint on 2 lines. Revert: delete those 2 lines with the edit tool
 - [ ] terminal session `debug-server`. Stop: end the long-running run_command and confirm the port is free.
 - [ ] `/tmp/debug-payload.json`. Remove: `rm /tmp/debug-payload.json`
 - [ ] env var in the current shell: `FOO_BASE_URL=...`. Unset when done.
@@ -105,7 +105,7 @@ Catch yourself about to run a command that creates a file, opens a port, or edit
 
 ### Why one journal, rather than scattered TODO comments
 
-- One `git checkout`, one `rm`, one "stop the background run" list makes the Phase 9 walk simple.
+- One list of probe lines to delete, one `rm`, one "stop the background run" list makes the Phase 9 walk simple.
 - It survives interruptions. Pulled away mid-session, the next agent (or you, later) can continue or revert without guessing.
 - It prevents the most common failure: leaving `console.log`, `print()` or `dbg!` scattered across the tree.
 

@@ -1,9 +1,11 @@
 ---
 name: lit-hijack
-description: "Port someone else's published technique into your own skill or system, clean-room: capture with provenance, licence gate, source-free spec, isolated build, parity proof, provenance report."
+description: "Port someone else's published technique into your own skill or system, clean-room."
 ---
 
 # Lit Hijack
+
+In one line: Port someone else's published technique into your own skill or system, clean-room: capture with provenance, licence gate, source-free spec, isolated build, parity proof, provenance report.
 
 `lit-hijack` takes a technique someone else published and makes it yours. People share hard-won
 lessons on X, in long articles, in GitHub repos, in gists, blog posts, PDFs and talks. When one of

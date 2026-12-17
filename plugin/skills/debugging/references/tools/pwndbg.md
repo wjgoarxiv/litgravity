@@ -216,8 +216,7 @@ gdb ./target
 ## Phase 9 cleanup specifics
 
 ```bash
-pkill -f 'gdb' || true
-pkill -f 'gdbserver' || true
-rm -f ./core ./core.* ~/core.*
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
+rm -f <core file in the journal>   # older dumps are not yours
 rm -f /tmp/debug-*.gdb
 ```

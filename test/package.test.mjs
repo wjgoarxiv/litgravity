@@ -60,7 +60,7 @@ test('package.json: scoped name, bin target, node floor, test and gate scripts, 
   assert.equal(pkg.bin.litgravity, 'bin/litgravity.mjs');
   assert.ok(existsSync(join(ROOT, pkg.bin.litgravity)));
   assert.equal(pkg.engines.node, '>=20');
-  assert.equal(pkg.scripts.test, 'node --test test/*.test.mjs');
+  assert.equal(pkg.scripts.test, 'node --test --import ./test/support/suite-temp.mjs test/*.test.mjs');
   for (const s of ['check:version', 'scan:legacy-tokens', 'validate', 'sync:lock']) assert.ok(pkg.scripts[s], s);
   assert.equal(JSON.parse(readFileSync(join(PLUGIN, 'plugin.json'), 'utf8')).version, pkg.version);
   assert.deepEqual(pkg.files.slice().sort(), ['CHANGELOG.md', 'LICENSE', 'README.md', 'README_ko-KR.md', 'TRADEMARK.md', 'bin', 'lib', 'plugin']);

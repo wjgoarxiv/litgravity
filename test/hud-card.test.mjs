@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN } from './helpers.mjs';
 import { STATES, scene } from './hud-states.mjs';
-import { PILL_INK, STAGE_STOPS, SUNSET_STOPS, visibleWidth } from '../plugin/hud/render.mjs';
-import { ACCENT, CARD_MIN_HEIGHT, gaugeCells } from '../plugin/hud/card.mjs';
+import { PILL_INK, PILL_STOPS, STAGE_STOPS, brandText, visibleWidth } from '../plugin/hud/render.mjs';
+import { ACCENT, BRAND, CARD_MIN_HEIGHT, contrast, gaugeCells } from '../plugin/hud/card.mjs';
 import { CAPS } from '../plugin/hud/glyphs.mjs';
 import { SCENE_STEP_MS, paintScene } from '../plugin/hud/sunset.mjs';
 
@@ -20,14 +20,14 @@ const rowsOf = (out) => out.split('\n');
 const ART = /[▁▂▃▄▅▆▇█~]/;
 const noTmux = process.platform === 'win32' || spawnSync('tmux', ['-V']).status !== 0;
 
-test('every state is one card: a rounded frame, the mark, the state word, context on the bottom edge, the version', () => {
+test('every state is one card: a rounded frame, the mark, the state word, context on the bottom edge, and no version', () => {
   const words = { ready: 'READY', idle: 'READY', signin: 'READY', ignited: 'GREEN', working: 'GREEN', lanes: 'GREEN', turn: 'YOUR TURN', done: 'DONE', plan: 'WORK', side: 'INTERVIEW', review: 'REVIEW', team: 'ACTIVE', rewind: 'REWIND', warning: 'GREEN', error: 'ERROR' };
   for (const name of NAMES) {
     for (const width of [60, 80, 100, 160]) {
       const rows = rowsOf(strip(scene(name).draw(width)));
       assert.match(rows[0], new RegExp(`^╭─ .🔥 LIT. · .* ${words[name]} [●✦«] ─╮$`), `${name} ${width}: ${rows[0]}`);
-      assert.match(rows.at(-1), /^╰─ .*ctx \d+%.* ─╯$/, `${name} ${width}`);
-      assert.match(rows.at(-1), / v\d+\.\d+\.\d+ ─╯$/);
+      assert.match(rows.at(-1), /^╰─ .*ctx \d+%.*─╯$/, `${name} ${width}`);
+      assert.doesNotMatch(rows.join('\n'), /\bv\d+\.\d+\.\d+/, `${name} ${width}: a card shows no version`);
       for (const row of rows.slice(1, -1)) assert.match(row, /^│ .* │$/, `${name} ${width}`);
     }
   }
@@ -309,9 +309,32 @@ test('colour keeps its meaning: amber while it is your turn, red on an error, ba
   assert.match(scene('working').draw(120), /38;2;255;99;55m42%/);
 });
 
-test('dark ink keeps 4.5:1 on every step of the brand, stage and amber pills', () => {
+test('the brand pill runs the Tokyo Night stops, and every letter on it reads at 4.5:1 or better, on the card and in the row', () => {
+  const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  assert.deepEqual(BRAND.map(hex), ['#7dcfff', '#7aa2f7', '#bb9af7', '#f7768e']);
+  assert.equal(PILL_STOPS, BRAND, 'the row and the card share one set of stops');
+  const letters = (out) => [...out.matchAll(/\u001b\[(?:1;)?38;2;(\d+);(\d+);(\d+)(?:;|m\u001b\[)48;2;(\d+);(\d+);(\d+)m([^\u001b]+)/g)]
+    .flatMap((m) => [...m[7]].map((ch) => ({ ink: m.slice(1, 4).map(Number), ground: m.slice(4, 7).map(Number), ch })))
+    .filter((c) => c.ch.trim() && c.ch !== '🔥');
+  for (const round of [false, true]) {
+    const row = letters(brandText('[🔥LIT v9.8.7]', 'truecolor', round));
+    assert.equal(row.map((c) => c.ch).join(''), 'LITv9.8.7', `round ${round}: each letter on its own cell`);
+    for (const c of row) assert.ok(contrast(c.ink, c.ground) >= 4.5, `${c.ch} on ${c.ground}: ${contrast(c.ink, c.ground).toFixed(2)}:1`);
+  }
+  const plain = brandText('[🔥LIT v9.8.7]', 'truecolor', false);
+  assert.match(plain, /48;2;125;207;255m /, 'starts at #7dcfff');
+  assert.match(plain, /48;2;247;118;142m \u001b\[0m$/, 'ends at #f7768e');
+  for (const name of ['ready', 'working', 'rewind']) {
+    const top = scene(name).draw(120).split('\n')[0];
+    const card = letters(top);
+    assert.equal(card.map((c) => c.ch).join('').slice(0, 3), 'LIT', `${name}: ${JSON.stringify(strip(top))}`);
+    for (const c of card.slice(0, 3)) assert.ok(contrast(c.ink, c.ground) >= 4.5, `${name} ${c.ch}: ${contrast(c.ink, c.ground).toFixed(2)}:1`);
+  }
+});
+
+test('dark ink keeps 4.5:1 on every step of the stage and amber pills', () => {
   const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-  for (const stops of [SUNSET_STOPS, STAGE_STOPS, [[255, 176, 32], [255, 176, 32]]]) {
+  for (const stops of [STAGE_STOPS, [[255, 176, 32], [255, 176, 32]]]) {
     stops.slice(1).forEach((to, s) => {
       for (let k = 0; k <= 8; k += 1) {
         const ground = stops[s].map((v, i) => v + (to[i] - v) * (k / 8));

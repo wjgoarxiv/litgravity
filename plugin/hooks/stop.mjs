@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { run, holdStop, activeRoute, readSession, writeSession, workspaceOf, stateRoot } from './lib/common.mjs';
 import { continuationHold, noteOpenAtAbnormalEnd } from './lib/continuation.mjs';
-import { boundaryProblem, BOUNDARY_HOLDS } from './lib/boundary.mjs';
-import { lastUserRequest } from './lib/transcript.mjs';
+import { takeBoundaryReport } from './lib/boundary.mjs';
+import { lastModelText, lastUserRequest } from './lib/transcript.mjs';
 import { makeBudget, readTranscriptLines, waitingReason } from './lib/rewind/transcripts.mjs';
 import { writeNextStep } from './lib/rewind/next-step.mjs';
 import { uncoveredPaths } from '../skills/lit-plan/scripts/check-plan.mjs';
@@ -11,7 +11,9 @@ import { markLive } from './lib/liveness.mjs';
 import { saveAutoHandoff } from './lib/auto-handoff.mjs';
 import { recordRunEnd } from './lib/shown.mjs';
 import { advisoryCheck } from './lib/goal.mjs';
-import { skippedIds } from './lib/skill-plan.mjs';
+import { autoHandoffHold } from './lib/context-pressure.mjs';
+import { qualityHold } from './lib/quality.mjs';
+import { openIds, planDecisions, settlesByUse, skippedIds } from './lib/skill-plan.mjs';
 
 // The newest plans/*.md written since the route started, as `plans/<name>.md`, or null.
 function planWrittenSince(cwd, since) {
@@ -54,7 +56,21 @@ run((payload) => {
     }
     return settle(payload, r);
   };
-  return finish(decide(payload));
+  const out = decide(payload);
+  // M03: a turn end nothing else holds, at or above the typed auto-handoff threshold, is held once per conversation.
+  if (out?.decision !== 'continue' && (!payload.terminationReason || payload.terminationReason === 'NO_TOOL_CALL')) {
+    let reason = null;
+    try { reason = autoHandoffHold(workspaceOf(payload), payload.conversationId, { running: activeRoute(payload)?.route === 'start-work' }); } catch { reason = null; }
+    if (reason) return finish(holdStop(reason));
+    // Q01, Q02, Q03 (quality.mjs): each counts its hold first and holds at most twice per prompt.
+    try {
+      const state = readSession(payload);
+      const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? 'turn';
+      reason = qualityHold(payload, { route: state && !state.corrupt ? state.route : null, turn, lastReply: lastModelText(payload.transcriptPath) ?? '' });
+    } catch { reason = null; }
+    if (reason) return finish(holdStop(reason));
+  }
+  return finish(out);
 });
 
 // A goal LitGravity armed is checked at every normal turn end (advisory: agy's own /goal is not reachable from a hook).
@@ -82,8 +98,11 @@ function skillPlanGate(payload) {
     plan = { ...plan, turn, waitedTurn: undefined };
   }
   const lines = readTranscriptLines(payload.transcriptPath, makeBudget(WAIT_READ_BYTES), { head: 0, tail: WAIT_READ_BYTES });
-  const skipped = [...new Set([...(plan.skipped ?? []), ...skippedIds(lines)])];
-  const pending = plan.ids.filter((id) => !(plan.read ?? []).includes(id) && !skipped.includes(id));
+  const skipped = [...new Set([...(plan.skipped ?? []), ...skippedIds(lines), ...planDecisions(lines).skipped])];
+  // A `Skills: <id> use` line settles its id as a read does: `use` means following the core the plan carried.
+  // A cored companion the first-write reminder named is not asked for again: reading the whole skill after the work
+  // is done only costs a turn.
+  const pending = openIds({ ...plan, skipped }, lines).filter((id) => plan.remindedTurn === undefined || !settlesByUse(id));
   if (!pending.length) {
     writeSession(payload, { ...state, skillPlan: null });
     return null;
@@ -94,7 +113,8 @@ function skillPlanGate(payload) {
     return null;
   }
   writeSession(payload, { ...state, skillPlan: { ...plan, skipped, heldTurn: turn } });
-  return holdStop(`LitGravity skill plan: ${pending.join(', ')} ${pending.length === 1 ? 'is' : 'are'} planned for this request but neither read nor skipped. For each one, read its SKILL.md with read_file now and use it, or write \`SKIP <id>: <reason>\` in your reply when this request does not need it; then end the turn.`);
+  const core = pending.some(settlesByUse) ? ' write `Skills: <id> use` when you followed its core,' : '';
+  return holdStop(`LitGravity skill plan: ${pending.join(', ')} ${pending.length === 1 ? 'is' : 'are'} planned for this request but not settled. For each one, read its SKILL.md with read_file now and use it,${core} or write \`SKIP <id>: <reason>\` in your reply when this request does not need it; then end the turn.`);
 }
 
 function decide(payload) {
@@ -115,14 +135,8 @@ function routeDecision(payload) {
   if (!state) return {};
   const request = lastUserRequest(payload.transcriptPath);
   const turn = request?.stepIndex ?? state.turnId ?? 'turn';
-  const problem = state.corrupt ? null : boundaryProblem(payload, state.route);
-  if (problem) {
-    const used = state.boundaryTurn === state.turnId ? state.boundaryHolds ?? 0 : 0;
-    if (used < BOUNDARY_HOLDS) {
-      writeSession(payload, { ...state, boundaryTurn: state.turnId, boundaryHolds: used + 1 });
-      return holdStop(problem.message);
-    }
-  }
+  const problem = state.corrupt ? null : takeBoundaryReport(payload, state);
+  if (problem) return holdStop(problem.message);
   if (state.route !== 'lit-plan') {
     const reason = continuationHold(payload, state, request?.text, turn);
     return reason ? holdStop(reason) : {};
@@ -137,11 +151,13 @@ function routeDecision(payload) {
     }
   }
   if (plan) {
-    // A saved plan arms `go`: the same conversation can start it with one word within 30 minutes.
+    // A saved plan arms `go`: the same conversation can start it with one word within 2 hours.
     writeNextStep(stateRoot(), payload.conversationId, { kind: 'start-plan', target: { plan } });
     return {};
   }
   if (state.stopHeldFor === turn) return {};
+  // A planning turn that waits on the user (a question, a BLOCKED report) has no plan to write yet.
+  if (waitingReason(readTranscriptLines(payload.transcriptPath, makeBudget(WAIT_READ_BYTES), { head: 0, tail: WAIT_READ_BYTES }))) return {};
   writeSession(payload, { ...state, stopHeldFor: turn });
   return holdStop('LitGravity lit-plan gate: this planning turn has no plan file yet. Write the plan to plans/<slug>.md (task rows as "- [ ] N. <title>"), then end the turn and point the user to `lit start`.');
 }

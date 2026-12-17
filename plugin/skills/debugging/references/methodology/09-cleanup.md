@@ -12,12 +12,12 @@ Open the journal's "Artifacts to revert" list. Walk it top to bottom. Check a bo
 
 ### Standard revert operations
 
-Most sessions create some mix of these artifacts. The commands below are the defaults; your journal holds the exact commands for this session. Run them through `run_command`.
+Most sessions create some mix of these artifacts. The commands below show the form; run them only for files and processes the journal lists as made in this session, by exact path or PID. Run them through `run_command`.
 
 ```bash
 # --- Temporary source edits (instrumentation statements, debug prints) ---
-git checkout <file>                              # reverts only that file
-git diff <file>                                  # verify clean
+# Delete each journaled line with the edit tool; a whole-file git checkout would drop the fix and the user's own edits too.
+git diff <file>                                  # no probe line is left
 
 # --- Long-running debug sessions started with run_command / tmux ---
 # End the long-running run_command you journaled, then confirm its port is free.
@@ -25,16 +25,11 @@ tmux kill-session -t <session-name>              # if you used tmux
 tmux ls                                          # confirm gone
 
 # --- Temp fixtures / scratch scripts ---
-rm -f /tmp/debug-*.*
-ls /tmp/debug-*.* 2>/dev/null                    # confirm gone (ls returns non-zero when no match)
+rm -f /tmp/debug-<slug>.<ext>                    # each file by its journaled name
+ls /tmp/debug-<slug>.* 2>/dev/null               # confirm gone (ls returns non-zero when no match)
 
 # --- Background processes (debugger-attached runtimes) ---
-pkill -f 'node --inspect' || true
-pkill -f 'python -m pdb' || true
-pkill -f 'debugpy' || true
-pkill -f 'dlv' || true
-pkill -f 'gdb' || true
-pkill -f 'lldb' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 
 # --- Debug-relevant ports confirmed free ---
 lsof -iTCP:9229 -sTCP:LISTEN -nP 2>/dev/null     # Node inspector default
@@ -52,10 +47,10 @@ unset DEBUG
 # rm -rf ~/ghidra-projects/debug-scratch
 
 # --- Core dumps from debugging (if any) ---
-rm -f ./core ./core.* ~/core.*
+rm -f <core file in the journal>                 # older dumps are not yours
 
-# --- Playwright trace files ---
-rm -rf playwright-report/ test-results/
+# --- Playwright trace files (only folders this session created) ---
+rm -rf <report or results folder in the journal>
 ```
 
 ### The verify command

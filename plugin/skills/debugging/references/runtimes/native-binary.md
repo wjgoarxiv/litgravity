@@ -382,13 +382,12 @@ For a third-party binary where none of the above fits, the "fix" is a high-quali
 ## Phase 9 cleanup specifics
 
 ```bash
-pkill -f 'gdb' || true
-pkill -f 'lldb' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 
 ls -la ~/ghidra-projects/ 2>/dev/null
 # rm -rf ~/ghidra-projects/debug-scratch         # only if the journal says to
 
-rm -f ./core ./core.* ~/core.*
+rm -f <core file in the journal>          # older dumps are not yours
 rm -f trace.out ltrace.out
 # Binary patch (Option B): restore the original bytes from the journal:
 # printf '<original-bytes>' | dd of=./target bs=1 seek=<offset> conv=notrunc
@@ -399,7 +398,7 @@ rm -f /tmp/debug-*.bin /tmp/debug-*.strace /tmp/debug-*.ltrace
   networksetup -setwebproxystate "$SERVICE" off 2>/dev/null
   networksetup -setsecurewebproxystate "$SERVICE" off 2>/dev/null
 }
-pkill -f 'mitmproxy' 2>/dev/null
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 rm -f /tmp/*-shim.dylib
 rm -f /tmp/*-strings*.txt                 # may contain secrets
 scutil --dns | head -20                   # confirm resolution returned to normal

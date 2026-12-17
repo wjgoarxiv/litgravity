@@ -10,7 +10,8 @@
 //
 // The line is {"ts","kind","text","path"?} appended to .litgravity/ledger/<id>.jsonl in the workspace root: the
 // --workspace folder, else the nearest folder at or above this one that holds the ledger. A park line sets a step aside instead of running it:
-// {"ts","kind":"park","command","cwd","row"?,"text"?}, with cwd made absolute; the Stop hook sorts it into the run's inbox at
+// {"ts","kind":"park","command","cwd","targets","row"?,"text"?}, with cwd made absolute and targets the files the step names
+// as they stand at park time; the Stop hook sorts it into the run's inbox at
 // the next turn end. Refuses a symlinked .litgravity or ledger folder, and a workspace inside the plugin's own install folder. Exit 0 prints the file written, exit 2 is a
 // usage error.
 
@@ -18,6 +19,7 @@ import { appendFileSync, existsSync, lstatSync, mkdirSync, statSync } from 'node
 import { dirname, join, resolve } from 'node:path';
 import { insideInstallFolder } from '../../../hooks/lib/common.mjs';
 import { maskSecrets } from '../../../hooks/lib/redact.mjs';
+import { parkedTargets } from '../../../hooks/lib/steps.mjs';
 
 const KINDS = new Set(['note', 'evidence', 'decision', 'park']);
 const flags = new Map();
@@ -56,8 +58,10 @@ if (kind !== 'park' && (!text || text.length > 4000)) {
 }
 
 // A secret in a parked step never reaches the ledger file: it is written masked, and the Stop hook holds a masked step.
+// `targets` are the files the step names as they stand now; an answer drops the step if one changed before it runs.
+const parkCwd = resolve(flags.get('cwd') ?? process.cwd());
 const entry = kind === 'park'
-  ? { ts: new Date().toISOString(), kind, command: maskSecrets(command).text, cwd: resolve(flags.get('cwd') ?? process.cwd()), ...(flags.has('row') ? { row: flags.get('row') } : {}), ...(text ? { text: text.slice(0, 4000) } : {}) }
+  ? { ts: new Date().toISOString(), kind, command: maskSecrets(command).text, cwd: parkCwd, targets: parkedTargets(command, parkCwd), ...(flags.has('row') ? { row: flags.get('row') } : {}), ...(text ? { text: text.slice(0, 4000) } : {}) }
   : { ts: new Date().toISOString(), kind, text };
 if (flags.has('path')) entry.path = flags.get('path');
 

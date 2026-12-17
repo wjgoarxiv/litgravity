@@ -1,9 +1,11 @@
 ---
 name: rules
-description: "Explain which rules, AGENTS.md files and skills agy loads, in what order, and how to settle conflicts. Use when guidance seems ignored or two sources disagree."
+description: "Which rules, AGENTS.md files and skills agy loads, in what order. Use when guidance seems ignored."
 ---
 
 # Rules
+
+In one line: Explain which rules, AGENTS.md files and skills agy loads, in what order, and how to settle conflicts. Use when guidance seems ignored or two sources disagree.
 
 Every agy session starts with guidance the user did not type into the prompt: global rule files, workspace instruction files, the rules and skills of enabled plugins, built-in skills, and the LitGravity session context. This skill inspects that guidance, explains what loads, in what precedence and which budget cuts what, and then applies the rules that actually cover the path being changed. It is an inspection and conformance skill. It edits a user's rule file only when the user asks for that edit by name.
 

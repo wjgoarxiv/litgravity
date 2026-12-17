@@ -1,9 +1,11 @@
 ---
 name: autoconference
-description: "Run one budgeted research conference: parallel researcher children, adversarial review, synthesis; plus plan, resume, analyze, debate, survey and ship modes."
+description: "Budgeted research conference: parallel researchers, adversarial review, synthesis."
 ---
 
 # autoconference
+
+In one line: Run one budgeted research conference: parallel researcher children, adversarial review, synthesis; plus plan, resume, analyze, debate, survey and ship modes.
 
 A conference puts several independent researcher children on one goal, makes every claim they bring back face a separate adversarial reviewer, and then synthesizes what survived into one result. It earns its cost where a single loop grades its own work too kindly (Goodhart's law), where the search space splits cleanly into regions, and where several validated partial insights combine into something no single lane reaches. The root conversation is the Conference Chair. It holds the budget, the conference ledger, the order of events, every shared file and every approval. Researchers, the session summarizer, the reviewer and the synthesizer are real children started with `invoke_subagent`. One context speaking in several voices is role-play, and this skill never reports role-play as a conference.
 

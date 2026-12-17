@@ -1,9 +1,11 @@
 ---
 name: refactor
-description: "Restructure code with behavior unchanged: pin it with tests, move in small verified steps, keep public contracts."
+description: "Restructure code with behavior unchanged, pinned by tests."
 ---
 
 # refactor
+
+In one line: Restructure code with behavior unchanged: pin it with tests, move in small verified steps, keep public contracts.
 
 A refactor changes how code is arranged and leaves what it does exactly as it was. The proof is a set of tests that pass before the first move and after the last, plus the real surface behaving identically. When behavior changes on purpose, the work is a feature or a bug fix with its own failing test, its own acceptance criteria and its own diff.
 

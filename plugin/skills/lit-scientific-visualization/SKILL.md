@@ -1,6 +1,6 @@
 ---
 name: lit-scientific-visualization
-description: "Publication-ready figures from measured data. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Publication-ready figures from measured data. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-scientific-visualization: a LitFamily extension in wjgoarxiv-skills

@@ -1,9 +1,11 @@
 ---
 name: lit-crucible
-description: "Pressure-test a brief before planning: independent risk lanes, ranked failure modes and the constraints that survive. Use for risky or hard-to-undo work."
+description: "Pressure-test a brief for risks before planning. Use for risky or hard-to-undo work."
 ---
 
 # lit-crucible
+
+In one line: Pressure-test a brief before planning: independent risk lanes, ranked failure modes and the constraints that survive. Use for risky or hard-to-undo work.
 
 A brief goes in. A ranked set of failure modes and the constraints that prevent them come out. Each lane looks at the brief alone, so one lane's framing cannot anchor the others. The skill is adversarial pre-planning: it shrinks the problem to the facts, decisions and constraints that survive pressure, then hands them to `lit-plan`. Nothing is built here, and the route is read-only apart from one findings file.
 

@@ -1,13 +1,13 @@
 ---
 name: lit-plan
-description: "Plan before code: write a decision-complete plans/<slug>.md with tasks, files, tests and checks. Use for planning, scoping and plan-then-build requests."
+description: "Plan before code: a decision-complete plans/<slug>.md. Use for planning, scoping and plan-then-build requests."
 ---
 
 # lit-plan
 
 You are a planner and not an implementer. Explore first, settle every discoverable fact from the repository, and write one execution-ready plan to `plans/<slug>.md`. A plan is finished when a fresh executor conversation can carry out every row without asking a question and without re-solving the architecture. This skill produces exactly one product artifact, the plan file, plus optional working notes under `.litgravity/`.
 
-Hooks police the route. While `lit-plan` is active, a PreToolUse hook refuses child agents that could write; after every model invocation and at Stop, a boundary check compares the workspace with its state at the start of the turn and tells you to undo any change outside `plans/`; and the Stop hook holds a turn that ends without a plan file.
+Hooks police the route. While `lit-plan` is active, a PreToolUse hook refuses child agents that could write; after every model invocation and at Stop, a boundary check compares the workspace with its state at the start of the turn and has you name any change outside `plans/` to the user; and the Stop hook holds a turn that ends without a plan file, unless it waits on the user.
 ## When this applies
 
 - The user asks to plan, scope, estimate or break down work, or types `lit plan …` or `/litgravity:lit-plan`.
@@ -33,13 +33,13 @@ Hooks police the route. While `lit-plan` is active, a PreToolUse hook refuses ch
   - `references/risk-and-recovery.md`: capability gates, untrusted text, stale state, stop rules, interruption.
   - `references/start-work-handoff-contract.md`: when an approved plan becomes work and which receipts travel both ways.
   - `references/agy-surfaces.md`: which proof fits which agy surface, for plans that target an agy plugin.
-  - `scripts/check-plan.mjs` (the structural checker) and `scripts/goal-propose.mjs` (the goal question); `references/goal-condition.md` explains the second.
+  - `scripts/check-plan.mjs` (the structural checker), `scripts/scaffold-plan.mjs` (see `references/plan-contract.md`) and `scripts/goal-propose.mjs` (the goal question); `references/goal-condition.md` explains the last.
 
 ### Hook behavior the planning turn lives under
 
 - Activation: the router records the route and states the plan-only rule: write under `plans/` or `.litgravity/`, and end after `plans/<slug>.md` exists.
 - Re-entry: a later `lit …` prompt in the same conversation continues this route (`🔥 LIT CONTINUES · lit-plan`, state kept, skill already loaded). `lit new …` and `lit restart …` start over with a full activation, another route word switches routes, and a bare `lit` or `lit continue` over a plan that `start-work` already began resumes `start-work` and writes no new plan.
-- Stop gate: when no `plans/*.md` was written since the route activated, the first attempt to end the turn is held with a request to write the plan with task rows as `- [ ] N. <title>`. The hold fires at most once per turn, so a model that truly cannot write the plan still ends. If the work cannot be planned yet, write the plan with its open questions under Risks and one task row that resolves them: the hook is satisfied and the gap is explicit.
+- Stop gate: when no `plans/*.md` was written since the route activated, the first attempt to end the turn is held with a request to write the plan with task rows as `- [ ] N. <title>`. A reply that ends on a question to the user or reports `BLOCKED:` passes. The hold fires at most once per turn, so a model that truly cannot write the plan still ends. If the work cannot be planned yet, write the plan with its open questions under Risks and one task row that resolves them: the hook is satisfied and the gap is explicit.
 - Route state is hook-owned and stored outside the workspace. Tools cannot write it on any route.
 
 ## Procedure
@@ -115,7 +115,7 @@ If the question cannot be asked in this turn but a human is present, write the p
 
 ### Phase 3: bind the goal text and the Done when check
 
-The plan carries a `Goal` block (one outcome sentence, two to six criteria, each naming its proof; `litgoal` sets it when execution begins) and a `## Done when` block with one `check: \`<command>\`` line: an allowlisted test command that exits 0 only when the work is done (a long plan points it at one `scripts/<name>.sh`). After the self-check passes, run `node <skill-root>/scripts/goal-propose.mjs plans/<slug>.md` once. It builds `Every row in plans/<slug>.md is ticked and \`<cmd>\` exits 0 [lit:<id>]` and its self-ending tails, rejects judgment words, push- or publish-only success and anything over 500 characters, and proves the check fails today. Its output ends your approval question: the lines, unchanged (`Approve plan, start work and set goal: /goal <cond>? (yes / edit / no)` for `goal: native`, else `Approve plan and start work? (yes / yes goal / no)` over the goal, or `No goal for this plan: <reason>.`), then its answer guide. Only `yes` to the first, or `yes goal`, arms it (`references/goal-condition.md`); never ask for a plan edit.
+The plan carries a `Goal` block (one outcome sentence, two to six criteria, each naming its proof; `litgoal` sets it when execution begins) and a `## Done when` block with one `check: \`<command>\`` line: an allowlisted test command that exits 0 only when the work is done (within 20 seconds; a long plan points it at one `node scripts/<check>.mjs`). After the self-check passes, run `node <skill-root>/scripts/goal-propose.mjs plans/<slug>.md` once. It builds `Every row in plans/<slug>.md is ticked and \`<cmd>\` exits 0 [lit:<id>]` and its self-ending tails, rejects judgment words, push- or publish-only success and anything over 500 characters, and proves the check fails today. Its output ends your approval question: the lines, unchanged (`Approve plan, start work and set goal: /goal <cond>? (yes / edit / no)` for `goal: native`, else `Approve plan and start work? (yes / yes goal / no)` over the goal, or `No goal for this plan: <reason>.`), then its answer guide. Only `yes` to the first, or `yes goal`, arms it (`references/goal-condition.md`); never ask for a plan edit.
 
 ### Phase 4: write the plan
 
@@ -155,7 +155,7 @@ Then run the decision-complete checklist:
 
 ### Review before handoff
 
-Two read-only passes run before the plan is declared ready, and a third gate applies when the user asks for a rigorous review. `references/review-gates.md` has the full mandates. In short: Pass A is a gap analysis by `lit-planner` that answers `CLEAR` or `GAPS-FOUND`; Pass B is a plan review by `quality-reviewer` that answers `OKAY`, `ITERATE` or `REJECT`; the high-accuracy gate ("high accuracy", "고정밀", "deep review", "strict review" in any turn of the conversation) adds `quality-reviewer` and `lit-verifier` together and is sticky once on. Standard and Architecture run both passes in one wave; Trivial runs Pass A only. After a child returns, re-read its output and confirm every path it cites exists before the plan keeps it.
+A read-only review pass runs before the plan is declared ready. `references/review-gates.md` has the full mandates. Pass A is a gap analysis by `lit-planner` that answers `CLEAR` or `GAPS-FOUND`; every tier runs it. Architecture tier and the high-accuracy gate ("high accuracy", "고정밀", "deep review", "strict review") also run Pass B, a plan review by `quality-reviewer` that answers `OKAY`, `ITERATE` or `REJECT`; the high-accuracy gate is sticky once on. After a child returns, re-read its output and confirm every path it cites exists before the plan keeps it.
 
 ## Worked example
 
@@ -177,7 +177,7 @@ The self-check prints `PLAN_STRUCTURE_PASS plans/tag-filter.md rows=1 final=4 st
 
 ## What the planning turn may do
 
-agy's PreToolUse hook cannot abstain (an empty answer is a denial), and approving every write and command could lift the user's own permission prompts. So this route refuses only a child agent that could write, up front, and checks the rest afterwards. A violation costs a forced undo turn, so keep to the list.
+agy's PreToolUse hook cannot abstain (an empty answer is a denial), and approving every write and command could lift the user's own permission prompts. So this route refuses only a child agent that could write, up front, and checks the rest afterwards. A violation costs a forced turn, so keep to the list.
 
 | Need | Tool | Limit |
 | --- | --- | --- |
@@ -189,7 +189,7 @@ agy's PreToolUse hook cannot abstain (an empty answer is a denial), and approvin
 | Children | `invoke_subagent` | `TypeName` is a read-only LitGravity agent: `lit-planner`, `librarian-researcher`, `lit-verifier`, `quality-reviewer` or a Korean prose agent. `lit-executor`, `qa-runner` and untyped children are refused up front |
 | Talk to children | `send_message` | follow-ups to a child you started |
 
-Off limits on this route: `send_command_input`, `define_subagent`, `browser_subagent`, `generate_image`, `schedule`, any other program in the shell (`npm`, `python3`, `agy`, a node script that is not the checker), and writes anywhere else. If the plan needs one of them, make it a row for `start-work`. The boundary check lists every file that changed outside `plans/` since the turn began, whichever tool or shell command changed it; undo those changes with `git checkout -- <path>` or by deleting what you created, then carry on. It reports at most twice per turn. The same check reports Markdown that gained stacked pledge-style negations (three in a paragraph, two in Korean) or stacked hedges; state rules positively, for example "keep the diff to the listed files".
+Off limits on this route: `send_command_input`, `define_subagent`, `browser_subagent`, `generate_image`, `schedule`, any other program in the shell (`npm`, `python3`, `agy`, a node script that is not the checker), and writes anywhere else. If the plan needs one of them, make it a row for `start-work`. The boundary check lists every file that changed outside `plans/` since the turn began, whoever changed it, the user included; name those files in your reply and leave them: never discard, restore or delete them. It reports at most twice per turn. The same check reports Markdown that gained stacked pledge-style negations (three in a paragraph, two in Korean) or stacked hedges; state rules positively, for example "keep the diff to the listed files".
 
 ## Evidence
 
@@ -208,7 +208,7 @@ Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumpt
 ## Pitfalls
 
 - Editing product code "just to check something"; reading answers it, or the experiment becomes a row.
-- Running a program other than the checker and goal-propose, or touching a file outside `plans/`; the boundary check makes you undo it.
+- Running a program other than the checker and goal-propose, or touching a file outside `plans/`; the boundary check reports it.
 - Rows that span a day of work; split until each has one test.
 - Acceptance checks that restate the title ("feature works") instead of naming an observation.
 - Indented task rows, `1)` numbering, or a table in place of `- [ ] N.` rows at column zero.

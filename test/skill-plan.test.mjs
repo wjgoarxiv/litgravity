@@ -69,7 +69,7 @@ test('R6f an English clause is a refusal only when a deliverable follows the neg
 test('planned skills are required: the block says to read each SKILL.md or write SKIP <id>: <reason>', () => {
   const text = skillPlanContext(plan('lit make a 10-slide deck and plot the latency chart'), { env: sandbox().env });
   assert.match(text, /lit-loop is the base loop/);
-  assert.match(text, /Every planned skill is required: read its SKILL\.md with read_file when its part of the work starts, or write `SKIP <id>: <reason>` in your reply/);
+  assert.match(text, /Settle each planned skill once: follow its core below when the `Skills:` line names it \(that line settles it\), else read its SKILL\.md with read_file when its part of the work starts, or write `SKIP <id>: <reason>` in your reply/);
   assert.doesNotMatch(text, /not orders/);
 });
 

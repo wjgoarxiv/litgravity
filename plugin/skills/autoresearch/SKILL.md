@@ -1,9 +1,11 @@
 ---
 name: autoresearch
-description: "Runs a bounded experiment loop under an approved budget: one change per iteration, scored by a declared metric or evaluator, kept or reverted, logged; ten modes."
+description: "Bounded experiment loop under a budget: one change per iteration, scored, kept or reverted."
 ---
 
 # autoresearch
+
+In one line: Runs a bounded experiment loop under an approved budget: one change per iteration, scored by a declared metric or evaluator, kept or reverted, logged; ten modes.
 
 A measured loop for work where a number has to move and the way to move it is trial and error. Each iteration changes one thing, the declared evaluator scores it, the change stays when the score beats the best kept result by more than the noise, and it is reverted otherwise. Every trial, kept or reverted, lands in a results table under `.litgravity/evidence/<slug>/autoresearch/`. The loop runs inside a budget the user approved before iteration one, and it ends on that budget, on a plateau it cannot break, on the target, or on the user's word. The idea follows Karpathy's autoresearch, widened from model training to anything with a score: runtime, test counts, bundle size, prompt quality judged by a script, lint totals, memory peaks.
 

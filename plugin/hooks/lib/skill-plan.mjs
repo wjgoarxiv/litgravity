@@ -14,7 +14,9 @@ import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { PLUGIN_ROOT } from './common.mjs';
+import { SHELL_TOOLS, isWriteCall } from './policy.mjs';
 import { MOVED_SKILLS, SKILL_IDS, SKILL_ROUTES, companionIntents, extensionCommand } from './routes.mjs';
+import { SKILL_CORES, coredIds, coresFor } from './skill-cores.mjs';
 
 export const PLAN_MAX_COMPANIONS = 8;
 export const PLAN_MAX_BYTES = 3000;
@@ -163,8 +165,9 @@ export const buildSkillPlan = (hit, { env = process.env, workspace = null, maxBy
     return { id, moved, family: MOVED_SKILLS[id] ?? null, path: moved ? copy : join(PLUGIN_ROOT, 'skills', id, 'SKILL.md'), installed: moved ? Boolean(copy) : true };
   });
   const plan = { entries, dropped, forced: Boolean(forced), unknown: forced?.unknown ?? [], readOnly };
-  // The block must fit: the catalog goes first, then companions from the end. The lead is never cut.
-  const fits = () => Buffer.byteLength(skillPlanContext(plan, { env, workspace })) <= maxBytes;
+  // The block must fit: the catalog goes first, then companions from the end. The lead is never cut. The cores have
+  // their own limit (CORES_MAX_BYTES) and are left out of this measure, so a core never pushes a companion out.
+  const fits = () => Buffer.byteLength(skillPlanContext(plan, { env, workspace, cores: false })) <= maxBytes;
   if (!fits()) plan.noCatalog = true;
   while (!fits() && plan.entries.length > 1) {
     const cut = plan.entries.pop();
@@ -192,8 +195,19 @@ const catalogLines = (plan, env, workspace) => {
     .map((id) => `${id} — ${WHEN.get(id)}`);
 };
 
+/** The companions whose working core rides in the plan block (skill-cores.mjs); a moved skill has none. */
+export const coredCompanions = (plan) => coredIds((plan?.entries ?? []).slice(1).filter((entry) => !entry.moved).map(({ id }) => id));
+
+// `Skills: <id> use` means following the core the plan block carried, so it settles only a skill that has one here.
+// review-work's lanes need the skill itself and a moved skill has no core: both still need a read or a SKIP line.
+export const settlesByUse = (id) => id !== 'review-work' && !MOVED_SKILLS[id] && Object.hasOwn(SKILL_CORES, id);
+
+// One decision line per turn, before the first file change. PostToolUse notes a change made while one is open, and
+// the next PreInvocation reminds the model once; the Stop check counts the line as settled.
+const decisionText = (ids) => `Before the first file change, write one line \`Skills: ${ids.map((id) => `${id} use`).join(' | ')}\` (or \`<id> skip: <reason>\` for one that does not fit). \`use\` means following its core below. Reading and checks may come first.`;
+
 /** The model-facing block: fixed text around the plan. Nothing from the prompt is echoed. */
-export const skillPlanContext = (plan, { env = process.env, workspace = null } = {}) => {
+export const skillPlanContext = (plan, { env = process.env, workspace = null, cores = true } = {}) => {
   const lines = [skillPlanLine(plan)];
   if (plan.forced) {
     lines.push('The user named this plan with `lit +…`: keep it exactly, add nothing and drop nothing.');
@@ -202,11 +216,15 @@ export const skillPlanContext = (plan, { env = process.env, workspace = null } =
     lines.push(`${plan.entries[0].id === 'lit-loop' ? 'lit-loop is the base loop and leads; every skill after it joins this request.' : `${plan.entries[0].id} leads; every skill after it joins this request.`}${plan.noCatalog ? '' : ' Add at most one skill from the catalog below when the work clearly needs it.'}`);
   }
   for (const { id, why } of plan.dropped) lines.push(`Left out: ${id} (${why}).`);
-  lines.push('State the final plan on the line right after the ignition line, in the same `Skill plan: 1 … → 2 …` form. Every planned skill is required: read its SKILL.md with read_file when its part of the work starts, or write `SKIP <id>: <reason>` in your reply when this request does not need it. Never read them all up front. A skill marked not installed is not read: give its install command once, write its SKIP line and carry on without it.');
+  lines.push('State the final plan on the line right after the ignition line, in the same `Skill plan: 1 … → 2 …` form. Settle each planned skill once: follow its core below when the `Skills:` line names it (that line settles it), else read its SKILL.md with read_file when its part of the work starts, or write `SKIP <id>: <reason>` in your reply when this request does not need it. A skill marked not installed is not read: give its install command once and carry on without it.');
   const paths = plan.entries.slice(1).filter((entry) => entry.installed).map((entry) => `${entry.id}: ${entry.path}`);
   if (paths.length) lines.push(`Companion files: ${paths.join('; ')}.`);
   const catalog = plan.forced || plan.noCatalog ? [] : catalogLines(plan, env, workspace);
   if (catalog.length) lines.push(`Catalog (installed here): ${catalog.join('; ')}.`);
+  const cored = cores ? coredCompanions(plan) : [];
+  const blocks = coresFor(cored);
+  const usable = cored.slice(0, blocks.length).filter(settlesByUse);
+  if (blocks.length) lines.push(...(usable.length ? [decisionText(usable)] : []), ...blocks);
   return lines.join('\n');
 };
 
@@ -219,8 +237,8 @@ export const skillPlanIds = (plan) => (plan ? plan.entries.map(({ id }) => id) :
 // a read of its plugin stub never counts.
 const PLUGIN_ROOTS = [...new Set([PLUGIN_ROOT, (() => { try { return realpathSync(PLUGIN_ROOT); } catch { return PLUGIN_ROOT; } })()])];
 
-/** The ids a plan requires to be read or skipped: every companion after the lead. */
-export const requiredIds = (plan) => (plan ? plan.entries.slice(1).map(({ id }) => id) : []);
+/** The ids a plan requires to be read or skipped: every companion after the lead that is installed, so can be read. */
+export const requiredIds = (plan) => (plan ? plan.entries.slice(1).filter((entry) => entry.installed).map(({ id }) => id) : []);
 
 /** The planned id that a read of this absolute path loads, or null. */
 export const plannedRead = (path, ids, { env = process.env, workspace = null } = {}) => {
@@ -238,4 +256,51 @@ export const skippedIds = (lines) => {
   const from = lines.findLastIndex((l) => l?.type === 'USER_INPUT');
   return [...new Set(lines.slice(from + 1).filter((l) => l?.type === 'PLANNER_RESPONSE' && typeof l.content === 'string')
     .flatMap((l) => [...l.content.matchAll(SKIP_LINE)].map((m) => m[1])))];
+};
+
+// The decision line: `Skills: debugging use | refactor skip: <reason>`, markdown and a `litgravity:` prefix allowed.
+const DECISION_LINE = /^[\s>*-]*[`*_]{0,3}Skills:[`*_]{0,3}[ \t]*(.+)$/gmu;
+const DECISION_ENTRY = /^[`*_]{0,3}(?:litgravity:)?([a-z0-9][a-z0-9-]*)[`*_]{0,3}[ \t]+(use|skip)\b/u;
+
+/** The ids the replies after the newest prompt decided with a `Skills:` line, and which of them were skips. */
+export const planDecisions = (lines) => {
+  const decided = new Set();
+  const skipped = new Set();
+  if (!Array.isArray(lines)) return { decided: [], skipped: [] };
+  const from = lines.findLastIndex((l) => l?.type === 'USER_INPUT');
+  for (const step of lines.slice(from + 1)) {
+    if (step?.type !== 'PLANNER_RESPONSE' || typeof step.content !== 'string') continue;
+    for (const line of step.content.matchAll(DECISION_LINE)) {
+      for (const entry of line[1].split(/[|;]/u)) {
+        const found = DECISION_ENTRY.exec(entry.trim());
+        if (!found) continue;
+        decided.add(found[1]);
+        if (found[2] === 'skip') skipped.add(found[1]);
+      }
+    }
+  }
+  return { decided: [...decided], skipped: [...skipped] };
+};
+
+/** The planned ids still open after the transcript's reads, SKIP lines and `Skills:` decisions. */
+export const openIds = (plan, lines) => {
+  const { decided } = planDecisions(lines);
+  const settled = new Set([...(plan?.read ?? []), ...(plan?.skipped ?? []), ...skippedIds(lines), ...decided.filter(settlesByUse)]);
+  return (plan?.ids ?? []).filter((id) => !settled.has(id));
+};
+
+// A shell line that changes files: in-place edits, moves, copies, removals, patches and any redirect into a file. A
+// redirect into /dev/null or onto another stream is not a change.
+const EDITING_SHELL = /(?:^|[\s;&|(])(?:sed\s+(?:-[A-Za-z]*\s+)*-i|perl\s+-[a-z]*i|tee\b|mv\b|cp\b|rm\b|patch\b|truncate\b|git\s+(?:apply|checkout\s+--|restore)\b)|>{1,2}\s*[^\s&>]/u;
+
+/** Whether a tool call may change files: a write tool by name or arguments, or an editing shell line. */
+export const editsFiles = (tool, args) => {
+  if (typeof tool !== 'string' || !tool) return false;
+  if (SHELL_TOOLS.has(tool)) {
+    const line = typeof args?.CommandLine === 'string' ? args.CommandLine : '';
+    // Quoted text is data: `grep "=>"` or `--format="%h -> %s"` writes nothing.
+    const unquoted = line.replace(/'[^']*'|"(?:\\.|[^"\\])*"/gu, "''");
+    return EDITING_SHELL.test(unquoted.replace(/[12]?>{1,2}\s*\/dev\/null|[12]?>&[12]/gu, ' '));
+  }
+  return isWriteCall(tool, args ?? {});
 };

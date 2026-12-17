@@ -117,6 +117,7 @@ const actionTarget = (args) => {
 const WAITING_TEXT = /[?？]\s*$|`?lit approve`?|`?lit deny`?|승인해\s*주|확인해\s*주|괜찮을까요|할까요/iu;
 const APPROVAL_TEXT = /`?lit approve`?|`?lit deny`?|승인해\s*주/iu;
 const BLOCKED_TEXT = /^\s*BLOCKED\b/mu;
+const WAITING_USER_TEXT = /^\s*WAITING-ON-USER\s*:/mu;
 
 // Why the newest turn ends waiting on the user, read from the steps after the last prompt: `question` when it called
 // ask_question, `BLOCKED` for a blocked report, `approve` when it asks for a typed approval, `asked` for any other
@@ -134,6 +135,7 @@ export const waitingReason = (lines) => {
   if (asked) return 'question';
   if (!text) return null;
   const tail = text.slice(-400);
+  if (WAITING_USER_TEXT.test(text)) return 'waiting on you';
   if (BLOCKED_TEXT.test(text)) return 'BLOCKED';
   if (APPROVAL_TEXT.test(tail)) return 'approve';
   return WAITING_TEXT.test(tail) ? 'asked' : null;

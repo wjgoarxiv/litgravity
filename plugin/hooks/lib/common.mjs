@@ -3,6 +3,7 @@ import { join, dirname, resolve, basename, isAbsolute, relative } from 'node:pat
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { withFileLock } from './file-lock.mjs';
 
 export const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STDIN_LIMIT = 4 * 1024 * 1024;
@@ -60,7 +61,9 @@ export function run(main, fallback = {}) {
 export const inject = (text) => ({ injectSteps: [{ ephemeralMessage: text }] });
 export const injectSystem = (text) => ({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
 export const holdStop = (reason) => ({ decision: 'continue', reason });
-export const deny = (reason) => ({ decision: 'deny', reason });
+// X03: agy shows a denied call under an error label, so every refusal says first that it is on purpose.
+export const REFUSAL_OPENER = 'Not a crash: LitGravity stopped this call on purpose. ';
+export const deny = (reason) => ({ decision: 'deny', reason: `${REFUSAL_OPENER}${reason}` });
 
 // The first workspace agy names, or null. A hook runs with the plugin folder as its cwd, so there is no fallback to
 // process.cwd(): without a workspace a hook records nothing and keys no state.
@@ -181,6 +184,19 @@ export function writeSession(payload, state) {
   appendFileSync(file.replace(/\.json$/, '.journal'), `${JSON.stringify({ ts: Date.now(), route: state.route ?? null })}\n`);
 }
 
+// A read-modify-write of the route state that a parallel hook can race (PostToolUse runs once per tool call, and agy
+// runs parallel calls' hooks at once): `change` gets the state read under the file's lock and returns the new state,
+// or null to write nothing. Plain writeSession stays for the serial hooks (PreInvocation, PostInvocation, Stop).
+export function updateSession(payload, change) {
+  const file = sessionFile(payload);
+  if (!file || isLink(file) || isLink(dirname(file))) return;
+  mkdirSync(dirname(file), { recursive: true });
+  withFileLock(file, () => {
+    const next = change(readSession(payload));
+    if (next) writeSession(payload, next);
+  });
+}
+
 export function activeRoute(payload) {
   const state = readSession(payload);
   return state && state.route ? state : null;
@@ -218,7 +234,8 @@ export function cachedLatest() {
   try {
     const dataHome = isAbsolute(process.env.XDG_DATA_HOME ?? '') ? process.env.XDG_DATA_HOME : join(process.env.HOME || homedir(), '.local', 'share');
     const cache = JSON.parse(readFileSync(join(dataHome, 'litgravity', 'update-check.json'), 'utf8'));
-    return typeof cache.latest === 'string' ? cache.latest : null;
+    // A version string only: anything else in the cache file (controls included) is ignored.
+    return typeof cache.latest === 'string' && cache.latest.length <= 64 && /^\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(cache.latest) ? cache.latest : null;
   } catch {
     return null;
   }

@@ -1,6 +1,6 @@
 # lit-plan: review gates before handoff
 
-A plan leaves the planning turn only after read-only review. This file holds the mandates, the verdict tables and the rules for children that review. Every reviewer is read-only: `lit-planner`, `quality-reviewer` and `lit-verifier` are the agents a planning turn may start, and the hook denies any other type.
+A plan leaves the planning turn only after read-only review. This file holds the mandates, the verdict tables and the rules for children that review. Every reviewer is read-only: `lit-planner`, `quality-reviewer` and `lit-verifier`. The Children row of `SKILL.md` lists every agent a planning turn may start.
 
 ## High-accuracy gate (required when asked)
 

@@ -72,11 +72,13 @@ test('S-SEC-10..16 prefixes, unfollowed verbs, globs, expansion and broken quoti
     'time pushd .. && touch s4b-time.txt', 'A=1 cd .. && touch s4b-assign.txt', '! touch x', 'nice cd .. && touch x', 'nohup touch x',
     'timeout 5 touch x', 'stdbuf -o0 touch x', 'ionice touch x', 'chroot / touch x', 'doas touch x', 'pushd .. && touch x', 'popd',
     'builtin cd .. && touch x', 'command touch x', 'exec touch x', "eval 'touch x'", 'source x.sh', '. x.sh', 'env X=1 touch x', 'sudo touch x',
-    'xargs touch', 'alias', 'set', 'shopt', 'trap', 'enable', 'touch glob*.txt', 'touch {a,b}.txt', 'touch x > other.txt', 'touch a\\ b',
+    'xargs touch', 'alias', 'shopt', 'trap', 'enable', 'touch glob*.txt', 'touch {a,b}.txt', 'touch x > other.txt', 'touch a\\ b',
     'touch ~/x', 'echo dG91Y2g= | base64 -d | sh', 'xxd -r x', 'openssl enc -d -in x', "sh -c 'x'", 'bash -lc x', 'echo $HOME', 'echo `id`',
     "printf '\\x41'", "printf '\\101'", 'echo "unclosed', 'touch a &&  && touch b', 'cd -',
   ];
   for (const cmd of held) assert.equal(tier(cmd), 'held', cmd);
+  // A bare `set` prints every shell variable, so it is refused outright (S09), never held for an answer.
+  assert.equal(tier('set'), 'refused');
 });
 
 test('S-SEC-28 a new file under an in-workspace link to the agy home or a secret folder is refused, dangling links too', () => {
@@ -93,7 +95,8 @@ test('S-SEC-17 cd is followed: out of the project the next step is X; a bare cd 
 });
 
 test('S-SEC-18..21 runners, package scripts and outward verbs are X', () => {
-  for (const cmd of ['node ok.mjs --write x', 'python3 x.py', 'bash run.sh', 'sh run.sh', './run.sh', 'perl x.pl', 'deno run x.ts',
+  // Row 28: `node ok.mjs --write x` runs a script inside the project unasked (steps-meaning); an operand outside keeps it X.
+  for (const cmd of ['node ok.mjs --write ../x', 'python3 x.py', 'bash run.sh', 'sh run.sh', './run.sh', 'perl x.pl', 'deno run x.ts',
     'npm run clean', 'npm run build', 'npm test', 'npm start', 'npx x', 'pnpm run build', 'yarn build', 'bun run x', 'make all',
     'gh pr merge 12', 'npm unpublish x', 'npm deprecate x old', 'curl -X POST https://example.invalid/a', 'wget https://example.invalid', 'ssh host ls',
     'scp a host:b', 'docker push x', 'aws s3 rm s3://b/k', 'rm -rf build', 'git push origin b', 'git tag v1', 'npm publish', 'git reset --hard',
@@ -189,9 +192,11 @@ test('C-1 unknown verbs and writing tools are X: never B, never a split hint, so
 
 test('readers that run code or print env: less/more +cmd, jq env, rg --hostname-bin are X, never a split hint', () => {
   const c = P.ctx(P.ws, { doneCheck: 'node check.mjs' });
-  const forms = ['less +!id ok.mjs', 'more +!id ok.mjs', "jq -n env", "jq -n '$ENV'", 'jq input_filename ok.json', 'rg --hostname-bin=id x', 'rg --hostname-bin id x'];
+  // `jq env` and `jq $ENV` print the whole environment: refused outright, never parked (the credential printers).
+  const printers = ['jq -n env', "jq -n '$ENV'"];
+  const forms = ['less +!id ok.mjs', 'more +!id ok.mjs', ...printers, 'jq input_filename ok.json', 'rg --hostname-bin=id x', 'rg --hostname-bin id x'];
   for (const cmd of forms) {
-    assert.equal(tier(cmd), 'X', cmd);
+    assert.equal(tier(cmd), printers.includes(cmd) ? 'refused' : 'X', cmd);
     assert.notEqual(classify(`${cmd} || true`, c).tier, 'split', cmd);
     assert.equal(isOutward(cmd, P.ctx()), true, cmd);
   }

@@ -1,9 +1,11 @@
 ---
 name: lsp
-description: "Fallback diagnostics and code navigation for agy: drive checker CLIs (tsc, pyright, ruff, gopls, cargo) through run_command before and after edits."
+description: "Diagnostics and code navigation through checker CLIs (tsc, pyright, ruff, gopls, cargo)."
 ---
 
 # lsp: diagnostics and navigation through checker CLIs
+
+In one line: Fallback diagnostics and code navigation for agy: drive checker CLIs (tsc, pyright, ruff, gopls, cargo) through run_command before and after edits.
 
 agy has no language-server tool and no diagnostics tool. The tool list probed on agy 1.4.3 offers `read_file`, `write_file`, `run_command`, `invoke_subagent`, `ask_question`, `search_web`, `read_url_content` and their relatives, and none of them speaks LSP. A plugin cannot register a language server for agy either, since the plugin format loads skills, agents, hooks and rules and carries no LSP configuration. This skill is therefore a FALLBACK by design. It takes the path a person takes in a terminal: run the project's own checkers with `run_command`, normalise what they print into one diagnostics shape, and treat a missing checker as a named gap in the evidence.
 

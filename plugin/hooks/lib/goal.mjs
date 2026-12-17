@@ -30,7 +30,7 @@ import { redact } from './redact.mjs';
 import { GOAL_NEVER, LOOP_GOAL_ROUTES } from './routes.mjs';
 
 export const GOAL_MAX_CHARS = 500;
-export const CONSENT_TTL_MS = 30 * 60 * 1000;
+export const CONSENT_TTL_MS = 2 * 60 * 60 * 1000;
 export const FALSIFY_TIMEOUT_MS = 120_000;
 // The Stop hook has 30 s in hooks.json and shares them with the start-work Done-when check (20 s, autopilot.mjs); the
 // advisory check keeps its 7 s and reports a slow check as unfinished.
@@ -56,6 +56,7 @@ const CHECK_ALLOWLIST = [
   /^node [\w./-]+\.m?js(?: [\w./=-]+)*$/u,
   /^(?:pnpm|yarn) (?:test|run [\w:.-]+)$/u,
   /^(?:pytest|python3? -m pytest)(?: [\w./:-]+)*$/u,
+  /^python3? -m unittest(?: [\w./:-]+)*$/u,
   /^cargo test(?: [\w-]+)*$/u,
   /^go test(?: [\w./-]+)*$/u,
   /^make (?:test|check|verify)$/u,
@@ -97,11 +98,28 @@ export const compileLoopCondition = ({ objective, check }) => {
   return { ok: true, condition, id };
 };
 
+// A sentence ends at . ! ? or 。 before a space or the end; a list number ("2. Report") does not end one.
+const SENTENCE_END = /(?<!\d)[.!?。](?=\s|$)/gu;
+
+/**
+ * Cuts a long objective after its last whole sentence that fits, else between words, never inside a word (9.174).
+ * A sentence cut that keeps less than half the cap ("OK.") would lose the task, so the cut then falls between words.
+ */
+const clipObjective = (text, max) => {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const end = [...head.matchAll(SENTENCE_END)].at(-1);
+  if (end && end.index + 1 >= max / 2) return head.slice(0, end.index + 1).trim();
+  if (text[max] === ' ') return head.trim();
+  const space = head.lastIndexOf(' ');
+  return (space > 0 ? head.slice(0, space) : head).trim();
+};
+
 /** The objective text a prompt carries after `lit`: no slash-command lines, credentials redacted, one line, capped. */
 export const normalizeGoalObjective = (value) => {
   if (typeof value !== 'string') return '';
   const lines = value.split(/\r?\n/u).filter((line) => !line.trimStart().startsWith('/'));
-  return redact(lines.join(' ')).replace(/\s+/gu, ' ').trim().slice(0, LOOP_OBJECTIVE_MAX_CHARS).trim();
+  return clipObjective(redact(lines.join(' ')).replace(/\s+/gu, ' ').trim(), LOOP_OBJECTIVE_MAX_CHARS);
 };
 
 /** The project's own test command, for the question the prompt hook asks; null when there is none. */
@@ -123,7 +141,7 @@ export const lintCondition = (condition, check) => {
   const words = JUDGMENT_WORDS.filter((re) => re.test(text)).map((re) => text.match(re)[0]);
   if (words.length) reasons.push(`judgment words cannot be checked (${words.join(', ')})`);
   if (OUTWARD_ONLY.test(text)) reasons.push('a push, publish or release is not a check of the work');
-  else if (!CHECK_ALLOWLIST.some((re) => re.test(text))) reasons.push(`\`${text}\` is not an allowlisted test command`);
+  else if (!CHECK_ALLOWLIST.some((re) => re.test(text))) reasons.push(`\`${text}\` is not an allowlisted test command (use one such as npm test, pytest, cargo test or go test, or go on without a goal)`);
   return { ok: reasons.length === 0, reasons };
 };
 
@@ -231,6 +249,8 @@ export const STATUS = Object.freeze({
   started: (plan) => `Plan approved: start-work runs ${plan} now. No goal is set.`,
   startRefused: (reason) => `Plan not started and no goal set: ${reason}.`,
   set: (condition) => `Goal armed by LitGravity: ${condition}. agy's own goal is not confirmed (a hook cannot type it). Paste: /goal ${condition}`,
+  // Nothing here checks a run's goal (advisoryCheck needs a plan), so this line claims only the record.
+  setLoop: (condition) => `Goal noted, not checked by LitGravity: ${condition}. agy checks it once you paste: /goal ${condition}`,
   skipped: (reason) => `Goal skipped: ${reason}.`,
   edit: (condition) => `Nothing started and no goal set. Edit the \`## Done when\` check, then answer again: /goal ${condition}? ${answerChoices('plan')}`,
   editStart: () => `Nothing started. Edit the plan, then answer again: Approve plan and start work? ${answerChoices('start')}`,
@@ -297,14 +317,14 @@ const setStatus = (workspace, kind, line, now) => writeGoalRecord(workspace, 'st
  * nothing. Returns `{ line, start }` (`start` is the plan the hook started, or null) or null when the prompt answers no
  * live question.
  */
-export const answerConsent = (workspace, prompt, conversationId, now = Date.now(), { startWork = () => ({ ok: false, reason: 'no start path' }), turnId = null } = {}) => {
+export const answerConsent = (workspace, prompt, conversationId, now = Date.now(), { startWork = () => ({ ok: false, reason: 'no start path' }), turnId = null, shown = () => true } = {}) => {
   const answer = consentAnswer(prompt);
   const consent = readGoalRecord(workspace, 'consent');
   // A stamped question is answered only by the conversation that asked: the record is per workspace, and another
   // conversation there may type the same `yes`. The stamp rides on the host's PostToolUse payload for a shell step,
   // which no captured payload proves yet, so a question with no stamp is still answered by any conversation here.
   if (typeof consent?.conversationId === 'string' && consent.conversationId !== conversationId) return null;
-  if (consent?.kind === 'loop') return answerLoopConsent(workspace, consent, answer, conversationId, now, turnId);
+  if (consent?.kind === 'loop') return answerLoopConsent(workspace, consent, answer, conversationId, now, turnId, shown);
   if (!answer) return null;
   if (!consentIsLive(consent, now) || consent.route !== 'lit-plan' || GOAL_NEVER.has(consent.route)) return null;
   const withGoal = typeof consent.condition === 'string';
@@ -318,6 +338,9 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
   }
   const started = startWork(consent.plan, { charterHash: typeof consent.charterHash === 'string' ? consent.charterHash : null });
   if (!started?.ok) {
+    // A refused start keeps the question as it was asked (same askedAt, so the same 2 hours): the same answer
+    // works once the reason is gone.
+    writeGoalRecord(workspace, 'consent', consent);
     const line = STATUS.startRefused(started?.reason ?? 'the start path refused');
     setStatus(workspace, 'start-refused', line, now);
     return { line, start: null };
@@ -341,10 +364,12 @@ export const answerConsent = (workspace, prompt, conversationId, now = Date.now(
 // A run's question is answered by the very next prompt or not at all: yes arms the goal (no start-work, the run goes
 // on), no sets nothing, and edit or any other text drops the question unanswered. The prompt that asked it (same
 // turn) leaves it alone, so a repeated call for that turn cannot spend it.
-const answerLoopConsent = (workspace, consent, answer, conversationId, now, turnId) => {
+const answerLoopConsent = (workspace, consent, answer, conversationId, now, turnId, shown) => {
   if (Number.isInteger(turnId) && consent.turnId === turnId) return null;
   if (!dropGoalRecord(workspace, 'consent')) return null;
   if (!consentIsLive(consent, now) || consent.plan !== null || !LOOP_GOAL_ROUTES.has(consent.route) || GOAL_NEVER.has(consent.route)) return null;
+  // A question the model never showed is not the one this word answers.
+  if (!shown(consent)) return null;
   if (answer === 'no') {
     const line = STATUS.skipped('you answered no');
     setStatus(workspace, 'declined', line, now);
@@ -357,8 +382,40 @@ const answerLoopConsent = (workspace, consent, answer, conversationId, now, turn
     return { line: STATUS.otherActive(owner.condition), start: null, loop: true };
   }
   writeGoalRecord(workspace, 'owner', { kind: 'loop', condition: consent.condition, hash: consent.hash, plan: null, check: consent.check, objective: consent.objective, conversationId, armedAt: new Date(now).toISOString(), native: 'paste' });
-  setStatus(workspace, 'set', STATUS.set(consent.condition), now);
-  return { line: STATUS.set(consent.condition), start: null, loop: true };
+  setStatus(workspace, 'set', STATUS.setLoop(consent.condition), now);
+  return { line: STATUS.setLoop(consent.condition), start: null, loop: true };
+};
+
+/**
+ * Whether a whole-prompt `go` answers the question waiting here: a live lit-plan question (never a run's goal question)
+ * that this conversation asked, or one with no stamp. `go` is then answered exactly as `yes`.
+ */
+export const goAnswers = (workspace, conversationId, now = Date.now()) => {
+  const consent = readGoalRecord(workspace, 'consent');
+  if (!consent || consent.kind === 'loop' || consent.route !== 'lit-plan' || !consentIsLive(consent, now)) return false;
+  return typeof consent.conversationId !== 'string' || consent.conversationId === conversationId;
+};
+
+/**
+ * goal-propose asked from a folder inside the workspace (the step's Cwd, or a leading `cd <dir> &&`) wrote its question
+ * there. The PostToolUse of that step moves a fresh, unstamped question to the workspace record the prompt hook reads,
+ * its plan path rebased onto the workspace and stamped with this conversation. Returns true when it moved one.
+ */
+export const moveNestedConsent = (workspace, askedIn, conversationId, now = Date.now(), { maxAgeMs = Infinity } = {}) => {
+  if (typeof conversationId !== 'string' || !conversationId) return false;
+  let root;
+  let from;
+  try { root = realpathSync(workspace); from = realpathSync(askedIn); } catch { return false; }
+  if (from === root || !from.startsWith(root + sep)) return false;
+  const consent = readGoalRecord(from, 'consent');
+  if (!consentIsLive(consent, now) || typeof consent.conversationId === 'string' || now - Date.parse(consent.askedAt) > maxAgeMs) return false;
+  if (consent.kind === 'loop' || typeof consent.plan !== 'string') return false;
+  const plan = `${from.slice(root.length + 1).split(sep).join('/')}/${consent.plan}`;
+  const moved = { ...consent, plan, conversationId };
+  if (typeof consent.condition !== 'string') moved.hash = conditionHash(startSubject(plan, consent.offer));
+  if (!writeGoalRecord(root, 'consent', moved)) return false;
+  dropGoalRecord(from, 'consent');
+  return true;
 };
 
 /**
@@ -487,13 +544,18 @@ export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop
   return { ok: true, condition: built.condition, line: STATUS.askLoop(built.condition), guide: answerGuide('loop', built.condition) };
 };
 
+// A request that only reads (explain, describe, summarize, review, research, investigate, plan, a question) leaves
+// nothing for a test check to prove, so it is never asked the goal question.
+const READS_ONLY = /^(?:explain|describe|summari[sz]e|review|research|investigate|plan|what|why|how\s+(?:does|do|is|are))\b|(?:설명|요약|리뷰|검토|조사|분석|계획)(?:해|만|좀|을|를|\s|$)/iu;
+export const readsOnly = (objective) => READS_ONLY.test(normalizeGoalObjective(String(objective ?? '')));
+
 /**
  * A run's first activation: when the prompt carries an objective, the project has a test command and no goal is owned or
  * pending, record the question and return it. Returns { line, condition } or null (nothing recorded).
  */
 export const offerLoopGoal = (workspace, { route, objective, conversationId = null, turnId = null, now = Date.now() }) => {
   try {
-    if (!LOOP_GOAL_ROUTES.has(route) || !normalizeGoalObjective(objective ?? '')) return null;
+    if (!LOOP_GOAL_ROUTES.has(route) || !normalizeGoalObjective(objective ?? '') || readsOnly(objective)) return null;
     const owner = readGoalRecord(workspace, 'owner');
     if ((owner && !staleLoopOwner(owner, { objective: normalizeGoalObjective(objective), conversationId })) || readGoalRecord(workspace, 'consent')) return null;
     const check = detectCheck(workspace);

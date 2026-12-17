@@ -1,6 +1,6 @@
 ---
 name: lit-team
-description: "Type lit team <goal>; this session becomes the orchestrator and runs the team for you: it picks subagents, run_workflow, herdr panes or worktrees, briefs, watches, merges and verifies."
+description: "Type lit team <goal>; this session becomes the orchestrator and runs the team for you: subagents, run_workflow, herdr panes or worktrees."
 ---
 
 # lit-team: this session runs the team

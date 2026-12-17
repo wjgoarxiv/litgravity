@@ -1,6 +1,6 @@
 ---
 name: visual-qa
-description: "Checking a built interface in a real browser at several widths. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Checking a built interface in a real browser at several widths. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # visual-qa: a LitFamily extension in wjgoarxiv-skills

@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises';
 import { install, update } from '../lib/install.mjs';
-import { runAgentFileConfig, runAgentFileProject } from '../lib/agent-file.mjs';
+import { runAgentFileProject } from '../lib/agent-file.mjs';
+import { runConfig } from '../lib/settings-command.mjs';
+import { evidence, invite, prune, publicRead, sessions, workflowCheck, workflowStage } from '../lib/commands.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { doctor } from '../lib/doctor.mjs';
 import { models } from '../lib/models.mjs';
 import { list } from '../lib/list.mjs';
 import { inbox } from '../lib/inbox.mjs';
+import { why } from '../lib/why.mjs';
 import { extensions, EXTENSION_HELP } from '../lib/extension-manager.mjs';
 import { packageVersion, destState } from '../lib/bundle.mjs';
 import { paths } from '../lib/paths.mjs';
@@ -16,6 +19,7 @@ import { printMark } from '../lib/mark.mjs';
 import { openCards } from '../lib/cards.mjs';
 import { parse } from '../lib/args.mjs';
 import { AGENT_POINTER, COMMAND, agentGuide } from '../lib/agent-guide.mjs';
+import { printPath, runHost } from '../lib/host-run.mjs';
 
 const HELP = `LitGravity ${packageVersion()}: LitFamily workflows for Google's Antigravity CLI (agy)
 
@@ -30,17 +34,31 @@ Commands
   status       Short version of doctor plus an update check
   models       List the models and efforts your agy offers
   list         Every skill with the words that reach it and its purpose, and where a moved skill went (--json for tools)
+  why          why "<prompt>": the route the prompt hook would take, the rule that chose it and the runner-up
   inbox        Show, from the hooks' own state, what each start-work run here has parked and what an approval would run
-  extensions   extensions list|check|install|update|remove|prune-backups: manage the LitFamily extensions in agy's
+  extensions   extensions list|check|install|update|remove|prune-backups|prune-versions: manage the LitFamily extensions in agy's
                skill folders (check first, move an old copy aside, copy, write a receipt); a dry run until --yes.
                litgravity extensions help explains each verb
-  config       config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
+  config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
+               motion, accent, appearance, glyphs, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, permissionMode; notice and attribution are host-no)
+               config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
+               config autonomy [zero-touch|ask]: show or set how start-work runs (zero-touch: nobody is asked)
+  evidence     Read-only view of criteria & evidence, helper lanes (with quiet warnings) and gates (--session ID, --json)
+  prune        Read-only report on the memory and rule files agy loads here: token estimates, lines that restate
+               the repo, an A/B/C check for the rest (--json, --root <dir>); changes no file
+  sessions     The lit conversations of this folder that are alive or waiting, newest first, with run and goal (--json)
+  invite       invite @<github-id>: record who invited you (this machine only; the card's club look); bare: the line to share
+  public-read  public-read <https-url>: read one public page; a login wall, challenge or error is a STOP, never content
+  workflow-check  Report agy's readiness for workflows and agents, one gate per line (--json); changes nothing
+  workflow-stage  workflow-stage <main|research|loop> <stage> [--n N --total M --session ID]: move the card's map stage
   agent-file   agent-file project [--dir <path>]: write the LitGravity block into a repo's AGENTS.md
   uninstall    Remove the copies this installer wrote (both scopes unless --scope is given)
+  path         Print the installed plugin folder
+  run          run -- <agy args>: start agy after LitGravity is installed (--dry-run prints the command)
   help         This text
 
 Options
-  --dry-run        Show every destination and command; write nothing
+  --dry-run        Show every destination and command; write nothing (--dry-run=true, =1 or =yes; any other value stops)
   --no-agent-file  install: skip the global rule file for this run (stored setting untouched)
   --yes, -y        Allow writes from a shell without a terminal (agents, CI)
   --scope <s>      user (default): ~/.gemini/config/plugins/litgravity, or project: ./.agents/plugins/litgravity
@@ -48,6 +66,8 @@ Options
   --replace-status-line  install: replace a status line LitGravity did not write (saved first; uninstall puts it back)
   --round          install, update: add one icon font for round ends when no icon font is here (nothing on Windows)
   --glyphs <g>     install, update: save auto (default), round or square ends for pills and gauges
+  --permission-mode <m>  install, update: safe (default), balanced or yolo: what LitGravity tells you about agy's
+                   permissions (it writes no agy permission rule); --yolo is short for yolo; a re-install keeps the pick
   --agent          Print the install guide for coding agents and do nothing else
   --json           Machine-readable output (doctor, models, list, extensions list|check)
   --project        extensions: ./.agents/skills in this workspace instead of ~/.gemini/config/skills
@@ -72,7 +92,7 @@ async function main() {
     process.stdout.write(`${agentGuide()}\n`);
     return 0;
   }
-  const { command, args, flags, error } = parse(argv);
+  const { command, args, flags, error, code: parseCode } = parse(argv);
   const env = process.env;
   const cwd = process.cwd();
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY && !env.CI);
@@ -84,7 +104,7 @@ async function main() {
   const tty = Boolean(process.stdout.isTTY);
   if (error) {
     print(`${error}\nRun ${COMMAND} help for every option.`);
-    return 2;
+    return parseCode ?? 2;
   }
   if (flags.version) {
     print(packageVersion());
@@ -108,18 +128,38 @@ async function main() {
       const cards = openCards({ env, flags });
       return uninstall({ env, flags, interactive, ask: cards?.ask ?? ask, cwd, print, cards });
     }
+    case 'path':
+      return printPath({ env, cwd, print });
+    case 'run':
+      return runHost({ env, cwd, args, flags, print });
     case 'doctor':
       return doctor({ env, flags, cwd, print, banner, tty });
     case 'models':
       return models({ env, flags, print });
     case 'list':
       return list({ flags, print });
+    case 'why':
+      return why({ args, env, print });
     case 'inbox':
       return inbox({ env, cwd, flags, print });
     case 'extensions':
       return extensions({ env, args, flags, cwd, print });
     case 'config':
-      return runAgentFileConfig({ env, args, cwd, print });
+      return runConfig({ env, args, cwd, print });
+    case 'prune':
+      return prune({ env, cwd, flags, print });
+    case 'sessions':
+      return sessions({ env, cwd, flags, print });
+    case 'invite':
+      return invite({ env, args, print });
+    case 'public-read':
+      return publicRead({ args, flags, print });
+    case 'workflow-check':
+      return workflowCheck({ env, cwd, flags, print });
+    case 'workflow-stage':
+      return workflowStage({ env, cwd, args, flags, print });
+    case 'evidence':
+      return evidence({ env, cwd, flags, print });
     case 'agent-file':
       return runAgentFileProject({ env, args, cwd, flags, print });
     case 'status': {

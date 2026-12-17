@@ -114,7 +114,7 @@ changed files by surface: source ... / tests ... / docs ... / manifests ...
 measured results: <number> by <command and counting rule>
 verification: <command> -> <status and decisive line>   (one line per gate)
 surface probe: <what the user-facing path showed>
-adversarial classes: <class>: <outcome>   (n/a classes carry a reason)
+adversarial classes: <probed class>: <outcome>
 review gate: review-work work mode -> REVIEW PASSED (goal/qa/quality/security/context PASS); report path
 hypothesis audit: <three or more hypotheses, each ruled out or confirmed, with the check>
 cleanup: <processes, ports, worktrees, temp paths; how absence was verified>

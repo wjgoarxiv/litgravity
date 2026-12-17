@@ -195,11 +195,9 @@ Then `rust-gdb ./target/release/my_binary` works on release builds, which you ne
 
 ```bash
 git diff | grep -E 'dbg!\('
-git checkout <file>   # for any file with dbg! additions
+# unwrap each dbg! the grep flags with the edit tool; a whole-file git checkout would drop the fix and the user's own edits too
 
 unset RUST_LOG RUST_BACKTRACE
-pkill -f 'rust-gdb' || true
-pkill -f 'rust-lldb' || true
-pkill -f '^lldb ' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 lsof -iTCP:6669 -sTCP:LISTEN -nP 2>/dev/null   # tokio-console default
 ```

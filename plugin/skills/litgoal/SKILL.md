@@ -1,9 +1,11 @@
 ---
 name: litgoal
-description: "Set, check or close a durable goal in .litgravity/goals with criteria, status and evidence. Use when work must outlive this conversation."
+description: "Set, check or close a durable goal in .litgravity/goals. Use when work must outlive this conversation."
 ---
 
 # litgoal
+
+In one line: Set, check or close a durable goal in .litgravity/goals with criteria, status and evidence. Use when work must outlive this conversation.
 
 litgoal SETS the goal and KEEPS the finish line; `lit-loop` and `start-work` RUN toward it. The goal record is the one file that tells any later conversation what was promised, what is proven and what is stuck, and this skill owns its schema and every operation on it. agy's own `/goal` stays the user's command (`references/host-goal-binding.md`), and this skill closes a goal only with a verdict backed by evidence on disk.
 
@@ -28,6 +30,7 @@ Skip the record for a bounded task that finishes inside one conversation: `lit-l
 - Supporting files, read with `read_file` from this skill's folder:
   - `templates/goal.json`: the record skeleton.
   - `scripts/check-goal.mjs`: validates a record and tests its evidence on disk (`node "<skill-folder>/scripts/check-goal.mjs" .litgravity/goals/<slug>.json [--json]`; it writes nothing).
+  - `scripts/goal-record.mjs`: the writer for three parts of a record, so you never hand-edit them. `unknown add <record> --text "<q>" [--critical]` and `unknown resolve <record> <uN> --answer "<a>"` keep the unknown register; an open critical unknown blocks completion in `check-goal.mjs`. `evidence <record> <cN> <file> --inputs <a,b>` pins the SHA-256 of each input; `check <record>` reopens a passed criterion whose input changed (`stale: true`, next attempt). `native-worker "<condition>"` only prints the `/goal` line to paste (refused, exit 64: secrets, slash commands, several lines, `--bg` without `--name`; `--run` starts nothing on agy and exits 3).
   - `references/host-goal-binding.md`: how agy's own `/goal` and the record meet, and why this skill never calls it.
   - `references/close-gate.md`: the final quality gate for a `met` verdict and the shape of the closing reply.
 
@@ -105,7 +108,7 @@ Older records without the optional fields stay valid; read the missing ones as `
    - **Evidence**: the single binary observable that decides PASS or FAIL on that surface (the status line plus body, the exact stdout line, a screenshot of the rendered state).
 
    A criterion whose only evidence is a green unit suite is incomplete; tests are the floor and the real-surface artifact is what closes it. Replace vague words ("fast", "clean", "robust") with a measurable check, and do not invent criteria for impossible inputs.
-4. **Pick the channel and the adversarial classes** per criterion: malformed input, prompt injection, cancel and resume, stale state, dirty worktree, hung or long commands, flaky tests, misleading success output, repeated interruptions. Record a one-line reason in the ledger for each class that does not apply.
+4. **Pick the channel and the adversarial classes** per criterion: malformed input, prompt injection, cancel and resume, stale state, dirty worktree, hung or long commands, flaky tests, misleading success output, repeated interruptions.
 5. **Write the file** with `write_file`: every criterion `open`, goal `active`, `conversation_id` set, `verdict: null`.
 6. **Validate**: `run_command` with `node "<skill-folder>/scripts/check-goal.mjs" .litgravity/goals/<slug>.json` (a fresh record prints `PASS` with `0/N backed`), or the bare JSON parse `python3 -m json.tool .litgravity/goals/<slug>.json > /dev/null` when node is unavailable.
 7. **Record the agy goal state** (`references/host-goal-binding.md`), then append a `decision` ledger line: `goal created: <slug>`.

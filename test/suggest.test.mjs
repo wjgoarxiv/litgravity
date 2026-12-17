@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync, mkd
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sandbox, workspace, turn, injected, ROOT } from './helpers.mjs';
-import { RULES, DROPPED, CATALOG_LINE, firedRules, suggestionNote, cleanPrompt } from '../plugin/hooks/lib/suggest.mjs';
+import { RULES, DROPPED, firedRules, suggestionNote, cleanPrompt } from '../plugin/hooks/lib/suggest.mjs';
 import { SKILL_IDS } from '../plugin/hooks/lib/routes.mjs';
 import { score, digest, TRIALS, RECALL_MIN, NEAR_MISS_MAX } from '../scripts/routing-eval.mjs';
 
@@ -47,11 +47,20 @@ test('S-B-05 the held-out half is refused when its digest differs from the seal'
   assert.throws(() => score('heldout', copy), /differs from the sealed .*; the held-out half is not scored/);
 });
 
+// A moved skill is offered without `lit` only when its copy is installed (test/quiet-no-lit.test.mjs), so these tests
+// install one in the sandbox HOME.
+const withViz = () => {
+  const box = sandbox();
+  mkdirSync(join(box.home, '.gemini', 'config', 'skills', 'lit-scientific-visualization'), { recursive: true });
+  writeFileSync(join(box.home, '.gemini', 'config', 'skills', 'lit-scientific-visualization', 'SKILL.md'), '---\nname: lit-scientific-visualization\n---\n');
+  return box;
+};
+
 test('S-B-01 a fired rule offers the skill plus none, and the model decides', () => {
-  const note = suggestionNote('plot this csv');
+  const note = suggestionNote('plot this csv', { env: withViz().env });
   assert.match(note, /^LitGravity suggestion: these skills may fit this request\.\n- lit-scientific-visualization: /);
   assert.match(note, /- none: answer directly\./);
-  assert.match(note, /Decide yes or no for each one; read the SKILL\.md only of those that fit, or none\. Nothing loads by itself/);
+  assert.match(note, /Read the SKILL\.md of any that fit, or none\. Nothing loads by itself/);
 });
 
 test('S-B-02 a lit prompt or a slash command gets no suggestion, and its route is unchanged', () => {
@@ -63,7 +72,7 @@ test('S-B-02 a lit prompt or a slash command gets no suggestion, and its route i
   assert.equal(suggestionNote('/litgravity:lit-docx plot this csv'), null);
   assert.equal(suggestionNote('please plot this csv with /litgravity:lit-scientific-visualization'), null, 'a slash command later in the prompt');
   assert.equal(suggestionNote('run /goal then plot this csv'), null);
-  assert.match(suggestionNote('plot the csv in /srv/data/sensor.csv'), /LitGravity suggestion/, 'a path is not a slash command');
+  assert.match(suggestionNote('plot the csv in /srv/data/sensor.csv', { env: withViz().env }), /LitGravity suggestion/, 'a path is not a slash command');
 });
 
 test('S-B-03 closed fences and inline code are stripped before the rules run', () => {
@@ -72,12 +81,9 @@ test('S-B-03 closed fences and inline code are stripped before the rules run', (
   assert.equal(cleanPrompt('a ```x``` b `y` c'), 'a b c');
 });
 
-test('S-B-04 no rule fired: one compact catalog line, within its pinned per-prompt budget', () => {
-  assert.equal(suggestionNote('thanks, that works'), CATALOG_LINE);
-  assert.ok(Buffer.byteLength(CATALOG_LINE) <= 600 - 60, `catalog line ${Buffer.byteLength(CATALOG_LINE)} B`);
-  const ids = /routes directly\): ([^.]+)\./.exec(CATALOG_LINE)[1].split(', ');
-  assert.equal(ids.length, 16);
-  for (const id of ids) assert.ok(SKILL_IDS.has(id), id);
+test('S-B-04 no rule fired: no note at all; the largest suggestion stays inside one injected step', () => {
+  assert.equal(suggestionNote('thanks, that works', { env: sandbox().env }), null);
+  assert.equal(suggestionNote('thanks, that works', { env: withViz().env }), null);
   const longest = suggestionNote('fix the crash and debug the stack trace, then plot the benchmark results data and make slides and a docx report and a kinetic typography video');
   assert.ok(Buffer.byteLength(longest) < 4096, 'the largest suggestion stays well inside one injected step');
 });
@@ -88,7 +94,7 @@ test('S-B-06/08 Korean stems match as bare substrings; a noun used as a verb doe
 });
 
 test('S-B-07 the plain "plot this csv" prompt gets the hint through the real PreInvocation hook', () => {
-  const { env } = sandbox();
+  const { env } = withViz();
   const ws = workspace();
   mkdirSync(join(ws.dir, 'x'));
   const text = injected(turn(ws, env, 'plot this csv', 0));
@@ -105,7 +111,7 @@ const suggestionLines = (ws, conv = 'conv-test-0001') => {
 };
 
 test('D-Q a fired rule writes one suggestion ledger line naming the skills, not the prompt', () => {
-  const { env } = sandbox();
+  const { env } = withViz();
   const ws = workspace();
   turn(ws, env, 'plot this csv', 0);
   const lines = suggestionLines(ws);
@@ -115,10 +121,10 @@ test('D-Q a fired rule writes one suggestion ledger line naming the skills, not 
   assert.ok(!JSON.stringify(lines[0]).includes('csv'), 'no prompt text in the record');
 });
 
-test('D-Q a prompt that fires no rule (the catalog line only) leaves no `.litgravity` folder in the project; a lit prompt or a slash command records no suggestion', () => {
+test('D-Q a prompt that fires no rule leaves no `.litgravity` folder in the project; a lit prompt or a slash command records no suggestion', () => {
   const { env } = sandbox();
   const ws = workspace();
-  assert.match(injected(turn(ws, env, 'thanks, that works', 0)), /LitGravity skills \(/, 'the catalog line is still injected');
+  assert.equal(injected(turn(ws, env, 'thanks, that works', 0)), '', 'nothing is injected');
   assert.deepEqual(suggestionLines(ws), []);
   assert.equal(existsSync(join(ws.dir, '.litgravity')), false, 'a plain prompt in a clean workspace creates no folder there');
   const other = workspace();

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { sandbox, workspace, turn, injected, PLUGIN } from './helpers.mjs';
+import { sandbox, workspace, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 import {
   compileLoopCondition, normalizeGoalObjective, detectCheck, falsifyLoop, proposeLoopGoal, offerLoopGoal, answerConsent,
   cancelOwnedGoal, sweepGoal, advisoryCheck, readGoalRecord, writeGoalRecord, conditionHash, STATUS,
@@ -80,7 +80,7 @@ test('proposeLoopGoal records a loop consent with no plan, and records nothing w
   };
   refuse({ check: 'npm test', objective: 'x', run: exit(0) }, /^Goal skipped: `npm test` already passes/);
   refuse({ check: 'npm test', objective: 'x', run: () => ({ error: { code: 'ENOENT' } }) }, /cannot run here/);
-  refuse({ check: 'rm -rf build', objective: 'x' }, /not an allowlisted test command/);
+  refuse({ check: 'rm -rf build', objective: 'x' }, /not an allowlisted test command .*npm test.*go on without a goal\)/);
   refuse({ check: 'npm test works', objective: 'x' }, /judgment/);
   refuse({ check: 'npm test', objective: '   ' }, /name what the loop should finish/);
   refuse({ check: 'npm test', objective: 'x', route: 'litgoal' }, /sets no goal of its own/);
@@ -253,9 +253,14 @@ test('PreInvocation: no test command points the model at goal-propose --loop aft
   const text = injected(turn(ws, env, 'lit fix the parser bug', 0));
   assert.match(text, /LIT IGNITED · lit-loop/);
   assert.ok(text.includes(`node ${SCRIPT} --loop --check "<check>" <objective>`), text);
-  assert.match(text, /after the RED test/);
-  assert.match(text, /Goal skipped: <reason>\./);
+  assert.match(text, /the question never replaces or ends the work/);
   assert.match(text, /Never type or send \/goal yourself/);
+  // Row 9b: the consent and fallback detail moved whole into the references file the note names.
+  const ref = join(PLUGIN, 'references', 'lit-route.md');
+  assert.ok(text.includes(ref), 'the note names the references file');
+  const moved = readFileSync(ref, 'utf8');
+  assert.match(moved, /after the RED test/);
+  assert.match(moved, /Goal skipped: <reason>\./);
   assert.equal(readGoalRecord(ws.dir, 'consent'), null, 'the fallback records nothing by itself');
   for (const prompt of ['lit goal ship it', 'lit plan it']) {
     assert.doesNotMatch(injected(turn(project(null), env, prompt, 0)), /--loop --check/, prompt);
@@ -270,7 +275,8 @@ test('PreInvocation: an exact yes arms the goal, starts no start-work and leaves
     const asked = readGoalRecord(ws.dir, 'consent');
     const text = injected(turn(ws, env, word, 2));
     assert.match(text, /LitGravity goal: tell the user this line once, verbatim/);
-    assert.ok(text.includes(STATUS.set(asked.condition)), 'the paste line for agy');
+    assert.ok(text.includes(STATUS.setLoop(asked.condition)), 'the paste line for agy');
+    assert.doesNotMatch(text, /Goal armed/, 'nothing in LitGravity checks a loop goal, so nothing says it is armed');
     assert.doesNotMatch(text, /LIT IGNITED/);
     assert.match(text, /start no start-work run/);
     const owner = readGoalRecord(ws.dir, 'owner');
@@ -280,6 +286,23 @@ test('PreInvocation: an exact yes arms the goal, starts no start-work and leaves
     assert.equal(readGoalRecord(ws.dir, 'consent'), null, 'the question is used up');
     assert.ok(!readStack(ws.dir, 'conv-test-0001', env).frames.some((f) => f.skill === 'start-work'), 'no start-work frame');
   }
+});
+
+test('PreInvocation: a yes to another question arms no goal when the goal question was never shown', () => {
+  const { env } = sandbox();
+  const answer = (text) => {
+    const ws = project();
+    injected(turn(ws, env, 'lit fix the parser bug', 0));
+    const shown = readGoalRecord(ws.dir, 'consent').condition;
+    appendFileSync(ws.transcript, `${modelStep(1, text(shown))}\n${modelStep(2, 'Should I also delete the old parser?')}\n`);
+    return { ws, text: injected(turn(ws, env, 'yes', 4)) };
+  };
+  const hidden = answer(() => 'Fixed the parser.');
+  assert.equal(readGoalRecord(hidden.ws.dir, 'owner'), null, 'the yes answers the question the user saw');
+  assert.equal(readGoalRecord(hidden.ws.dir, 'consent'), null, 'the unseen question is dropped');
+  assert.doesNotMatch(hidden.text, /LitGravity goal:/);
+  const seen = answer((condition) => `Set goal for this lit-loop: /goal ${condition}? (yes / no)`);
+  assert.equal(readGoalRecord(seen.ws.dir, 'owner')?.kind, 'loop', 'a shown question is answered as before');
 });
 
 test('PreInvocation: no, edit, other text and an old question arm nothing', () => {
@@ -296,7 +319,7 @@ test('PreInvocation: no, edit, other text and an old question arm nothing', () =
     assert.doesNotMatch(r.text, /Goal armed|LitGravity goal:/, prompt);
   }
   const old = project();
-  proposeLoopGoal({ workspace: old.dir, check: 'npm test', objective: 'x', falsifyNow: false, now: Date.now() - 31 * 60_000 });
+  proposeLoopGoal({ workspace: old.dir, check: 'npm test', objective: 'x', falsifyNow: false, now: Date.now() - 121 * 60_000 });
   assert.equal(answerConsent(old.dir, 'yes', 'c1', Date.now(), { turnId: 4 }), null, 'an expired question arms nothing');
   assert.equal(readGoalRecord(old.dir, 'owner'), null);
   const tampered = project();
@@ -403,4 +426,23 @@ test('PreInvocation: after a yes, a later conversation with another objective is
   assert.match(text, /Set goal for this lit-loop: \/goal .*fix the lexer bug/);
   assert.equal(readGoalRecord(ws.dir, 'owner'), null);
   assert.match(readGoalRecord(ws.dir, 'consent').condition, /fix the lexer bug/);
+});
+
+test('R08 a request that only reads (explain, review, research, plan) gets no goal question; a fix still gets one', () => {
+  const { env } = sandbox();
+  const reads = ['lit explain how the parser works', 'lit summarize the parser module', 'lit describe the cache layer', 'lit what does the parser return',
+    'lit work review the parser plan', 'lit work research parser libraries', 'lit work plan the parser rewrite', 'lit 파서 구조 설명해줘', 'lit investigate why the cache is slow'];
+  for (const prompt of reads) {
+    const ws = project();
+    const text = injected(turn(ws, env, prompt, 0));
+    assert.match(text, /LIT IGNITED/, prompt);
+    assert.doesNotMatch(text, /Set goal for this lit-loop|goal-propose/, prompt);
+    assert.equal(readGoalRecord(ws.dir, 'consent'), null, prompt);
+  }
+  for (const objective of ['explain the parser', 'review the diff', 'research caching', 'plan the rewrite']) {
+    assert.equal(offerLoopGoal(project().dir, { route: 'lit-loop', objective }), null, objective);
+  }
+  const ws = project();
+  assert.match(injected(turn(ws, env, 'lit fix the bug', 0)), /Set goal for this lit-loop: \/goal `npm test` exits 0 and this is done: fix the bug/);
+  assert.equal(readGoalRecord(ws.dir, 'consent').kind, 'loop');
 });

@@ -1,6 +1,6 @@
 ---
 name: lit-typographic-motion
-description: "Short films, kinetic type, lyric videos and seamless README cover loops. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Short films, kinetic type, lyric videos and seamless README cover loops. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-typographic-motion: a LitFamily extension in wjgoarxiv-skills

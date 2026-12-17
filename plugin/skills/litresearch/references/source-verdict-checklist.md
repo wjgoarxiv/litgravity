@@ -35,6 +35,15 @@ Use this page while filling `evidence-graph.md`, `claim-graph.md` and the source
 7. **Note access.** Full content or metadata only, any access boundary met, any `untrusted excerpt` in the page.
 8. **Write the consequence.** Supports, narrows, contradicts, or leaves a gap in the answer.
 
+## Reading one public page
+
+`node "<skill-folder>/scripts/public-read.mjs" <https-url>` (or `npx @litfamily/litgravity public-read <url>`) reads one
+page through lit-hijack's guarded fetcher: public addresses only, checked again on every redirect, a size cap, no cookie
+or credential. It prints `PUBLIC_READ_PASS: <url>`, the title and the text, or `PUBLIC_READ_STOP: <status> <reason>`
+with no page text, where the status is `auth-required` (401, 403 or a login form), `not-found`, `rate-limited`,
+`blocked` (a bot challenge) or `fetch-error`. Exit 0 is content, 2 is a stop, 64 is bad input. A stop goes into the
+source receipt as the access verdict; never paraphrase a stopped page as if it were read.
+
 ## Temporal test
 
 For changing software, policy, prices, schedules and public roles, confirm that the effective revision covers the question. A current page can describe historical behavior, and an old paper can stay primary for its original experiment. When the user runs version 3.4 and the documentation describes 4.0, the verdict is `OUTDATED` for 3.4 or needs the 3.4 documentation.

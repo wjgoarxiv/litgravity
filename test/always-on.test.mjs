@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { sandbox, workspace, runHook, basePayload, turn, injected, userStep, modelStep } from './helpers.mjs';
 import { queueExtensionNotice } from '../plugin/hooks/lib/extensions.mjs';
+import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 
 const stop = (ws, env, extra = {}, conv = 'conv-test-0001') => runHook('stop', basePayload(ws, { conversationId: conv, executionNum: 1, terminationReason: 'NO_TOOL_CALL', fullyIdle: true, ...extra }), env);
 const start = (ws, env, conv) => runHook('session-start', basePayload(ws, { conversationId: conv }), env);
@@ -156,6 +157,36 @@ test('SessionStart carries the newest of the model-written note and the automati
   assert.ok(next.length < 12000);
 });
 
+test('a full handoff written in a turn still reaches the next conversation after Stop saves its thin note', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  const dir = join(ws.dir, '.litgravity', 'handoff');
+  mkdirSync(dir, { recursive: true });
+  const latest = join(dir, 'latest.md');
+  writeFileSync(latest, '# handoff\n\nDECISION-IN-FULL-PACKET\n');
+  const before = new Date(Date.now() - 60_000);
+  utimesSync(latest, before, before);
+  stop(ws, env);
+  assert.ok(statSync(autoFile(ws)).mtimeMs > statSync(latest).mtimeMs, 'the automatic note is the newer file');
+  const next = ctx(start(ws, env, 'conv-test-0002'));
+  assert.match(next, /DECISION-IN-FULL-PACKET/);
+  assert.match(next, /Reconcile the quarterly ledger totals/, 'the later note goes in too');
+  assert.match(next, /latest\.md[^\n]*older than the automatic note/, 'an overtaken packet never wins silently');
+
+  writeFileSync(latest, `# handoff\n\nDECISION-IN-FULL-PACKET\n${'x'.repeat(20000)}\nTAIL-MARKER\n`);
+  utimesSync(latest, before, before);
+  const long = ctx(start(ws, env, 'conv-test-0003'));
+  assert.match(long, /DECISION-IN-FULL-PACKET/);
+  assert.match(long, /Reconcile the quarterly ledger totals/, 'a long packet never pushes the later note out');
+  assert.ok(long.length < 12000);
+
+  const old = new Date(Date.now() - 4 * 24 * 3600_000);
+  utimesSync(latest, old, old);
+  const stale = ctx(start(ws, env, 'conv-test-0004'));
+  assert.doesNotMatch(stale, /DECISION-IN-FULL-PACKET/, 'a packet past three days is not carried');
+  assert.match(stale, /Reconcile the quarterly ledger totals/);
+});
+
 test('a handoff older than three days is not carried', () => {
   const { env } = sandbox();
   const ws = workedPlan(env);
@@ -189,6 +220,15 @@ test('the lit adhd nudge is shown once per project', () => {
   const ws = workedPlan(env);
   assert.match(ctx(start(ws, env, 'conv-test-0002')), /recent lit sessions/);
   assert.doesNotMatch(ctx(start(ws, env, 'conv-test-0003')), /recent lit sessions/);
+});
+
+test('a leftover motion file of an earlier release is no recent lit session', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  const file = sessionPath(ws.dir, 'conv-old', env).replace(/\.json$/, '.motion.json');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, '{}');
+  assert.doesNotMatch(ctx(start(ws, env, 'conv-test-0002')), /recent lit sessions/);
 });
 
 test('the extensions notice queued again by a later install is not repeated in the same project', () => {
@@ -286,7 +326,94 @@ test('a held turn is not a run end, and a plan-only route records no run end', (
 // --- the reminder: agy cannot be told to compact, and no hook text reaches the user, so the first turn after a save asks the model
 // to say one plain line, once per conversation ---
 
-const REMINDER = /Handoff saved \(\.litgravity\/handoff\/auto\.md\)\. This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note\./;
+const REMINDER = /Handoff saved \(\.litgravity\/handoff\/auto\.md\)\. agy lets no plugin compact a conversation, so this one's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note\./;
+const RUN_LINE = /LitGravity keeps the open run going in this conversation; agy lets no plugin type a prompt, so a new conversation picks it up only after you ask\./;
+const RESUME = /If earlier steps are out of view, read \.litgravity\/handoff\/auto\.md first\./;
+
+// --- B-STALL: agy has no compaction event and no prompt-submit surface. The run goes on through the Stop hold, which
+// also points at the saved note, and every line the user hears says what the host cannot do and why ---
+
+test('B-STALL with a start-work run open, the reminder says the run goes on here and why a new conversation waits for the user', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  assert.equal(stop(ws, env).json?.decision, 'continue', 'the run is held, so it goes on without a keystroke');
+  // A prompt without `lit` ends the route (and the hold), so only a prompt that keeps the run open hears the run sentence.
+  const text = injected(turn(ws, env, 'lit continue', 5));
+  assert.match(text, REMINDER);
+  assert.match(text, RUN_LINE);
+  assert.doesNotMatch(text, /Do not start any other work/i, 'the reminder never stops the run');
+});
+
+test('B-STALL with no run or goal open, the reminder has no run sentence', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  turn(ws, env, 'lit plan the export', 0);
+  mkdirSync(join(ws.dir, 'plans'));
+  writeFileSync(join(ws.dir, 'plans', 'export.md'), '# Export\n\n- [ ] 1. write it\n');
+  stop(ws, env);
+  assert.ok(existsSync(autoFile(ws)), 'a lit route touched the conversation, so the note is saved');
+  const text = injected(turn(ws, env, 'thanks', 5));
+  assert.match(text, REMINDER);
+  assert.doesNotMatch(text, RUN_LINE);
+  const e2 = sandbox().env;
+  const ws2 = workedPlan(e2);
+  stop(ws2, e2);
+  assert.doesNotMatch(injected(turn(ws2, e2, 'thanks, that is all', 5)), RUN_LINE, 'a plain prompt ended the run route, so nothing holds it');
+});
+
+test('B-STALL every start-work hold points at the saved note, so a conversation whose earlier steps dropped out resumes the row', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  const first = stop(ws, env);
+  assert.equal(first.json?.decision, 'continue');
+  assert.match(first.json.reason, /Continue with row 3/);
+  assert.match(first.json.reason, RESUME);
+  const off = { ...env, LITGRAVITY_AUTO_HANDOFF: '0' };
+  const ws2 = workedPlan(off);
+  const r = stop(ws2, off);
+  assert.equal(r.json?.decision, 'continue');
+  assert.doesNotMatch(r.json.reason, RESUME, 'no note is saved with the switch off, so none is named');
+});
+
+test('B-STALL the hold is bounded: the same plan state is continued at most twice, then the run wraps up once', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  const outs = [stop(ws, env), stop(ws, env), stop(ws, env), stop(ws, env)];
+  assert.equal(outs.filter((o) => RESUME.test(o.json?.reason ?? '')).length, 2, 'two continuations name the note');
+  assert.match(outs[2].json.reason, /inbox/, 'the third stop draws the inbox instead of continuing again');
+  assert.deepEqual(outs[3].json, {}, 'then the turn ends: no loop');
+});
+
+test('B-STALL an open goal hold points at the saved note too', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  turn(ws, env, 'lit goal ship the export', 0);
+  mkdirSync(join(ws.dir, '.litgravity', 'goals'), { recursive: true });
+  const rec = { slug: 'export', objective: 'ship', status: 'active', updated: '2026-12-10', conversation_id: 'conv-test-0001', criteria: [{ id: 'c1', text: 'csv export exits 0', status: 'open' }] };
+  writeFileSync(join(ws.dir, '.litgravity', 'goals', 'export.json'), JSON.stringify(rec));
+  const r = stop(ws, env);
+  assert.equal(r.json?.decision, 'continue');
+  assert.match(r.json.reason, /next open criterion c1/);
+  assert.match(r.json.reason, RESUME);
+  assert.match(injected(turn(ws, env, 'lit continue', 5)), RUN_LINE, 'an open goal counts as open work');
+});
+
+test('B-STALL nothing resumes a conversation with no open run or goal, even with a saved note', () => {
+  const { env } = sandbox();
+  const ws = workedPlan(env);
+  stop(ws, env);
+  assert.ok(existsSync(autoFile(ws)));
+  writeFileSync(join(ws.dir, 'plans', 'plan.md'), PLAN.replaceAll('- [ ]', '- [x]'));
+  writeFileSync(ws.transcript, `${readFileSync(ws.transcript, 'utf8')}${modelStep(1, 'All four rows are done.')}\n`);
+  const done = stop(ws, env);
+  assert.doesNotMatch(done.json?.reason ?? '', RESUME, 'the completion line is no resume');
+  assert.deepEqual(stop(ws, env).json, {}, 'a finished run is not continued');
+  const other = workspace();
+  writeFileSync(other.transcript, `${userStep(0, 'how do I rename a file?')}\n${modelStep(1, 'Use mv.')}\n`);
+  mkdirSync(join(other.dir, '.litgravity', 'handoff'), { recursive: true });
+  writeFileSync(join(other.dir, '.litgravity', 'handoff', 'auto.md'), '# Automatic handoff\n\nConversation: conv-test-0001\n');
+  assert.deepEqual(stop(other, env).json, {}, 'a plain conversation is never continued');
+});
 
 test('the first turn after the handoff is saved asks the model to tell the user one plain line, and later turns stay quiet', () => {
   const { env } = sandbox();
@@ -296,6 +423,7 @@ test('the first turn after the handoff is saved asks the model to tell the user 
   const first = injected(turn(ws, env, 'and now?', 5));
   assert.match(first, REMINDER);
   assert.match(first, /Tell the user this line once, verbatim/);
+  assert.doesNotMatch(first, /at the end of your reply, then answer/, 'the line is last, so nothing can follow it');
   assert.equal(shownLines(ws).filter((l) => l.kind === 'handoff-saved').length, 1);
   stop(ws, env);
   assert.doesNotMatch(injected(turn(ws, env, 'one more', 7)), REMINDER, 'once per conversation');

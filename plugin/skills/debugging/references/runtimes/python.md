@@ -207,9 +207,9 @@ Add these to the Phase 8 silent-failure check:
 ```bash
 # Remove breakpoint() / ipdb / pudb lines from source
 git diff | grep -E '(breakpoint\(\)|import ipdb|import pudb|import pdb; pdb\.set_trace)'
-git checkout <file>   # for any file the grep flags
+# delete each line the grep flags with the edit tool; a whole-file git checkout would drop the fix and the user's own edits too
 
 unset PYTHONBREAKPOINT
-pkill -f 'debugpy' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 lsof -iTCP:5678 -sTCP:LISTEN -nP 2>/dev/null
 ```

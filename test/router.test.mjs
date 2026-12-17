@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { sandbox, workspace, runHook, basePayload, turn, injected, PLUGIN, ROOT } from './helpers.mjs';
+import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 
 const FULL = /LIT IGNITED/;
 const CONT = /LIT CONTINUES/;
-// A prompt without `lit` starts no route; it gets only the suggestion tier's catalog line.
-const catalogOnly = (r) => {
+// A prompt without `lit` starts no route; at most the suggestion tier offers a skill a rule found.
+const staysQuiet = (r) => {
   assert.equal(r.status, 0);
-  assert.match(injected(r), /^LitGravity skills \(read one only if it fits/);
-  assert.doesNotMatch(injected(r), /LIT IGNITED|LIT CONTINUES/);
+  assert.equal(injected(r), '');
 };
 
 function fresh() {
@@ -57,7 +57,7 @@ test('only invocation 0 is routed: later model calls of the same turn add nothin
 
 test('a prompt without the keyword changes nothing and a missing transcript is no error', () => {
   const { env, ws } = fresh();
-  catalogOnly(turn(ws, env, 'What does this function do?', 0));
+  staysQuiet(turn(ws, env, 'What does this function do?', 0));
   const gone = runHook('pre-invocation', { ...basePayload(ws, { invocationNum: 0 }), transcriptPath: join(ws.dir, 'nope.jsonl') }, env);
   assert.deepEqual(gone.json, {});
   assert.equal(gone.status, 0);
@@ -139,8 +139,14 @@ test('D1 start-work is always a full activation, and a bare lit resumes a starte
   assert.match(second, FULL, 'start-work never gets the short note');
   assert.match(injected(turn(ws, env, 'lit', 20)), CONT);
 
-  // a different conversation in the same workspace: nothing active there, but a plan was started
-  const other = runHook('pre-invocation', basePayload(ws, { conversationId: 'conv-test-0002', invocationNum: 0 }), env);
+  // a different conversation in the same workspace: nothing active there, but a plan was started; S15: it resumes
+  // only once the owner sat idle for 2 hours
+  const old = new Date(Date.now() - 125 * 60_000);
+  const sessions = dirname(sessionPath(ws.dir, 'conv-test-0001', env));
+  for (const name of readdirSync(sessions).filter((n) => n.startsWith('conv-test-0001.'))) utimesSync(join(sessions, name), old, old);
+  const ledger = join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl');
+  if (existsSync(ledger)) utimesSync(ledger, old, old);
+  const other =runHook('pre-invocation', basePayload(ws, { conversationId: 'conv-test-0002', invocationNum: 0 }), env);
   const text = injected(other);
   assert.match(text, /resuming `start-work` on plans\/todo\.md, next open row 2/);
   assert.match(text, CONT);
@@ -159,7 +165,7 @@ test('a plan nobody started with start-work is not resumed by a bare lit', () =>
 test('a prompt without the keyword ends the route, so the next lit starts a full activation', () => {
   const { env, ws } = fresh();
   turn(ws, env, 'lit plan x', 0);
-  catalogOnly(turn(ws, env, 'thanks', 10));
+  staysQuiet(turn(ws, env, 'thanks', 10));
   assert.match(injected(turn(ws, env, 'lit plan again', 20)), FULL);
 });
 
@@ -191,7 +197,7 @@ test('the router reads a transcript file in the shape agy writes (static fixture
     conversationId: 'conv-fixture-2', invocationNum: 0, workspacePaths: [ws.dir],
     transcriptPath: join(ROOT, 'test', 'fixtures', 'transcripts', 'two-turns-second-is-plain.jsonl'),
   }, env);
-  catalogOnly(b);
+  staysQuiet(b);
 });
 
 test('every hook script answers with one JSON object and exit 0 on garbage input', () => {
@@ -207,9 +213,10 @@ test('SessionStart injects a persistent system message with the version and ever
   const { env, ws } = fresh();
   const r = runHook('session-start', basePayload(ws), env);
   const msg = r.json.injectSteps[0].systemMessage.systemMessage;
-  assert.match(msg, /LitGravity 0\.1\.30 is active/);
-  assert.match(msg, /- lit-plan: /);
-  assert.match(msg, /- lit-brainstorm: /);
+  assert.match(msg, /LitGravity 1\.1\.0 is active/);
+  // Row 9b: the ids stay here; each purpose is in references/lit-route.md (test/thin-shell-budget.test.mjs).
+  assert.match(msg, /LitGravity routes: .*\blit-plan, /);
+  assert.match(msg, /\blit-brainstorm, /);
   assert.ok(Buffer.byteLength(msg) < 12 * 1024);
 });
 
@@ -238,11 +245,16 @@ test('LITGRAVITY_HOOK_TRACE writes one line per hook call and stays silent witho
   assert.ok(!existsSync(join(quiet.ws.dir, 'trace.jsonl')));
 });
 
-test('every full activation tells the model to read first and what a headless refusal costs; a continue note stays short', () => {
+// Row 9b: the read-first note moved whole into references/lit-route.md, which every full activation names; the rules
+// file keeps the short headless line always on.
+test('every full activation points at the read-first note and what a headless refusal costs; a continue note stays short', () => {
   const { env, ws } = fresh();
   const full = injected(turn(ws, env, 'lit brainstorm names for a todo app', 0));
-  assert.match(full, /Read first: use read_file/);
-  assert.match(full, /headless `agy -p` run cannot prompt for permission/);
+  const ref = join(PLUGIN, 'references', 'lit-route.md');
+  assert.ok(full.includes(`read ${ref}.`), full);
+  const moved = readFileSync(ref, 'utf8');
+  assert.match(moved, /Read first: use read_file/);
+  assert.match(moved, /headless `agy -p` run cannot prompt for permission/);
   const note = injected(turn(ws, env, 'lit brainstorm more names', 10));
   assert.match(note, /LIT CONTINUES/);
   assert.doesNotMatch(note, /Read first/);

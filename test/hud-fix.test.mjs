@@ -106,14 +106,14 @@ test('D-HUD3 the LIT badge appears once per row, and once per card, in every dep
   }
 });
 
-test('the one row keeps the version while a route runs wherever there is room for it, as the card does', () => {
+test('the one row keeps the version while a route runs wherever there is room for it; the card shows none', () => {
   for (const name of ['working', 'ignited', 'plan', 'review', 'team', 'turn', 'lanes']) {
     const s = scene(name);
     for (const depth of ['truecolor', '256']) {
       const row = strip(s.draw(200, { rows: 12, env: DEPTHS[depth] }));
       assert.match(row, /LIT v\d+\.\d+\.\d+/, `${name} ${depth}: ${row}`);
     }
-    assert.match(strip(s.draw(130, { rows: 40, env: C256 })), / v\d+\.\d+\.\d+ ─╯/, `${name}: the card shows it too`);
+    assert.doesNotMatch(strip(s.draw(130, { rows: 40, env: C256 })), /\bv\d+\.\d+\.\d+/, `${name}: the card shows no version`);
   }
 });
 

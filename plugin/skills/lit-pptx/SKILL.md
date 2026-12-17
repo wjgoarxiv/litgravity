@@ -1,6 +1,6 @@
 ---
 name: lit-pptx
-description: "Slide decks (.pptx). A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Slide decks (.pptx). A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-pptx: a LitFamily extension in wjgoarxiv-skills

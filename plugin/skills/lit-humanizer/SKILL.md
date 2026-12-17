@@ -1,9 +1,11 @@
 ---
 name: lit-humanizer
-description: "Rewrites Korean or English prose so it reads in the writer's own voice for its reader, keeping meaning, facts, numbers and uncertainty. Use to polish or de-template text."
+description: "Polish Korean or English prose into the writer's own voice, facts kept. Use to de-template text."
 ---
 
 # lit-humanizer
+
+In one line: Rewrites Korean or English prose so it reads in the writer's own voice for its reader, keeping meaning, facts, numbers and uncertainty. Use to polish or de-template text.
 
 An editor's pass for prose that reads like a template. The draft keeps its claims, numbers, names, quotations and level of certainty; the texture changes: announcing openers, stacked caveats, triads, translated-sounding Korean, rhythm that never varies. The bundled detector points at wording worth a second look; it says nothing about who wrote a text or whether it is good.
 
@@ -19,7 +21,7 @@ Modes, picked from the request:
 
 | Mode | Use it for | What it involves |
 |---|---|---|
-| always-on | Any text written in a reply or file during any route | The plugin's rules file (`AGENTS.md` in its rules folder) carries the short rule; `assets/always-on-rule.md` is the fuller form for a workspace `AGENTS.md`. |
+| always-on | Any text written in a reply or file during any route | The router adds the short rule to the first `lit` prompt of a conversation, so a conversation without `lit` carries none; `assets/always-on-rule.md` is the fuller form for a workspace `AGENTS.md`. |
 | fast | Short passages, ordinary polish, a small follow-up | The smallest edit that helps; detector on the changed prose. |
 | deep | Long deliverables, substantial rewrites, explicit audits, fidelity-sensitive text, Korean deep review | References as needed, an internal fact map, source comparison, the detector, the Korean agent sequence. |
 | degraded | `python3` or `pdftotext` is missing, the Korean agents are absent, or `run_command` is refused | Work from readable text, say once which check did not run, and call no unchecked file clean. |

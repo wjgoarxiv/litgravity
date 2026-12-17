@@ -1,6 +1,6 @@
 ---
 name: litwork
-description: "Ship one contained change with proof: size it, failing test first, make it pass, check the real surface, clean up. Use to implement, fix or land work."
+description: "Ship one contained change with proof. Use to implement, fix or land work."
 ---
 
 # litwork
@@ -82,7 +82,7 @@ For every scenario name the exact tool and the exact invocation up front: the li
 
 Do all four steps before any other work.
 
-**0. Survey skills, gather context, size the work.** Read the descriptions of every loosely relevant skill in the session's route list, decide which ones this task will use, and name each in `notes.md` with a one-line reason. Skipping a skill that fits (`lit-code` for implementation, `debugging` for a failure, `visual-qa` for an interface, `structural-search` for a codemod) is a defect, and a skill name is no evidence that it ran. Open a skill body only when this conversation will run its workflow, by reading `../<id>/SKILL.md` with `read_file`.
+**0. Gather context, size the work.** Open a skill body only when this conversation will run its workflow, by reading `../<id>/SKILL.md` with `read_file`.
 
 Fire the first discovery wave (see "Finding things" in `references/execution-details.md`), then run the tier triage. Start `lit-planner` with `invoke_subagent` only when open design decisions remain (unclear module boundaries, several viable decompositions, a build whose dependency order is not obvious) and pass it the gathered findings. A known procedure, however many steps, justifies no planner, and planning is never delegated before the discovery wave returns.
 
@@ -95,7 +95,7 @@ Fire the first discovery wave (see "Finding things" in `references/execution-det
 
 These scenarios are the contract. The run is done when every one of them PASSES with its evidence captured.
 
-**2. Open the durable notepad** at `.litgravity/evidence/<slug>/notes.md` from `templates/notes.md` and echo the path. Sections: Plan, Success criteria + QA scenarios, Now, Todo, Findings, Learnings. Append each finding, decision, command, RED and GREEN capture, artifact path and cleanup receipt the moment it happens, and update `## Now` and `## Todo` on every transition. The notepad is append-only durable memory and outlives the context window: after a compaction notice, a summarized history, or any moment when your own earlier steps are out of view, stop, reread the whole notepad and resume from `## Now`.
+**2. Open the durable notepad** at `.litgravity/evidence/<slug>/notes.md` from `templates/notes.md` and echo the path. Sections: Plan, Success criteria + QA scenarios, Now, Todo, Findings, Learnings. Append each finding, decision, command, RED and GREEN capture, artifact path and cleanup receipt the moment it happens, and update `## Now` and `## Todo` on every transition. Append to every section except `## Now` and `## Todo`, which you rewrite. The notepad is durable memory and outlives the context window: after a compaction notice, a summarized history, or any moment when your own earlier steps are out of view, stop, reread the whole notepad and resume from `## Now`.
 
 **3. Register the todo set in the notepad.** agy has no todo tool, so `## Todo` is the live checklist. Write one entry per atomic work unit (an edit plus its verification, a QA scenario run, a teardown), each small enough to finish within a few tool calls. Exactly one entry is in progress at a time, completion is recorded immediately and never in a batch, and newly discovered entries are added the moment they surface. Entry text encodes where, why and how to verify, for example `test/parser.test.mjs: write FAILING case invalid-header for criterion 2 - verify by RED with the assertion message`, followed by `lib/parser.mjs: implement header validation for criterion 2 - verify by test GREEN plus curl 400 body`. Weak entries ("Implement feature", "Add tests later") and production code listed before its failing test get rewritten.
 
@@ -104,15 +104,14 @@ These scenarios are the contract. The run is done when every one of them PASSES 
 Repeat until every success criterion PASSES with its evidence captured:
 
 1. **Pick** the next criterion, mark it in progress and update `## Now`.
-2. **PIN and RED.** When touching existing behavior, first pin it with a characterization test that passes against the unchanged code. Then capture the failing-first proof through the cheapest faithful channel: a unit test where a seam exists, an integration test where the behavior lives in wiring, or the criterion's real-surface scenario captured failing when no seam exists. Save `before.log` for the before-state and `<id>-red.log` for the RED. It fails for the right reason, an assertion about the missing behavior, and a syntax error or missing import means a broken test. No production code yet. Test-only targets use a mutation proof and prose targets pin a machine-consumed value; both are in `references/execution-details.md`.
-3. **GREEN.** The smallest production change that flips RED to GREEN, in the repository's idiom (`lit-code` discipline: parse input once at the boundary, explicit types, small units). When the green work depends on external branch, pull request or issue state, refresh that state first. Rerun the proof and save `<id>-green.log`, then run the neighboring tests to catch collateral breakage. A GREEN far larger than the criterion implies means the proof was too coarse, so split it.
-4. **SURFACE.** Run the real-surface proof the criterion named, end to end, yourself, and save `<id>-surface.<log,json,png>`. When the RED proof was the scenario itself, run it again now and capture it passing.
-5. **CLEAN** (paired, every time). The moment a scenario spawns a resource, add its teardown as its own todo, for example `cleanup: kill the server pid for criterion 2 - verify kill -0 fails`. Remove everything the scenario spawned: server pids, tmux sessions, browser contexts, containers, bound ports, temp sockets, files and directories (the exact `mktemp` paths you created) and QA-only environment variables. Append a one-line receipt, for example `cleanup: killed 12345; tmux kill-session lit-qa-parser; removed /tmp/lit.aB12cD`, as a `note` ledger line and next to the artifact. No receipt keeps the criterion in progress. Scratch lives outside `.litgravity/evidence/`, so cleanup never deletes proof.
-6. **Verify.** Diagnostics are clean on the changed files (typecheck, lint, `node --check`, `agy plugin validate plugin --json --strict` for a plugin bundle), and the test scope this criterion touched is green with nothing newly skipped. Rerun a broader validation (full suite, typecheck, build, package guards) when its inputs changed since its last green run. One full pass belongs right before the final message, and `gates.log` records it.
-7. **Record.** Tick the criterion in `notes.md` and the goal record (`pass` only with an artifact on disk), append an `evidence` ledger line with the paths, and add non-obvious findings and learnings.
-8. **Re-verify.** After each increment, rerun the scenarios it could have affected, and the full set once right before the final message. Record PASS or FAIL inline with artifact paths and cleanup receipts. Loop until all PASS.
+2. **PIN and RED.** When touching existing behavior, pin it with a characterization test first. Capture the failing proof (`<id>-red.log`) through the cheapest faithful channel; it fails for the right reason. No production code yet. Details per target kind are in `references/execution-details.md`.
+3. **GREEN.** The smallest change that flips RED to GREEN, in the repository's idiom. Rerun the proof (`<id>-green.log`) and neighboring tests.
+4. **SURFACE.** Run the real-surface proof the criterion named and save `<id>-surface.<log,json,png>`.
+5. **CLEAN.** Remove everything the scenario spawned (processes, sessions, ports, temp files), verify each absence, append a one-line receipt. No receipt keeps the criterion in progress.
+6. **Verify.** Diagnostics clean on changed files, and the test scope is green. One full pass right before the final message, recorded in `gates.log`.
+7. **Record.** Tick the criterion in `notes.md` and the goal record, append an `evidence` ledger line.
 
-Stay on the same criterion after a fix. The next criterion starts when the current one has its evidence, and the RED and GREEN of one criterion run in sequence. Probe the adversarial classes that apply (malformed input, prompt injection, cancel and resume, stale state, dirty worktree, hung commands, flaky tests, misleading success output, repeated interruptions) and give a class that does not apply a one-line reason in `notes.md`.
+Stay on the same criterion after a fix. The next criterion starts when the current one has its evidence. Probe the adversarial classes in `references/qa-channel-recipes.md` whose triggers hold.
 
 ### Waiting, delegation and the gate
 

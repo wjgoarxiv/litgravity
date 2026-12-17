@@ -114,9 +114,10 @@ test('pipe rule: off a terminal the mark is the plain line alone, never art, col
   }
 });
 
-test('the status-line pill stops are the chrome stops 1 and 4 (plugin/ cannot import lib/, so this pins the copy)', () => {
+test('the status-line pill stops are the family brand stops (Tokyo Night), not the mark\'s chrome', () => {
   const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
-  assert.deepEqual(PILL_STOPS, [rgb(CHROME[1]), rgb(CHROME[4])]);
+  assert.deepEqual(PILL_STOPS, ['#7dcfff', '#7aa2f7', '#bb9af7', '#f7768e'].map(rgb));
+  assert.notDeepEqual(PILL_STOPS.slice(0, 2), [rgb(CHROME[1]), rgb(CHROME[4])]);
 });
 
 test('help, install and doctor carry the mark; --json, --version and library callers do not', async () => {
@@ -152,20 +153,20 @@ test('the mark never reaches model-visible or status-line surfaces: nothing unde
   }
 });
 
-test('the E badge: a sunset pill on truecolor only (the chrome pill on a light ground), same width as the bracketed mark, inside every width budget', () => {
+test('the E badge: a Tokyo Night pill on truecolor only (on a dark or a light ground), same width as the bracketed mark, inside every width budget', () => {
   const { home } = sandbox();
   const base = { HOME: home, XDG_STATE_HOME: join(home, 'state'), PATH: process.env.PATH, LITGRAVITY_HUD_GLYPHS: 'basic' };
   const input = { cwd: home, model: { display_name: 'Gemini 3.8 Flash (Medium)' }, context_window: { used_percentage: 42, context_window_size: 1048576 } };
-  const pill = /^\u001b\[0m\u001b\[1;38;2;11;14;20m\u001b\[48;2;147;197;253m \u001b\[48;2;\d+;\d+;\d+m🔥/;
+  const pill = /^\u001b\[0m\u001b\[1m\u001b\[38;2;\d+;\d+;\d+;48;2;125;207;255m \u001b\[38;2;\d+;\d+;\d+;48;2;\d+;\d+;\d+m🔥/;
   const light = renderStatus(input, { env: { ...base, COLORTERM: 'truecolor', COLORFGBG: '0;15' }, width: 120 });
   assert.match(light, pill);
-  assert.match(light, /48;2;191;219;254m \u001b\[0m/, 'the pill ends on chrome stop 4');
+  assert.match(light, /48;2;247;118;142m \u001b\[0m/, 'the pill ends on the Tokyo Night red');
   const tc = renderStatus(input, { env: { ...base, COLORTERM: 'truecolor' }, width: 120, ...ONE_ROW });
-  assert.match(tc, /^\u001b\[0m\u001b\[1;38;2;11;14;20m\u001b\[48;2;255;160;51m \u001b\[48;2;\d+;\d+;\d+m🔥/);
-  assert.match(tc, /48;2;255;51;136m \u001b\[0m/, 'the pill ends on the sunset pink');
+  assert.match(tc, pill);
+  assert.match(tc, /48;2;247;118;142m \u001b\[0m/, 'the pill ends on the Tokyo Night red');
   for (const mode of [{ COLORTERM: '', TERM: 'xterm-256color' }, { LITGRAVITY_HUD_COLOR: '16' }, { NO_COLOR: '1' }]) {
     const out = renderStatus(input, { env: { ...base, ...mode }, width: 120, ...ONE_ROW });
-    assert.doesNotMatch(out, /48;2;147;197;253|48;2;255;160;51/);
+    assert.doesNotMatch(out, /48;2;125;207;255/);
     assert.match(out.replace(/\u001b\[[0-9;]*m/g, ''), /^\[🔥LIT v[\d.]+\]/);
   }
   const plainWidth = visibleWidth(renderStatus(input, { env: { ...base, NO_COLOR: '1' }, width: 120 }));

@@ -1,9 +1,11 @@
 ---
 name: lit-comprehend
-description: "Builds one self-contained HTML explainer of agent-written work: intuition, literate walkthrough, a micro-world to poke, and a quiz. Use when someone must understand a change."
+description: "One HTML explainer of agent-written work, with a walkthrough and a quiz."
 ---
 
 # lit-comprehend
+
+In one line: Builds one self-contained HTML explainer of agent-written work: intuition, literate walkthrough, a micro-world to poke, and a quiz. Use when someone must understand a change.
 
 Agents now produce more working code in an hour than a person can read in a day. Once that is true, the question that limits progress moves from "is this correct?" to "do I understand this well enough to decide what happens next?" A conversation that ends with green tests and a confused user has shifted its debt from the code into the person, and no test suite can see it there.
 

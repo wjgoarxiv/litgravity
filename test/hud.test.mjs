@@ -55,12 +55,13 @@ function runScript(input, env, extra = {}) {
 // The family status-line tokens this line must keep: the mark, one accent, the separators, bracketed gauges, the bands
 // and the six-stop loop map. The exact escape sequences are pinned so a restyle cannot drift by accident.
 const ACCENT = '38;2;255;99;55';
-const BRAND_TRUE = '\u001b[0m\u001b[1;38;2;11;14;20m\u001b[48;2;255;160;51m \u001b[48;2;';
+const BRAND_TRUE = '\u001b[0m\u001b[1m\u001b[38;2;';
+const BRAND_START = /^\u001b\[0m\u001b\[1m\u001b\[38;2;\d+;\d+;\d+;48;2;125;207;255m \u001b\[38;2;/;
 const spansOf = (line) => [...line.matchAll(/\u001b\[([0-9;]*)m([^\u001b]+)/g)].map((m) => ({ codes: m[1], text: m[2] }));
 
-test('the mark is the family mark: the ` 🔥LIT v… ` pill on the sunset in truecolor, bold [🔥LIT v…] in 256 and 16 colours', () => {
+test('the mark is the family mark: the ` 🔥LIT v… ` pill on the Tokyo Night stops in truecolor, bold [🔥LIT v…] in 256 and 16 colours', () => {
   const f = fixture();
-  assert.ok(render(f).startsWith(BRAND_TRUE), JSON.stringify(render(f).slice(0, 120)));
+  assert.match(render(f), BRAND_START, JSON.stringify(render(f).slice(0, 120)));
   assert.match(render(f, {}, { env: { ...f.env, COLORTERM: '', TERM: 'xterm-256color' } }), /^\u001b\[0m\u001b\[1m\u001b\[38;5;201m\[🔥LIT v\d+\.\d+\.\d+\]\u001b\[0m/);
   assert.match(render(f, {}, { env: { ...f.env, LITGRAVITY_HUD_COLOR: '16' } }), /^\u001b\[0m\u001b\[1m\u001b\[36m\[🔥LIT v[\d.]+\]\u001b\[0m/);
   assert.match(strip(render(f)), /^ 🔥LIT v\d+\.\d+\.\d+  \| /);

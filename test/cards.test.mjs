@@ -11,6 +11,7 @@ import { flow, makeCards, openCards } from '../lib/cards.mjs';
 import { install } from '../lib/install.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { displayWidth } from '../plugin/hooks/lib/rewind/gauge.mjs';
+import { BRAND, contrast, xterm256 } from '../plugin/hud/card.mjs';
 import { ROOT, agyCalls, sandbox } from './helpers.mjs';
 
 const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'basic' };
@@ -133,10 +134,10 @@ test('truecolor, 256, 16 and no colour; a locale without UTF-8 is drawn in ASCII
     await type(d, [LEFT, 'n']);
     return d.out.join('');
   };
-  assert.match(await drawn(COLOUR), /38;2;255;45;149m/);
-  assert.match(await drawn(COLOUR), /38;2;255;99;55m/, 'the accent ends the border');
+  assert.match(await drawn(COLOUR), /38;2;187;154;247m/, 'Tokyo Night magenta starts the border');
+  assert.match(await drawn(COLOUR), /38;2;125;207;255m/, 'Tokyo Night cyan ends the border');
   const c256 = await drawn({ ...COLOUR, COLORTERM: '' });
-  assert.match(c256, /38;5;198m/);
+  assert.match(c256, /38;5;141m/);
   assert.doesNotMatch(c256, /[34]8;2;/);
   const c16 = await drawn({ ...COLOUR, COLORTERM: '', TERM: 'xterm' });
   assert.match(c16, /\x1b\[95m/);
@@ -145,6 +146,24 @@ test('truecolor, 256, 16 and no colour; a locale without UTF-8 is drawn in ASCII
   assert.doesNotMatch(none, /\x1b\[[0-9;]*m/);
   assert.match(none, /\[LIT 1\/2\][^]*║ {2}❯ Yes/);
   assert.doesNotMatch(await drawn({ ...COLOUR, NO_COLOR: '1', LC_ALL: 'C' }), /[^\x00-\x7f]/);
+});
+
+test('the installer runs the Tokyo Night palette: the LIT tag on the brand stops, every filled letter at 4.5:1 or better', async () => {
+  const d = desk({ env: COLOUR });
+  d.cards.panel({ title: 'LitGravity 9.8.7 install plan', sections: [{ rows: [{ mark: 'plan', label: 'Plugin', value: '~/x' }] }] });
+  await type(d, [LEFT, 'n']);
+  const out = d.out.join('');
+  const filled = [...out.matchAll(/\u001b\[1;38;2;(\d+);(\d+);(\d+);48;2;(\d+);(\d+);(\d+)m([^\u001b]+)/g)]
+    .map((m) => ({ ink: m.slice(1, 4).map(Number), ground: m.slice(4, 7).map(Number), text: m[7] }))
+    .filter((c) => c.text.trim());
+  assert.ok(filled.some((c) => c.text === 'L' && c.ground.join() !== '22,22,30'), 'the LIT tag is a filled pill');
+  assert.ok(out.includes(`48;2;${BRAND[0].join(';')}m`) || filled.some((c) => c.ground.join() === BRAND[0].join()), 'the tag pill starts on the Tokyo Night cyan');
+  for (const c of filled) assert.ok(contrast(c.ink, c.ground) >= 4.5, `${c.text} on ${c.ground}: ${contrast(c.ink, c.ground).toFixed(2)}:1`);
+  const tag = filled.filter((c) => /^[LIT]$/.test(c.text));
+  assert.ok(new Set(tag.map((c) => c.ink.join())).size > 1, 'tag letters are tone-on-tone, not one ink');
+  for (const [hex, code] of [['#bb9af7', 141], ['#7aa2f7', 111], ['#7dcfff', 117], ['#ff9e64', 215], ['#16161e', 234], ['#9ece6a', 149], ['#e0af68', 179], ['#f7768e', 210]]) {
+    assert.equal(xterm256([1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))), code, `${hex} falls back to the nearest of the 256 colours`);
+  }
 });
 
 // Both forms of everything the screens draw, as rows with their colours.

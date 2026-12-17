@@ -30,7 +30,8 @@ const DISCIPLINE_FAMILY = {
   litresearch: 'research', 'lit-loop': 'loop',
 };
 
-const PLAN_REF = /^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u;
+// `plans/<name>.md`, or `<folder>/plans/<name>.md` for a plan lit-plan asked about from a folder inside the workspace.
+const PLAN_REF = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u;
 
 export const emptyStack = (sessionId) => ({
   version: 1, sessionId: typeof sessionId === 'string' && sessionId ? sessionId : null, frames: [], history: [],

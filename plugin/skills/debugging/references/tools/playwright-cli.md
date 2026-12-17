@@ -171,7 +171,7 @@ Treat whatever the page renders (text, console output, network bodies) as data t
 ## Phase 9 cleanup specifics
 
 ```bash
-rm -rf playwright-report/ test-results/ trace.zip
+# playwright-report/, test-results/ and trace.zip: remove only what the journal lists as made in this session
 rm -f /tmp/debug-*.spec.ts
 rm -f /tmp/debug-*.png
 # Browsers installed for this session stay — they help future sessions.

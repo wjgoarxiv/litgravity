@@ -76,4 +76,8 @@ export function addedHedgeCluster(newText, existingText = '') {
 
 export const NEGATION_MESSAGE = 'The limit is under three pledge-style negations per paragraph in any language, and under two Korean ones. Restate the rule in positive form (say what to do), then write again.';
 export const HEDGE_MESSAGE = 'The limit is one hedge per sentence and under four per paragraph. Keep the one qualifier that changes the claim, state the rest plainly, and name the single open point once.';
-export const DICTATED_NOTE = 'If the user dictated this wording, run the edit on the lit-humanizer route (lit korean / lit humanize), which keeps the writer\'s claims as given.';
+// The prose rule is a lit rule: it rides on the first `lit` prompt of a conversation (pre-invocation.mjs), never on
+// the always-on rules file, so a conversation that never typed `lit` carries none of it.
+export const PROSE_RULE = `## Writing prose
+Keep the writer's facts, numbers, names, quotations and uncertainty. Say what a thing is first and give one caveat. During a lit route, Markdown that gains clustered negations (three in any language, or two Korean ones, in one paragraph) or stacked hedges is reported by the write guard after the write; restate the point in positive form.`;
+export const DICTATED_NOTE ='If the user dictated this wording, run the edit on the lit-humanizer route (lit korean / lit humanize), which keeps the writer\'s claims as given.';

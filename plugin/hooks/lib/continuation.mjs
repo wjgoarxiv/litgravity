@@ -1,14 +1,47 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendLedger, safeId, workspaceOf, writeSession } from './common.mjs';
+import { appendLedger, readSession, safeId, workspaceOf, writeSession } from './common.mjs';
 import { drive, newRun, readRun, runUnreadable, writeRun } from './autopilot.mjs';
 import { lastModelReply } from './transcript.mjs';
+import { RESUME_POINTER, autoHandoffOn } from './auto-handoff.mjs';
+import { applyStackEvent, readStack, writeStack } from './workflow-stack.mjs';
 
 const MAX_HOLDS = 3;
+export const GOAL_LOOP_HOLDS = 8;
+export const GOAL_LOOP_MS = 30 * 60 * 1000;
 const PLAN_ROW = /^- \[( |x|X)\] (\d+|F\d+)\. ?(.*)$/;
 const RELEASE_NOTE = /^(BLOCKED at row \d+|PAUSED at row \d+|CANCELLED):/;
-export const PAUSE_WORD = /(^|\s)(stop|pause|cancel|halt|wait)(\s|[.!,?]|$)|멈춰|중단|그만|잠깐|일시\s*정지|취소/i;
 export const WORK_ROUTES = new Set(['start-work', 'lit-loop', 'litgoal']);
+
+// A request to pause is a clause that says only that ("stop", "continue, but pause for now", "여기서 멈춰줘"). The same
+// word inside a task ("add a cancel button", "don't stop until done", "취소 버튼") is the work itself, and so is a list
+// ("stop, pause and cancel need icons") or a condition ("if a test fails, stop here").
+const WORD = '(?:stop|pause|cancel|halt|wait)';
+const OPENER = String.raw`(?:(?:ok|okay|no|hey|actually|sorry|please|just|that's enough|enough|let's|(?:can|could|would) (?:you|we)|i (?:want|need) you to)[\s,]+)*`;
+const TAIL = String.raw`(?:\s+(?:please|now|right now|here|there|for now|for today|for me|(?:a|one) (?:sec|second|min|minute|moment|bit)|(?:until (?:i|we)|after (?:this|that|row)|and (?:tell|show|report|explain|summari[sz]e|wait))\b.*))`;
+const WHAT = String.raw`(?:\s+(?:it|this|that|everything|work|working|(?:the|this) (?:run|work|loop|goal|task|plan|job)))?`;
+const EN_WHOLE = new RegExp(`^${OPENER}${WORD}${WHAT}${TAIL}*$`, 'i');
+// Later in a sentence the bare word is ambiguous ("start, stop"): it needs a tail, or "but" / "then" before it.
+const EN_LATER = new RegExp(String.raw`(?:,|\band|\bbut|\bthen)\s+${OPENER}${WORD}${WHAT}${TAIL}+$|\b(?:but|then)\s+${WORD}${WHAT}$`, 'i');
+const KO_LEAD = String.raw`(?:(?:아니야?|이제|일단|우선|그럼|근데|그런데|하지만|오늘은|지금은?|여기서|좀|잠깐만?|잠시만?|(?:이 |지금 하는 |하던 )?(?:작업|실행|진행|계획|루프|목표)[을를은는]?|(?:계속 ?|더 )?(?:진행)?하지 ?말고|[^,]{0,30}까지만?(?: ?(?:하고|끝내고|마치고))?|[^,]{0,20}(?:행|단계|번)[만을를]? ?(?:하고|끝내고|마치고))\s*)*`;
+const KO_ASK = String.raw`(?:멈춰|멈추자|(?:중단|취소|일시\s?정지) ?(?:해|하자)|그만(?: ?(?:해|하자|두자|둬))?|잠깐만?|기다려)(?:\s?(?:줘요?|주세요|요))?`;
+const KO_WHOLE = new RegExp(`^${KO_LEAD}(?:${KO_ASK}|멈춤|중단|일시\\s?정지|취소)$`);
+const KO_LATER = new RegExp(`,\\s*${KO_LEAD}${KO_ASK}$`);
+const CONDITION = /^(?:if|when|whenever|while|unless|on)\b|면\s*,/i;
+
+/** Whether a prompt asks to pause the run, in English or Korean. */
+export function asksToPause(prompt) {
+  if (typeof prompt !== 'string') return false;
+  const text = prompt.trim().replace(/^\/?lit(?:-loop)?\s+/i, '').replace(/\s+lit$/i, '').replaceAll('’', "'");
+  return text.split(/[.!?;~…]+(?=\s|$)|\n\s*\n/).some((part) => {
+    const sentence = part.replace(/\s+/g, ' ').trim();
+    if (sentence.length > 200) return false;
+    const [first, next] = sentence.split(/\s*,\s*|\s+but\s+/i);
+    const listed = new RegExp(`^${WORD}(?:\\s+and\\b|$)`, 'i').test(next ?? '') && !EN_WHOLE.test(sentence.replace(/^\w+,\s*/, ''));
+    if (EN_WHOLE.test(sentence) || ((EN_WHOLE.test(first) || KO_WHOLE.test(first)) && !listed)) return true;
+    return !CONDITION.test(sentence) && (EN_LATER.test(sentence) || KO_LATER.test(sentence));
+  });
+}
 
 // Rows outside code fences, column zero only, so a quoted example never counts as work.
 export function planRows(text) {
@@ -59,6 +92,24 @@ export function activePlan(payload, cwd) {
   return best ? best.file : null;
 }
 
+// X04 and X23: the plans under plans/ that are regular files with at least one open row, newest first. A symlink, a
+// file with no rows and a fully ticked plan are left out.
+export function openPlans(cwd) {
+  const dir = join(cwd, 'plans');
+  let names;
+  try { names = readdirSync(dir).filter((f) => f.endsWith('.md')); } catch { return []; }
+  const found = [];
+  for (const name of names) {
+    try {
+      const st = lstatSync(join(dir, name));
+      if (!st.isFile() || st.size > 1024 * 1024) continue;
+      const text = readText(join(dir, name));
+      if (text && planRows(text).some((r) => !r.done)) found.push({ file: `plans/${name}`, mtime: st.mtimeMs });
+    } catch { /* unreadable: skipped */ }
+  }
+  return found.sort((a, b) => b.mtime - a.mtime || a.file.localeCompare(b.file)).map((p) => p.file);
+}
+
 // The last explicit note decides: a release opener ends the hold, any later note or evidence line re-arms it.
 function releasedByLedger(payload) {
   for (const line of ledgerLines(payload).reverse()) {
@@ -70,7 +121,7 @@ function releasedByLedger(payload) {
 
 function paused(state, prompt) {
   if (state.pauseRequested === true) return true;
-  return typeof prompt === 'string' && PAUSE_WORD.test(prompt);
+  return asksToPause(prompt);
 }
 
 // Counts holds that made no progress. A changed fingerprint resets the count; after MAX_HOLDS the turn ends once with
@@ -88,25 +139,39 @@ function bounded(payload, state, prefix, fingerprint, label) {
   return { ...state, [`${prefix}Fingerprint`]: fingerprint, [`${prefix}Holds`]: holds + 1, [`${prefix}Released`]: false };
 }
 
+// A run's plan: `plans/<name>.md` in the workspace, or `<folder>/plans/<name>.md` when lit-plan asked its question
+// from a folder inside the workspace (goal.mjs moveNestedConsent). No `.` or `..` part, never absolute.
+export const runPlanPath = (plan) => typeof plan === 'string'
+  && /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/.test(plan)
+  && !plan.split('/').some((part) => part === '.' || part === '..');
+
 export const approvedPlan = (text) => {
   const status = /^[>\s*_-]*Status\**:\**\s*(.+)$/im.exec(String(text ?? ''));
   return Boolean(status && /^(approved|awaiting approval)\b/i.test(status[1].replace(/^[*_\s]+/, '')));
 };
 
+/** A plan whose Status says draft: a typed start runs it but does not approve it for the driver (0.1.25). */
+export const draftPlan = (text) => /^[>\s*_-]*Status\**:\**[\s*_]*draft\b/im.test(String(text ?? ''));
+
 // The run this conversation drives: the plan its start named (state.planPath), else the plan it last touched, under
-// the start-work route. A plan started through lit-plan's `yes` counts as approved. A finished run whose plan gained
-// open rows again starts over.
+// the start-work route. A plan the user started (lit-plan's `yes`, `go`, or `lit start <plan>` on a plan that is no
+// draft) counts as approved. A finished run whose plan gained open rows again starts over.
 export function currentRun(payload, state) {
   if (state?.route !== 'start-work') return null;
   // An unreadable run file is never replaced by a fresh run: the driver stays quiet and the file stays for the user.
   if (runUnreadable(payload)) return null;
   const cwd = workspaceOf(payload);
-  const named = typeof state.planPath === 'string' && /^plans\/[A-Za-z0-9._-]+\.md$/.test(state.planPath) && existsSync(join(cwd, state.planPath)) ? state.planPath : null;
+  const named = runPlanPath(state.planPath) && existsSync(join(cwd, state.planPath)) ? state.planPath : null;
   const file = named ?? activePlan(payload, cwd);
   if (!file) return readRun(payload);
   const text = readText(join(cwd, file));
   if (!text || !(approvedPlan(text) || state.planApproved === file)) return null;
   const run = readRun(payload);
+  // A cancelled run is not started over for open rows: only a start made after the cancel (a newer activatedAt) is,
+  // so a turn end still holding the state from before another conversation's cancel cannot reopen it.
+  if (run?.cancelled && (state.activatedAt ?? 0) < Date.parse(run.cancelled.at)) return run;
+  // A zero-touch run that ended with its report is not started over by a later turn end either, only by a start after it.
+  if (run?.ended && (state.activatedAt ?? 0) < (run.endedAt ?? Infinity)) return run;
   if (run && run.plan === file && !(run.completed && planRows(text).some((r) => !r.done))) return run;
   // `lit deny` refuses a step for the conversation's runs, so a new run keeps the refusals.
   const fresh = newRun(payload, file, text, state.charterHash);
@@ -122,7 +187,29 @@ function startWorkHold(payload, state, prompt, turn) {
   if (!run) return null;
   const out = drive(payload, run, { turn, lastReply: lastModelReply(payload.transcriptPath) });
   writeRun(payload, run);
-  return out ? out.text : null;
+  // A run that closed here (complete or ended) leaves the card's run stage: its start-work frame is marked done.
+  if (out && (out.decision === 'done' || out.decision === 'ended')) {
+    try {
+      const ws = workspaceOf(payload);
+      const stack = readStack(ws, payload.conversationId);
+      if (stack.frames.at(-1)?.skill === 'start-work' && !stack.frames.at(-1).done) writeStack(ws, payload.conversationId, applyStackEvent(stack, { type: 'move', done: true }).stack);
+    } catch { /* the card keeps its last frame; the run itself is closed */ }
+  }
+  if (!out) return null;
+  // A relayed message (inbox, done, impossible) must be repeated as written; only a "go on" hold carries the pointer.
+  return out.kind === 'block' ? withResume(out.text) : out.text;
+}
+
+// agy has no compaction event, so a hold cannot tell whether the context was cut; every "go on" hold names the note Stop saves.
+const withResume = (text) => (autoHandoffOn() ? `${text}\n${RESUME_POINTER}` : text);
+
+// True while a turn end would hold this conversation's start-work run or goal: the same conditions as the holds below.
+export function workStillHeld(payload, state) {
+  if (!state || !WORK_ROUTES.has(state.route) || paused(state, null) || releasedByLedger(payload)) return false;
+  if (process.env.LITGRAVITY_GOAL_HOLD !== '0' && openGoal(payload, state, workspaceOf(payload))) return true;
+  if (state.route !== 'start-work') return false;
+  const run = currentRun(payload, state);
+  return Boolean(run && !run.paused && !run.completed);
 }
 
 function goalDir(cwd) {
@@ -158,13 +245,26 @@ export function openGoal(payload, state, cwd) {
 
 function goalHold(payload, state, prompt, turn) {
   if (!WORK_ROUTES.has(state.route) || process.env.LITGRAVITY_GOAL_HOLD === '0' || paused(state, prompt) || releasedByLedger(payload)) return null;
-  if (state.goalHeldFor === turn) return null;
+  // X08: the autoloop holds a prompt's turn ends again while the record moves, at most GOAL_LOOP_HOLDS times or for
+  // GOAL_LOOP_MS from its first hold; the no-progress cap in bounded() still ends it sooner.
+  const sameTurn = state.goalHeldFor === turn;
+  const used = sameTurn ? state.goalTurnHolds ?? 1 : 0;
+  const since = sameTurn && Number.isFinite(state.goalFirstHoldAt) ? state.goalFirstHoldAt : Date.now();
+  if (used >= GOAL_LOOP_HOLDS || Date.now() - since > GOAL_LOOP_MS) {
+    if (state.goalLoopCapped !== turn) {
+      writeSession(payload, { ...state, goalLoopCapped: turn });
+      appendLedger(payload, { kind: 'note', text: `litgoal autoloop stopped at its cap (${GOAL_LOOP_HOLDS} holds or ${GOAL_LOOP_MS / 60000} minutes in one prompt); ending the turn.` });
+    }
+    return null;
+  }
   const goal = openGoal(payload, state, workspaceOf(payload));
   if (!goal) return null;
   const next = bounded(payload, state, 'goal', `${goal.path}:${goal.updated}:${goal.pass}`, 'litgoal');
   if (!next) return null;
-  writeSession(payload, { ...next, goalHeldFor: turn });
-  return `LitGravity litgoal: ${goal.path} is ${goal.pass}/${goal.total} passed; next open criterion ${goal.open.id}: ${String(goal.open.text ?? '').slice(0, 200)}. Work it, or close the record honestly as blocked with the obstacle, then end the turn.`;
+  // The count is written before the hold; a count that did not land holds nothing.
+  writeSession(payload, { ...next, goalHeldFor: turn, goalTurnHolds: used + 1, goalFirstHoldAt: since });
+  if (readSession(payload)?.goalTurnHolds !== used + 1) return null;
+  return withResume(`LitGravity litgoal: ${goal.path} is ${goal.pass}/${goal.total} passed; next open criterion ${goal.open.id}: ${String(goal.open.text ?? '').slice(0, 200)}. Work it, or close the record honestly as blocked with the obstacle, then end the turn.`);
 }
 
 // A turn that ends for any reason but a normal end (a step or invocation limit, an error, a cancel) cannot be held, and

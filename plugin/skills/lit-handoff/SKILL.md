@@ -1,15 +1,17 @@
 ---
 name: lit-handoff
-description: "Write a verified continuation packet to .litgravity/handoff/latest.md: state, what was done and checked, what is left, and exact resume commands."
+description: "Write a verified continuation packet to .litgravity/handoff/latest.md."
 ---
 
 # lit-handoff
 
-A handoff is the packet a later conversation reads to continue the work without this one. In agy it is the continuity mechanism: the host has no compaction event and no memory between conversations, so whatever the next conversation needs has to sit in a file. This skill writes that file to `.litgravity/handoff/latest.md`, and the LitGravity SessionStart hook points every new conversation in the workspace at it while it is fresh.
+In one line: Write a verified continuation packet to .litgravity/handoff/latest.md: state, what was done and checked, what is left, and exact resume commands.
+
+A handoff is the packet a later conversation reads to continue the work without this one. In agy it is the continuity mechanism: the host has no compaction event and no memory between conversations, so whatever the next conversation needs has to sit in a file. This skill writes that file to `.litgravity/handoff/latest.md`, and the LitGravity SessionStart hook carries it into every new conversation in the workspace while it is fresh.
 
 The governing rule: an agent that reads only the packet, plus the codebase, can continue. Every statement in the packet was checked against a file or a command during this run, or it carries `[UNVERIFIED]` or `[UNKNOWN]`. A labelled gap serves the next agent; a confident guess sends it the wrong way.
 
-One limit, stated once: the hooks fire at session start and around each turn, and agy offers no event before the context is compacted inside a long conversation. A packet therefore exists only when someone runs this skill. Run it at natural break points and before closing a conversation whose work continues.
+One limit, stated once: the hooks fire at session start and around each turn, and agy offers no event before the context is compacted inside a long conversation. The Stop hook therefore saves a short automatic note, `.litgravity/handoff/auto.md`, at the end of each lit turn. This skill writes the full packet: decisions, risks and evidence that note cannot know. Run it before closing a conversation whose work continues.
 
 ## Bundled files
 
@@ -52,7 +54,7 @@ LitGravity writes one packet, in up to three byte-identical copies:
 
 | Copy | Path | When |
 |---|---|---|
-| continuity copy | `.litgravity/handoff/latest.md` | always; this is what the SessionStart hook points at and what `lit adhd recap` reads first |
+| continuity copy | `.litgravity/handoff/latest.md` | always; this is what the SessionStart hook carries first and what `lit adhd recap` reads first |
 | dated copy | `.litgravity/handoff/<YYYY-MM-DD-HHMM>.md` (stamp from `date +%Y-%m-%d-%H%M`) | whenever a `latest.md` already exists (written first, so the previous packet's history survives the overwrite), and whenever the user asks for history |
 | project copy | resolved by the canonical policy below | when the user asks for a `HANDOFF.md`, or when `.handoff/HANDOFF.md` or root `HANDOFF.md` already exists (refreshing it keeps the two from diverging) |
 
@@ -136,7 +138,7 @@ For each old section ask whether the next agent would be materially worse off wi
 - Whether a headless `agy -p` run may use `run_command` depends on the account's permission settings. Read files first, then ask for the one permission you need (`ask_permission` where offered). When a verification command stays refused, tag the claim `[UNVERIFIED: run_command refused]` and continue; when the write itself is refused, stop with BLOCKED and print the packet path you would have written.
 - `ask_question` only for a destination choice that changes the outcome (an explicit root request in a repository that ignores `.handoff/`, a nested-repository boundary). Give the recommended default; headless, write the default and record it as a `decision` line.
 - `lit-verifier` (started with `invoke_subagent` and `TypeName: "lit-verifier"`) can audit the draft against the files before you save. Give it the draft and the paths, and leave your conclusion out of the brief. Its report arrives as a message; re-check any finding yourself. When the agent type is not installed, run the audit yourself and say so once. A child started without a type is general-purpose with every tool, which this task never needs.
-- Hooks: the SessionStart hook adds a pointer to `.litgravity/handoff/latest.md` for any new conversation while the file is under three days old; an older packet gets no pointer, so mention its path to the user when work resumes late. PostToolUse logs this route's tool calls in the ledger. The boundary check after each turn reports Markdown that gained stacked negations or hedges; write the packet in positive form.
+- Hooks: the SessionStart hook carries `latest.md`, then a later `auto.md`, into a new conversation (6,000 characters in all) while each is under three days old; an older packet is not carried, so mention its path to the user when work resumes late. PostToolUse logs this route's tool calls in the ledger. The boundary check after each turn reports Markdown that gained stacked negations or hedges; write the packet in positive form.
 - After writing the packet, tell the user they can say `lit adhd` in a later conversation to see a cross-session brief of what each recent session was asked, did and left open.
 - Handoff copies are local working state: they stay out of commits, and this skill makes no commit, tag, push, stash or publish.
 

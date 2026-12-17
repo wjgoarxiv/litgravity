@@ -8,7 +8,7 @@ import { PLUGIN, ROOT, sandbox, collect } from './helpers.mjs';
 import { install } from '../lib/install.mjs';
 import { checkBudgetMs, checkCapMs, replayCapMs } from '../plugin/hooks/lib/autopilot.mjs';
 import { STOP_CHECK_TIMEOUT_MS } from '../plugin/hooks/lib/goal.mjs';
-import { RULES, CATALOG_LINE } from '../plugin/hooks/lib/suggest.mjs';
+import { RULES } from '../plugin/hooks/lib/suggest.mjs';
 import { SKILL_ROUTES } from '../plugin/hooks/lib/routes.mjs';
 
 // The autopilot and the suggestion tier are wired into the pieces a user's agy actually loads: the hook scripts that
@@ -34,8 +34,8 @@ test('the hook scripts that hooks.json runs import the autopilot and the suggest
   assert.equal(hooks.Stop[0].timeout * 1000, 30_000, 'checkBudgetMs assumes the 30 s Stop timeout');
 });
 
-test('every skill a suggestion or the catalog line names is an enrolled route', () => {
-  const ids = [...RULES.map((r) => r.id), .../routes directly\): ([^.]+)\./.exec(CATALOG_LINE)[1].split(', ')];
+test('every skill a suggestion names is an enrolled route', () => {
+  const ids = RULES.map((r) => r.id);
   for (const id of ids) {
     assert.ok(SKILL_ROUTES.some((r) => r.id === id), `${id} is in SKILL_ROUTES`);
     assert.ok(readFileSync(join(PLUGIN, 'skills', id, 'SKILL.md'), 'utf8').length > 0, `${id} ships a SKILL.md`);
@@ -50,7 +50,8 @@ test('the start-work skill names the reference, the park line and every approval
   for (const word of ['`lit approve`', '`lit approve x`', '`lit deny`', '`lit skip-row`', '`lit pause`', '`lit resume`', 'Run charter: commit on', 'goal: native', 'WAITING-ON-USER:']) {
     assert.ok(ref.includes(word), word);
   }
-  assert.equal((ref.match(/^- BLOCKED: /gm) ?? []).length, 5, 'every host gap is written as BLOCKED with its agy fact');
+  assert.equal((ref.match(/^- BLOCKED: /gm) ?? []).length, 6, 'every host gap is written as BLOCKED with its agy fact');
+  assert.match(ref, /^- BLOCKED: enforcing the zero-touch refuse list\./m, 'zero-touch: what the refuse list cannot stop is written down');
   assert.match(ref, /^- BLOCKED: a snapshot seal the model cannot reach\./m, 'C-4: the seal residual is written down');
   assert.match(ref, /^- Runner indirection: /m, 'C-2: the runner residual is written down once');
   for (const text of [skill, ref]) assert.doesNotMatch(text, /lit cancel/);

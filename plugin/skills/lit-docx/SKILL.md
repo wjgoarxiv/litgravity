@@ -1,6 +1,6 @@
 ---
 name: lit-docx
-description: "Word documents (.docx) and DOCX/PDF to Markdown. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Word documents (.docx) and DOCX/PDF to Markdown. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-docx: a LitFamily extension in wjgoarxiv-skills

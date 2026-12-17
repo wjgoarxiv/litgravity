@@ -135,23 +135,24 @@ test('go prompts are recognized', () => {
   assert.ok(!isGoPrompt('the program should go'));
 });
 
-test('go expires after 30 minutes', () => {
+test('go expires after 2 hours', () => {
   const dir = mkdtempSync(join(tmpdir(), 'litgravity-go-'));
   const sessionsDir = join(dir, 'sessions');
   mkdirSync(sessionsDir, { recursive: true });
   const step = { kind: 'continue-work', target: { plan: 'plans/x.md' } };
-  const then = new Date(Date.now() - NEXT_STEP_MAX_AGE_MS - 60_000);
+  assert.equal(NEXT_STEP_MAX_AGE_MS, 2 * 60 * 60_000);
+  const then = new Date(Date.now() - 121 * 60_000);
   writeNextStep(sessionsDir, 'conv-go-test', step, then);
   const taken = takeNextStep(sessionsDir, 'conv-go-test');
   assert.equal(taken, null, 'stale next-step record should be null');
 });
 
-test('go within 30 minutes returns the record', () => {
+test('go 90 minutes after the brief still returns the record', () => {
   const dir = mkdtempSync(join(tmpdir(), 'litgravity-go2-'));
   const sessionsDir = join(dir, 'sessions');
   mkdirSync(sessionsDir, { recursive: true });
   const step = { kind: 'continue-work', target: { plan: 'plans/y.md' } };
-  writeNextStep(sessionsDir, 'conv-go-fresh', step, new Date());
+  writeNextStep(sessionsDir, 'conv-go-fresh', step, new Date(Date.now() - 90 * 60_000));
   const taken = takeNextStep(sessionsDir, 'conv-go-fresh');
   assert.equal(taken.kind, 'continue-work');
   assert.equal(taken.target.plan, 'plans/y.md');

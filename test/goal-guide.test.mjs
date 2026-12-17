@@ -65,6 +65,7 @@ test('Given a plan goal, the guide is a Markdown quote: heading, the goal, the t
   const loop = answerGuide('loop', 'c');
   assert.match(loop, /^> \*\*▶ Answer: set goal for this lit-loop\*\*$/mu);
   assert.match(loop, /\| \*\*`no`\*\* \| Keeps working without a goal \|/u);
+  assert.match(loop, /\| \*\*`yes`\*\* \| Gives the \/goal line to paste; agy checks it once pasted, LitGravity does not \|/u);
 });
 
 test('Given each propose path, the result carries the guide for its own question and a skip carries none', () => {

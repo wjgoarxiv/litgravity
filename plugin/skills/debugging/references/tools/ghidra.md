@@ -146,5 +146,5 @@ Ghidra earns its place when you need to read the logic of a binary you lack sour
 ls ~/ghidra-projects/ 2>/dev/null
 # rm -rf ~/ghidra-projects/debug-<binary-name>   # only if the journal says it was disposable
 # A promoted project is not cleanup; note it in the final summary to the user.
-pkill -f 'analyzeHeadless' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 ```

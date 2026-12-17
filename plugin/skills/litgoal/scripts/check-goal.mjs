@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { staleInputs } from './goal-record.mjs';
 
 const CRITERION_STATUS = new Set(['open', 'pass', 'fail', 'blocked']);
 const GOAL_STATUS = new Set(['active', 'review_blocked', 'needs_user_decision', 'blocked', 'done', 'dropped']);
@@ -39,6 +40,8 @@ function backing(c, root) {
   const cleaned = kinds.has('cleanup') || refs.length > 0
     || current.some((e) => kindOf(e) === 'surface' && statSync(resolve(root, e)).isFile() && /^cleanup/iu.test(lastLine(root, e)));
   const gaps = [];
+  // X10: an input pinned by goal-record.mjs evidence --inputs whose bytes changed since makes the evidence stale.
+  for (const path of staleInputs(c, root)) gaps.push(`stale: ${path} changed since its evidence`);
   if (missing.length) gaps.push(`missing files: ${missing.join(', ')}`);
   if (!kinds.has('green')) gaps.push('no current-attempt green evidence');
   if (!kinds.has('surface')) gaps.push('no current-attempt surface evidence');
@@ -71,6 +74,10 @@ export function checkGoal(record, root = process.cwd()) {
 
   const allPass = rows.length > 0 && rows.every((r) => r.status === 'pass' && r.backed);
   const openBlockers = (record.blockers ?? []).filter((b) => b && b.resolved !== true);
+  // X09: an open critical unknown of the register (goal-record.mjs unknown add --critical) blocks completion.
+  for (const u of Array.isArray(record.unknowns) ? record.unknowns : []) {
+    if (u?.critical === true && u.resolved !== true) problems.push(`open critical unknown ${u.id}: ${u.text}`);
+  }
   if (record.status === 'done' && !allPass) problems.push('status is done but not every criterion is a backed pass');
   if (record.status === 'done' && openBlockers.length) problems.push('status is done with unresolved blockers');
   if (record.status === 'done' && record.verdict?.result !== 'met') problems.push('status is done but verdict.result is not "met"');

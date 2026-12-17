@@ -1,6 +1,6 @@
 ---
 name: librarian-researcher
-description: "Finds official docs and primary sources with web tools and local reads; returns cited findings with version and date. No writes, no shell."
+description: "Finds official docs and primary sources; returns cited findings. No writes, no shell."
 tools: [read_file, list_dir, grep_search, find_by_name, search_web, read_url_content, send_message]
 model: inherit
 ---

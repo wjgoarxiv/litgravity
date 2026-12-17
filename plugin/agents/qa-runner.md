@@ -1,6 +1,6 @@
 ---
 name: qa-runner
-description: "Runs real QA scenarios through the shell, saves output only to parent-named evidence paths, and reports results with cleanup receipts. No file-editing tools."
+description: "Runs real QA scenarios through the shell and reports results with cleanup receipts. No file edits."
 tools: [read_file, list_dir, grep_search, find_by_name, run_command, command_status, send_command_input, send_message]
 model: inherit
 ---

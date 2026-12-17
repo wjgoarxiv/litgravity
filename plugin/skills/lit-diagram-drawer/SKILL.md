@@ -1,6 +1,6 @@
 ---
 name: lit-diagram-drawer
-description: "Architecture, workflow, data-model and timeline diagrams. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Architecture, workflow, data-model and timeline diagrams. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-diagram-drawer: a LitFamily extension in wjgoarxiv-skills

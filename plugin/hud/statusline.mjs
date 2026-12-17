@@ -4,7 +4,7 @@
 // renders as an empty payload, and an error anywhere prints the brand alone.
 import { openSync, readFileSync } from 'node:fs';
 import { WriteStream } from 'node:tty';
-import { clearFailure, fallbackLine, recordFailure, renderStatus } from './render.mjs';
+import { clearFailure, fallbackLine, leaveContextFigure, recordFailure, renderStatus } from './render.mjs';
 
 let input = {};
 try {
@@ -31,3 +31,5 @@ try {
   line = fallbackLine();
 }
 process.stdout.write(`${line}\n`);
+// The hooks get no context figure from agy; this leaves the one agy just sent. A failure never touches the line.
+try { leaveContextFigure(input); } catch { /* the line is already printed */ }

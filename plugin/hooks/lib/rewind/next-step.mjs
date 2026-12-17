@@ -1,5 +1,5 @@
 // The one next step a lit-adhd brief offers, chosen by fixed priority over the collected records,
-// and the small record `go` later reads back within 30 minutes:
+// and the small record `go` later reads back within 2 hours:
 //   1. this session's paused spine frame    -> resume-frame   (`lit continue`, never while lanes work)
 //   2. this session's active start-work     -> continue-work  (`go`, never while lanes work)
 //   3. a single open plan with no work      -> start-plan     (held with the plan while lanes work)
@@ -52,7 +52,7 @@ export const writeNextStep = (root, conversationId, step, now = new Date()) => {
 const GO_PROMPT = /^\s*(?:(?:lit\s+)?go|ㄱㄱ|고|진행)[\s.!?]*$/iu;
 export const isGoPrompt = (prompt) => typeof prompt === 'string' && prompt.length <= 64 && GO_PROMPT.test(prompt);
 
-export const NEXT_STEP_MAX_AGE_MS = 30 * 60_000;
+export const NEXT_STEP_MAX_AGE_MS = 2 * 60 * 60_000;
 const KINDS = new Set(['resume-frame', 'continue-work', 'start-plan', 'none']);
 
 // The record is consumed by whoever moves it to a name of their own first: a plain delete is not exclusive on macOS, and a read followed

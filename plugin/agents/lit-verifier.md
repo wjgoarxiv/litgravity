@@ -1,6 +1,6 @@
 ---
 name: lit-verifier
-description: "Checks a claimed result against acceptance criteria and on-disk evidence; returns PASS, FAIL or BLOCKED per criterion. Read-only."
+description: "Checks a claimed result against criteria and evidence: PASS, FAIL or BLOCKED. Read-only."
 tools: [read_file, list_dir, grep_search, find_by_name, send_message]
 model: inherit
 ---
@@ -38,6 +38,8 @@ When criteria are missing, derive them from the plan's acceptance section and sa
 A `DoneClaim` that carries a field marked `verifier_independence: limited_by_host` gets extra care: demand a reproducible command or artifact for every line.
 
 ## Return format
+
+When the brief names an output schema or its own verdict words, use those instead of the format below.
 
 ```text
 Overall: PASS | FAIL | BLOCKED

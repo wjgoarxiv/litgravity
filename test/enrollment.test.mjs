@@ -19,11 +19,18 @@ test('the plugin folder, the route table and the family list agree on 43 skills 
   for (const a of agentNames()) assert.ok(existsSync(join(PLUGIN, 'agents', `${a}.md`)), a);
 });
 
-test('SessionStart lists every skill id with its purpose, so a prompt without the keyword can still pick a route', () => {
+// Row 9b: SessionStart lists the ids and names the references file that holds each route's purpose.
+test('SessionStart lists every skill id and points at each purpose, so a prompt without the keyword can still pick a route', () => {
   const { env } = sandbox();
   const ws = workspace();
   const msg = runHook('session-start', basePayload(ws), env).json.injectSteps[0].systemMessage.systemMessage;
-  for (const r of SKILL_ROUTES) assert.ok(msg.includes(`- ${r.id}: ${r.when}`), r.id);
+  const ref = join(PLUGIN, 'references', 'lit-route.md');
+  assert.ok(msg.includes(ref), 'names the references file');
+  const table = readFileSync(ref, 'utf8');
+  for (const r of SKILL_ROUTES) {
+    assert.match(msg, new RegExp(`(?:: |, )${r.id}(?: \\(moved\\))?(?:,|\\.)`), r.id);
+    assert.ok(table.includes(`- ${r.id}: ${r.when}`), `${r.id}: purpose`);
+  }
 });
 
 test('`lit <id>` activates each skill with the absolute path of a SKILL.md that exists,', () => {

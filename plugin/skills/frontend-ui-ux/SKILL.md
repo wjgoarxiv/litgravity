@@ -1,6 +1,6 @@
 ---
 name: frontend-ui-ux
-description: "Building or restyling a user interface. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Building or restyling a user interface. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # frontend-ui-ux: a LitFamily extension in wjgoarxiv-skills

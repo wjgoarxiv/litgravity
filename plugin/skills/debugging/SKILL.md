@@ -1,9 +1,11 @@
 ---
 name: debugging
-description: "Fix a bug: reproduce it, test several hypotheses, isolate the cause, lock it with a failing test, then verify on the real surface."
+description: "Fix a bug: reproduce, isolate the cause, lock it with a failing test, verify."
 ---
 
 # debugging
+
+In one line: Fix a bug: reproduce it, test several hypotheses, isolate the cause, lock it with a failing test, then verify on the real surface.
 
 A bug is fixed when the surface that showed it behaves correctly and a test fails without the fix in place. This skill walks from symptom to that state through a hypothesis loop, and every step leaves a file in the evidence folder.
 

@@ -101,7 +101,14 @@ export const EXTENSIONS_CLI = 'npx @litfamily/litgravity extensions';
 export const extensionCommand = (id, scope = 'user') => `${EXTENSIONS_CLI} install ${id}${scope === 'project' ? ' --project' : ''} --yes`;
 // Skill ids that are another name for a skill: typed whole, slashed or after `lit`, they take its route.
 // `lit-recap` and `litrecap` open lit-adhd's recap view, with a one-line note that the skill moved there.
-export const SKILL_ALIASES = { 'lit-rewind': 'lit-adhd', 'lit-recap': 'lit-adhd', litrecap: 'lit-adhd' };
+export const SKILL_ALIASES = {
+  'lit-rewind': 'lit-adhd',
+  'lit-recap': 'lit-adhd',
+  litrecap: 'lit-adhd',
+  'init-deep': 'lit-init',
+  'korean-ai-slop-remover': 'lit-humanizer',
+  'lit-korean': 'lit-humanizer',
+};
 export const RECAP_ALIASES = new Set(['lit-recap', 'litrecap']);
 const skillId = (word) => (SKILL_IDS.has(word) ? word : SKILL_ALIASES[word]);
 
@@ -221,6 +228,30 @@ const SCHEMATIC_DRAW_VERB = /\b(?:draw|drawing|drew|sketch|sketching|illustrate|
 const SCHEMATIC_INTERFACE = /\b(?:dashboards?|landing\s?pages?|web\s?pages?|websites?|homepages?|web\s?apps?|apps?|screens?|admin\s?(?:panel|console)|user\s?interface|ui)\b|대시보드|웹사이트|랜딩|페이지|화면|앱/iu;
 const SCHEMATIC_MAKE_VERB = /\b(?:make|making|create|creating|design|designing|build|lay\s?out)\b|만들|만드/iu;
 const SCHEMATIC_OFFICE = /보고서|발표자료|슬라이드|문서|\b(?:reports?|slides?|presentations?|documents?)\b/iu;
+// X16: an interface request picks one of four modes from its wording, and only after an interface noun is there. audit
+// reads and reports (its writes are refused); harden covers states, input and accessibility; polish keeps the layout;
+// build is everything else. A change verb beside an audit word, or a new-layout word beside polish, means build.
+const UI_NOUN = /\b(?:dashboards?|landing\s?pages?|pages?|web\s?apps?|websites?|screens?|forms?|headers?|footers?|buttons?|components?|layouts?|navbars?|modals?|ui|ux|css|styles?)\b|대시보드|웹사이트|랜딩|페이지|화면|폼|헤더|버튼|컴포넌트|레이아웃/iu;
+const AUDIT_WORD = /\b(?:audit|review|inspect|assess)\b|점검|검토|감사/iu;
+const CHANGE_WORD = /\b(?:fix|change|edit|update|build|add|implement|rewrite|redesign)\b|고쳐|수정|바꿔|만들|추가/iu;
+const HARDEN_WORD = /(?<!\b(?:don't|do not|not|no|never)\s+)\b(?:harden|accessib\w*|a11y|edge cases?|error states?|empty states?)\b|보강|접근성/iu;
+const POLISH_WORD = /\b(?:polish|refine|tweak|tidy|restyle|style)\b|다듬|정돈/iu;
+const NEW_LAYOUT = /\bnew (?:layout|page|section|feature|component)s?\b|새 (?:레이아웃|페이지|섹션|기능)/iu;
+export function interfaceMode(task) {
+  const text = String(task ?? '');
+  if (!UI_NOUN.test(text)) return null;
+  if (AUDIT_WORD.test(text)) return CHANGE_WORD.test(text) ? 'build' : 'audit';
+  if (HARDEN_WORD.test(text)) return 'harden';
+  if (POLISH_WORD.test(text)) return NEW_LAYOUT.test(text) ? 'build' : 'polish';
+  return 'build';
+}
+export const INTERFACE_MODES = {
+  build: 'build: make the change, then run the interface probe on it.',
+  polish: 'polish: keep the layout and structure; change spacing, type, colour and states only.',
+  audit: 'audit is read-only: read the interface and report findings by severity with file and line; change no file. Ask the user before any fix.',
+  harden: 'harden: cover loading, empty, error and long-input states, keyboard use and labels; leave the look as it is.',
+};
+
 export function schematicIntent(task) {
   const text = String(task ?? '');
   if (SCHEMATIC_CHART.test(text)) return false;
@@ -293,7 +324,12 @@ const PLAN_HATCH = /^(?:\+[A-Za-z][A-Za-z-]{0,30}(?=$|\s)\s*)+/u;
 const RESTART_WORDS = new Set(['new', 'restart']);
 const CONTINUE_WORDS = new Set(['continue', 'resume']);
 const APPROVE_WORDS = new Set(['approve', 'deny']);
+// X18: `lit workflow` and `lit ultracode` run lit-loop and propose a run_workflow fan-out that starts only on a later yes.
+export const WORKFLOW_WORDS = new Set(['workflow', 'ultracode']);
 const SEPARATORS = /^[\s:,.!?]+/;
+// `lit` as the object of a Korean "applied / switched on" modifier is talk about the product, not a request
+// ("lit 바른게 좋네", "lit 켠 쪽", "lit 적용한 버전"; 9.174). Only these verbs: "lit 수정한거 확인해줘" keeps its route.
+const PRODUCT_TALK = /^(?:바른|발린|켠|켜진|깐|깔린|입힌|붙인|적용한|적용된|설치한|설치된|넣은)\s?(?:게|거|것|건|쪽|버전|애)(?=$|[\s.,!?ㅋㅎ이가은는을를도])/u;
 const firstWord = (s) => (/^([^\s:,.!?]+)/.exec(s)?.[1] ?? '').toLowerCase();
 
 // Activation is case-sensitive on purpose: `lit` or `LIT` activates, a sentence-initial "Lit" stays prose.
@@ -351,6 +387,7 @@ function leadingRoute(prompt) {
   if (lower === 'lit') {
     if (slash) return null;
     let rest = text.slice(token.length).replace(SEPARATORS, '');
+    if (PRODUCT_TALK.test(rest)) return null;
     // `lit +viz +ui <task>` names the skill plan outright; the words after the `+` names route as usual.
     const hatch = PLAN_HATCH.exec(rest);
     const forced = hatch ? hatch[0].trim().split(/\s+/u).map((w) => w.slice(1).toLowerCase()) : null;
@@ -379,6 +416,11 @@ function leadingRoute(prompt) {
     const task = rest.slice(route && word ? word.length : 0).replace(SEPARATORS, '');
     if (task) hit.task = task;
     if (forced) hit.forced = forced;
+    if (WORKFLOW_WORDS.has(word)) {
+      hit.workflow = word;
+      hit.keyword = word;
+      if (after) hit.task = after;
+    }
     if (hit.route === 'lit-adhd') {
       const after = rest.slice(word.length).replace(SEPARATORS, '');
       const recap = RECAP_WORDS.has(word) || RECAP_ALIASES.has(word) || ADHD_RECAP.test(after);

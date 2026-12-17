@@ -1,6 +1,6 @@
 ---
 name: korean-style-analyzer
-description: "Finds machine-written texture in Korean prose and returns located revision targets with reasons. Diagnoses only; read-only."
+description: "Finds machine-written texture in Korean prose and returns revision targets. Read-only."
 tools: [read_file, list_dir, grep_search, find_by_name, send_message]
 model: inherit
 ---

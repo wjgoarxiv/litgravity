@@ -1,9 +1,11 @@
 ---
 name: browser-drive
-description: "Drive a real browser to navigate, fill, click and extract from live pages, or name the blocker."
+description: "Drive a real browser to navigate, fill, click and extract from live pages."
 ---
 
 # browser-drive: a live page, a verified driver, a named result
+
+In one line: Drive a real browser to navigate, fill, click and extract from live pages, or name the blocker.
 
 This skill takes a task that only a rendered page can answer and carries it out in a real browser. It names the driver before it acts, proves the driver's identity from a version banner, and ends in one of three results: a verified outcome, a failed step with a screenshot, or a named blocker. When the host offers a browser tool (`browser_subagent`, UNPROBED on agy 1.4.3; tool names differ between builds, so use whatever the tool list shows), that tool is the first choice. Without one, the skill drives a command-line driver through `run_command`.
 

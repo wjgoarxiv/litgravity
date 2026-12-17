@@ -1,6 +1,6 @@
 ---
 name: readme-studio
-description: "Writing or refreshing a README from repository facts. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "Writing or refreshing a README from repository facts. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # readme-studio: a LitFamily extension in wjgoarxiv-skills

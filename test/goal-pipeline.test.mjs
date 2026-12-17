@@ -79,6 +79,15 @@ test('goal-propose writes the consent record and prints the one question; a goal
   assert.equal(existsSync(join(gone.dir, '.litgravity', 'goal', 'consent.json')), false, 'no plan, no question');
 });
 
+test('consent: a yes 90 minutes after the question still starts the plan (2-hour window)', () => {
+  const ws = project(PLAN('- [ ] 1. x'));
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 90 * 60_000 });
+  let started = 0;
+  const answer = answerConsent(ws.dir, 'yes', 'c1', Date.now(), { startWork: () => { started += 1; return { ok: true }; } });
+  assert.equal(answer?.start, 'plans/p.md');
+  assert.equal(started, 1);
+});
+
 test('consent: only an exact yes to a live question arms; edit asks again; no and other text set nothing', () => {
   assert.equal(consentAnswer(' YES '), 'yes');
   assert.equal(consentAnswer('yes please'), null);
@@ -97,7 +106,7 @@ test('consent: only an exact yes to a live question arms; edit asks again; no an
   assert.equal(answerConsent(ws.dir, 'yes', 'c1', Date.now(), counting), null, 'a second yes has no question to answer');
   assert.equal(started, 1);
   const stale = project(PLAN('- [ ] 1. x'));
-  proposeGoal({ workspace: stale.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 31 * 60_000 });
+  proposeGoal({ workspace: stale.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 121 * 60_000 });
   assert.equal(answerConsent(stale.dir, 'yes', 'c1', Date.now(), counting), null, 'an expired question arms nothing');
   const tampered = project(PLAN('- [ ] 1. x'));
   proposeGoal({ workspace: tampered.dir, plan: 'plans/p.md', run: exit(1) });
@@ -199,7 +208,7 @@ test('PreInvocation: `yes` starts start-work on the plan through the hook and ar
   const noText = injected(turn(other, env, 'no', 0));
   assert.match(noText, /Nothing started and no goal set: you answered no\./);
   assert.doesNotMatch(noText, /LIT IGNITED · start-work/);
-  assert.match(injected(turn(workspace(), env, 'yes', 0)), /^LitGravity skills \(read one only if it fits/, 'a yes with no question is an ordinary prompt: only the catalog line');
+  assert.equal(injected(turn(workspace(), env, 'yes', 0)), '', 'a yes with no question is an ordinary prompt: nothing is injected');
 });
 
 // A plan without `goal: native` whose check can be a goal: the start question offers it as a second answer.
@@ -249,7 +258,7 @@ test('A6 the start question offers the goal as `yes goal`: yes starts alone, yes
   // (f) no live question: nothing.
   assert.equal(answerConsent(workspace().dir, 'yes goal', 'c1', Date.now(), counting), null);
   const stale = project(OFFERED('- [ ] 1. x'));
-  proposeGoal({ workspace: stale.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 31 * 60_000 });
+  proposeGoal({ workspace: stale.dir, plan: 'plans/p.md', run: exit(1), now: Date.now() - 121 * 60_000 });
   assert.equal(answerConsent(stale.dir, 'yes goal', 'c1', Date.now(), counting), null, 'an expired question arms nothing');
   assert.equal(started, 2, 'no non-answer started anything');
 });
@@ -263,7 +272,7 @@ test('A6 PreInvocation: `yes goal` starts start-work and arms the goal; an edite
   assert.match(text, /The user approved plans\/p\.md with `yes goal`: this is the typed approval for start-work/u);
   assert.ok(text.includes(`Paste: /goal ${offer}`), text);
   assert.equal(readGoalRecord(ws.dir, 'owner').condition, offer);
-  assert.match(injected(turn(workspace(), env, 'yes goal', 0)), /^LitGravity skills \(read one only if it fits/u, 'no question: an ordinary prompt');
+  assert.equal(injected(turn(workspace(), env, 'yes goal', 0)), '', 'no question: an ordinary prompt, nothing injected');
   // (g) a charter edited between the question and `yes goal` voids the charter, as for `yes`.
   const chartered = project(OFFERED('- [ ] 1. x', 'Run charter: commit on feat/qa in .\n\n'));
   proposeGoal({ workspace: chartered.dir, plan: 'plans/p.md', run: exit(1) });

@@ -1,9 +1,11 @@
 ---
 name: deep-interview
-description: "Ask one focused question per round about a vague request, score the ambiguity, and write a spec that lit-plan can use. Use before planning broad work."
+description: "Clarify a vague or broad request with focused questions before planning."
 ---
 
 # deep-interview
+
+In one line: Ask one focused question per round about a vague request, score the ambiguity, and write a spec that lit-plan can use. Use before planning broad work.
 
 An intent-first Socratic loop that runs before planning or implementation. It turns a vague idea into one execution-ready spec by asking why the user wants the change, how far it should go, what stays out, and what the implementer may decide without asking again. A visible ambiguity score tells both sides when the requirements are clear enough to build. The interview is short on purpose: one question per round, and each question carries a recommended answer the user can accept in a word.
 

@@ -1,6 +1,6 @@
 # Always-on prose rule (lit-humanizer)
 
-LitGravity already loads a short form of this rule from the plugin's rules file named `AGENTS.md` ("Writing prose" section). Paste this fuller form into a workspace `AGENTS.md` (or a rule file your agy build loads from `.agents/`) when a project wants every reply and file held to it without loading the whole skill.
+LitGravity adds a short form of this rule ("Writing prose") to the first `lit` prompt of a conversation, and to no conversation without `lit`. Paste this fuller form into a workspace `AGENTS.md` (or a rule file your agy build loads from `.agents/`) when a project wants every reply and file held to it without loading the whole skill.
 
 Apply it to text the model writes now, in chat or in a file. Text that was already in the file, exact user quotations, fenced and inline code, and internal records (`plans/`, `.litgravity/`, ledgers, handoffs) keep their wording.
 

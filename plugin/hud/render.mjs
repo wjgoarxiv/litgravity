@@ -17,7 +17,7 @@
 // (glyphs.mjs). 16 colours, ASCII mode and a light terminal get the one row exactly as above. The row carries no reason
 // for being a row: `litgravity doctor` prints it.
 //
-// Only model and context_window were seen live on agy 1.4.3; quota, cost, vcs, agent_state, task_count and
+// Only model and context_window were seen live on agy 1.4.3, quota in payloads others captured on 1.5.16 to 1.5.30; cost, vcs, agent_state, task_count and
 // conversation_title come from agy's changelog and binary, so each one is optional and a field of the wrong type is
 // skipped instead of printed.
 import { execFileSync } from 'node:child_process';
@@ -25,13 +25,16 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pluginVersion, sessionPath, stateRoot } from '../hooks/lib/common.mjs';
+import { pluginVersion, safeId, sessionPath, stateRoot } from '../hooks/lib/common.mjs';
 import { activePlan, openGoal, planRows } from '../hooks/lib/continuation.mjs';
 import { readStack } from '../hooks/lib/workflow-stack.mjs';
 import { readLanes } from '../hooks/lib/lanes.mjs';
 import { listLive } from '../hooks/lib/liveness.mjs';
+import { readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
+import { readSetting } from '../hooks/lib/settings.mjs';
+import { readInvite } from '../hooks/lib/invite.mjs';
 import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf } from './looks.mjs';
-import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame } from './card.mjs';
+import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame, toneInk } from './card.mjs';
 import { CAPS, hasIconFont, keptIconFont, roundGlyphs } from './glyphs.mjs';
 import { maskSecrets, redact } from '../hooks/lib/redact.mjs';
 import { along } from './sunset.mjs';
@@ -82,9 +85,15 @@ const GLYPHS = {
   ascii: { fire: '', mid: '.', sep: '|', head: '|', done: '+', todo: '.', rail: '=', link: '-', now: '*', warn: '!', fail: 'x', reset: 'reset', next: '>', lane: '*', idle: '.', ellipsis: '~', spark: '*', full: '#', empty: '-', partial: ['', '.', ':', '+'] },
 };
 
+const nonUtf8Locale = (env) => {
+  const loc = env.LC_ALL || env.LC_CTYPE || env.LANG || '';
+  return Boolean(loc) && !/utf-?8/iu.test(loc);
+};
+
 export function colorDepth(env) {
-  const forced = String(env.LITGRAVITY_HUD_COLOR ?? '').toLowerCase();
+  const forced = String(env.LITGRAVITY_HUD_COLOR_DEPTH ?? env.LITGRAVITY_HUD_COLOR ?? '').toLowerCase();
   if (Object.hasOwn(env, 'NO_COLOR') || /^dumb$/i.test(env.TERM ?? '') || ['0', 'off', 'none', 'plain'].includes(forced) || env.FORCE_COLOR === '0') return 'plain';
+  if (nonUtf8Locale(env)) return 'plain';
   if (['truecolor', '24bit', '256', '16'].includes(forced)) return forced === '24bit' ? 'truecolor' : forced;
   if (env.FORCE_COLOR === '3') return 'truecolor';
   if (env.FORCE_COLOR === '2') return '256';
@@ -102,36 +111,48 @@ function sgr(role, depth, bg) {
   return `${bg ? 48 : 38};5;${r.c256}`;
 }
 
-// The card and the sunset colours need truecolor and a ground that is not known to be light: COLORFGBG is the one hint a
-// terminal gives, and its last field is 7 or 15 on a light ground.
-export const lightGround = (env) => /;(7|15)$/.test(env.COLORFGBG ?? '');
+// The card and the sunset colours need truecolor and a ground that is not known to be light: LITGRAVITY_HUD_APPEARANCE
+// or the saved `appearance` setting wins, then COLORFGBG (its last field is 7 or 15 on a light ground).
+export function lightGround(env) {
+  const pref = String(env.LITGRAVITY_HUD_APPEARANCE ?? readSetting('appearance', env)).toLowerCase();
+  if (pref === 'light') return true;
+  if (pref === 'dark') return false;
+  return /;(7|15)$/.test(env.COLORFGBG ?? '');
+}
+const ACCENT_PALETTE = {
+  flame: ACCENT,
+  cyan: [0, 212, 255],
+  violet: [180, 140, 255],
+  green: [86, 211, 120],
+  gold: [255, 210, 74],
+};
+function accentRgbOf(env) {
+  const name = String(env.LITGRAVITY_HUD_ACCENT ?? readSetting('accent', env)).toLowerCase();
+  return ACCENT_PALETTE[name] ?? ACCENT;
+}
 export const STAGE_STOPS = STAGE;
 
-// The mark. On truecolor it is the family pill: the brackets become padding and ` 🔥LIT v… ` sits in bold dark ink on a
-// ground graded one step per cell, so the pill is exactly as wide as the bracketed label: orange to pink with the sunset,
-// LitGravity's sky chrome (#93c5fd) to its pale chrome (#bfdbfe) without it. 256 colours keep bold magenta (201) and 16
-// colours bold cyan, with the brackets, as before.
-export const PILL_STOPS = [[147, 197, 253], [191, 219, 254]];
-export const SUNSET_STOPS = BRAND;
+// The mark. On truecolor it is the family pill: the brackets become padding and ` 🔥LIT v… ` sits in bold letters on a
+// ground graded one step per cell along the Tokyo Night stops (#7dcfff, #7aa2f7, #bb9af7, #f7768e), so the pill is
+// exactly as wide as the bracketed label; each letter takes its cell's own hue, deep enough for 4.5:1 (`toneInk`).
+// 256 colours keep bold magenta (201) and 16 colours bold cyan, with the brackets, as before.
+export const PILL_STOPS = BRAND;
 export const PILL_INK = [11, 14, 20];
-function brandText(label, depth, sunset = false, round = false) {
+export function brandText(label, depth, round = false) {
   if (depth === 'plain') return label;
   if (depth === '256') return `\u001b[0m\u001b[1m\u001b[38;5;201m${label}\u001b[0m`;
   if (depth === '16') return `\u001b[0m\u001b[1m\u001b[36m${label}\u001b[0m`;
   const chars = [...label.replace(/^\[/, ' ').replace(/\]$/, ' ')];
-  const [from, to] = PILL_STOPS;
-  const ground = (i) => {
-    const at = chars.length > 1 ? i / (chars.length - 1) : 0;
-    return sunset ? along(SUNSET_STOPS, at) : from.map((v, k) => Math.round(v + (to[k] - v) * at));
-  };
-  if (round) return roundPill(chars.slice(1, -1), ground(0), ground(chars.length - 1), (i) => ground(i + 1));
-  const cells = chars.map((ch, i) => `\u001b[48;2;${ground(i).join(';')}m${ch}`).join('');
-  return `\u001b[0m\u001b[1;38;2;${PILL_INK.join(';')}m${cells}\u001b[0m`;
+  const ground = (i) => along(PILL_STOPS, chars.length > 1 ? i / (chars.length - 1) : 0);
+  if (round) return roundPill(chars.slice(1, -1), ground(0), ground(chars.length - 1), (i) => ground(i + 1), toneInk);
+  const cells = chars.map((ch, i) => `\u001b[38;2;${toneInk(ground(i), ch).join(';')};48;2;${ground(i).join(';')}m${ch}`).join('');
+  return `\u001b[0m\u001b[1m${cells}\u001b[0m`;
 }
 
-// A pill whose two padding cells are the round caps.
-function roundPill(chars, from, to, ground) {
-  const cells = chars.map((ch, i) => `\u001b[48;2;${ground(i).join(';')}m${ch}`).join('');
+// A pill whose two padding cells are the round caps. `ink` gives each letter its colour from its ground; without it
+// every letter takes the dark pill ink.
+function roundPill(chars, from, to, ground, ink = null) {
+  const cells = chars.map((ch, i) => `\u001b[${ink ? `38;2;${ink(ground(i), ch).join(';')};` : ''}48;2;${ground(i).join(';')}m${ch}`).join('');
   return `\u001b[0m\u001b[38;2;${from.join(';')}m${CAPS[0]}\u001b[0m\u001b[1;38;2;${PILL_INK.join(';')}m${cells}\u001b[0m\u001b[38;2;${to.join(';')}m${CAPS[1]}\u001b[0m`;
 }
 
@@ -224,14 +245,174 @@ function contextOf(input) {
   if (pct === null && num(c.remaining_percentage) !== null) pct = 100 - num(c.remaining_percentage);
   const size = num(c.context_window_size ?? c.contextWindowSize);
   if (pct === null) return null;
-  return { pct: Math.max(0, Math.min(100, pct)), size: size && size > 0 ? size : null };
+  return { pct: Math.max(0, Math.min(100, pct)), size: size && size > 0 ? baseOf(pct, num(c.total_input_tokens), size) : null };
 }
 
-// agy's quota shape was never captured, so rows are read from an array, a `models` list or the object itself, and the
-// row for the current model wins over the lowest one.
+// agy measures some models against their lower auto-compact point and still sends the full window (Gemini 4 Neon on
+// 1.5.30: 25,950 tokens are 5.068359375% of 512,000, beside a window of 1,048,576). The token count gives that base back;
+// it counts only when it is clearly below the window and reproduces the percent exactly.
+function baseOf(pct, tokens, size) {
+  if (!(pct > 0) || !(tokens > 0)) return size;
+  const base = Math.round((tokens * 100) / pct);
+  return base < size * 0.99 && Math.abs((tokens * 100) / base - pct) < 1e-9 ? base : size;
+}
+
+// agy sends a map of bucket ids (`gemini-5h`, `gemini-weekly`, `3p-5h`, `3p-weekly`; 3p is Claude and GPT), and a bucket
+// of the other pool never limits the running model. An array, a `models` list or the object itself is read too. The row
+// named for the current model wins over the lowest one.
+const poolOfBucket = (id) => /^(gemini|3p)-/.exec(id)?.[1] ?? null;
+const poolOfModel = (raw) => (/claude|opus|sonnet|haiku|gpt/i.test(raw) ? '3p' : /gemini|orchestrator/i.test(raw) ? 'gemini' : null);
+
+const WINDOW_5H_SEC = 5 * 3600;
+const WINDOW_1W_SEC = 7 * 86400;
+
+// H01: rough time until a quota window runs out at its average pace so far; null when it lasts to reset.
+function runOutText(usedPct, resetSec, windowSec) {
+  if (!(usedPct > 0) || !(resetSec > 0) || !(windowSec > 0)) return null;
+  const elapsed = windowSec - resetSec;
+  if (!(elapsed > 0)) return null;
+  const remainingPct = Math.max(0, 100 - usedPct);
+  const pace = usedPct / elapsed; // pct per second
+  const secLeft = remainingPct / pace;
+  if (secLeft >= resetSec) return null;
+  const hours = secLeft / 3600;
+  if (hours < 1) return 'out <1h';
+  if (hours < 24) return `out ~${Math.round(hours)}h`;
+  return `out ~${Math.round(hours / 24)}d`;
+}
+
+// H01: when both a 5h and a weekly bucket exist for the running model's pool, return both with run-out estimates.
+function quotaPairOf(input, model) {
+  const q = obj(input.quota);
+  if (!q) return null;
+  const own = model ? poolOfModel(model.raw) : null;
+  let b5h = null;
+  let b1w = null;
+  for (const [id, r] of Object.entries(q)) {
+    if (!obj(r)) continue;
+    const pool = poolOfBucket(id);
+    if (own && pool && pool !== own) continue;
+    let left = num(r.remaining_percentage);
+    if (left === null && num(r.remaining_fraction) !== null) left = num(r.remaining_fraction) * 100;
+    if (left === null && num(r.used_percentage) !== null) left = 100 - num(r.used_percentage);
+    if (left === null) continue;
+    const entry = { used: Math.round(100 - Math.max(0, Math.min(100, left))), reset: num(r.reset_in_seconds ?? r.refreshes_in_seconds) };
+    if (/(?:^|[-_])5h$/iu.test(id)) b5h ??= entry;
+    else if (/(?:^|[-_])(?:weekly|7d|1w)$/iu.test(id)) b1w ??= entry;
+  }
+  if (!b5h || !b1w) return null;
+  return {
+    h5: { ...b5h, runOut: runOutText(b5h.used, b5h.reset, WINDOW_5H_SEC) },
+    w1: { ...b1w, runOut: runOutText(b1w.used, b1w.reset, WINDOW_1W_SEC) },
+  };
+}
+
+// H03: compact token counts (`950`, `12.3k`, `1.2M`) and per-turn usage + cache rate from host-reported usage objects.
+function compactTokens(n) {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/u, '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/u, '')}k`;
+  return String(Math.round(n));
+}
+
+const posInt = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+const hasPosInt = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+
+/** H03: sums host-reported per-request usage for the current turn. Never invents a cache % when no cache field was sent. */
+export function summarizeTurnUsage(requests) {
+  const list = Array.isArray(requests) ? requests : obj(requests) ? [requests] : [];
+  if (!list.length) return null;
+  let input = 0;
+  let created = 0;
+  let read = 0;
+  let hasCacheField = false;
+  for (const r of list) {
+    if (!obj(r)) continue;
+    input += posInt(r.input_tokens ?? r.inputTokens);
+    const cRaw = r.cache_creation_input_tokens ?? r.cacheCreationInputTokens;
+    const rRaw = r.cache_read_input_tokens ?? r.cacheReadInputTokens ?? r.cached_input_tokens ?? r.cachedInputTokens;
+    if (hasPosInt(cRaw) || hasPosInt(rRaw)) hasCacheField = true;
+    created += posInt(cRaw);
+    read += posInt(rRaw);
+  }
+  const added = input + created;
+  const total = added + read;
+  if (total <= 0) return null;
+  const cachePct = hasCacheField ? Math.round((read / total) * 100) : null;
+  const text = cachePct === null ? `turn +${compactTokens(added)}` : `turn +${compactTokens(added)} · cache ${cachePct}%`;
+  return { added, read, total, cachePct, text };
+}
+
+function turnUsageOf(input) {
+  const raw = input.turn_usage ?? input.turnUsage ?? input.current_usage ?? input.currentUsage ?? obj(input.context_window)?.current_usage;
+  return raw ? summarizeTurnUsage(raw) : null;
+}
+
+// X30: semver comparison against installed plugin.json on disk. Only strictly newer valid semver returns a string.
+const parseSemver = (v) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)/u.exec(String(v ?? '').trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+function installedNewerVersion(env, dir) {
+  const loaded = parseSemver(pluginVersion());
+  if (!loaded) return null;
+  const home = env.HOME || homedir();
+  const candidates = [
+    ...(dir ? [join(dir, '.agents', 'plugins', 'litgravity', 'plugin.json')] : []),
+    ...(home ? [join(home, '.gemini', 'config', 'plugins', 'litgravity', 'plugin.json')] : []),
+  ];
+  const cmp = (a, b) => { for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+  let best = null;
+  let bestRaw = null;
+  for (const file of candidates) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+      const raw = typeof parsed?.version === 'string' ? parsed.version.trim() : '';
+      const disk = parseSemver(raw);
+      if (!disk || cmp(disk, loaded) <= 0) continue;
+      if (!best || cmp(disk, best) > 0) { best = disk; bestRaw = raw; }
+    } catch { /* unreadable or absent */ }
+  }
+  return bestRaw ? tame(bestRaw).slice(0, 40) : null;
+}
+
+// X31: raw auto-handoff status: 'on' (valid 1..99), 'invalid' (file exists with bad percent/JSON), or 'off'.
+function autoHandoffStatus(dir, env) {
+  if (!dir) return { state: 'off' };
+  const probe = sessionPath(dir, 'probe', env);
+  if (!probe) return { state: 'off' };
+  const file = join(dirname(probe), 'auto-handoff.json');
+  if (!existsSync(file)) return { state: 'off' };
+  try {
+    const raw = JSON.parse(readFileSync(file, 'utf8'));
+    if (!obj(raw)) return { state: 'invalid' };
+    if (raw.percent === null || raw.percent === undefined) return { state: 'off' };
+    if (Number.isInteger(raw.percent) && raw.percent >= 1 && raw.percent <= 99) return { state: 'on', percent: raw.percent };
+    return { state: 'invalid' };
+  } catch {
+    return { state: 'invalid' };
+  }
+}
+
+// H08: read-only parked step count from <id>.run.json.
+function parkedOf(route, env) {
+  if (!route) return { total: 0, runnable: 0 };
+  const file = sessionPath(route.dir, route.id, env)?.replace(/\.json$/u, '.run.json');
+  if (!file || !existsSync(file)) return { total: 0, runnable: 0 };
+  try {
+    const run = JSON.parse(readFileSync(file, 'utf8'));
+    const parked = Array.isArray(run?.parked) ? run.parked.filter(obj) : [];
+    const runnable = parked.filter((s) => (s.tier === 'B' || s.tier === 'X') && !s.held && !s.refused).length;
+    return { total: parked.length, runnable };
+  } catch {
+    return { total: 0, runnable: 0 };
+  }
+}
+
 function quotaOf(input, model) {
   const q = input.quota;
-  const rows = Array.isArray(q) ? q : obj(q) ? [q, ...(Array.isArray(q.models) ? q.models : []), ...Object.values(q).filter(obj)] : [];
+  const own = model ? poolOfModel(model.raw) : null;
+  const usable = ([id, r]) => obj(r) && (!own || !poolOfBucket(id) || poolOfBucket(id) === own);
+  const rows = Array.isArray(q) ? q : obj(q) ? [q, ...(Array.isArray(q.models) ? q.models : []), ...Object.entries(q).filter(usable).map(([, r]) => r)] : [];
   const read = rows.map((r) => {
     if (!obj(r)) return null;
     let left = num(r.remaining_percentage);
@@ -365,6 +546,18 @@ function workspaceDirs(input) {
   return [...new Set(dirs.filter((d) => typeof d === 'string' && d.trim()))];
 }
 
+/**
+ * M06: leaves agy's own context figure beside this conversation's route state for the hooks (context-pressure.mjs).
+ * Only a conversation with route state in one of its workspaces gets a file; nothing else is written.
+ */
+export function leaveContextFigure(input, opts = {}) {
+  const data = obj(input) ?? {};
+  const pct = contextOf(data)?.pct;
+  const route = routeOf(data, opts.env ?? process.env);
+  if (pct == null || !route) return;
+  recordContext(route.dir, route.id, pct, { env: opts.env ?? process.env, now: opts.now ?? Date.now() });
+}
+
 function routeOf(input, env) {
   const id = input.conversation_id ?? input.conversationId;
   for (const dir of workspaceDirs(input)) {
@@ -426,7 +619,9 @@ function planOf(route) {
   try {
     const rows = planRows(readFileSync(join(route.dir, file), 'utf8'));
     if (!rows.length) return null;
-    return { done: rows.filter((r) => r.done).length, total: rows.length, next: rows.find((r) => !r.done)?.id ?? null, title: rows.find((r) => !r.done)?.title ?? '' };
+    const open = rows.filter((r) => !r.done);
+    const allBlocked = open.length > 0 && open.every((r) => /^BLOCKED:/iu.test(r.title));
+    return { done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
   } catch {
     return null;
   }
@@ -573,7 +768,18 @@ function segments(input, ctx) {
     ] });
   }
 
+  const pair = quotaPairOf(input, model);
   const quota = quotaOf(input, model);
+  if (pair) {
+    const b5 = bandOf(pair.h5.used, 'green');
+    const b1 = bandOf(pair.w1.used, 'green');
+    const warns = [pair.h5.runOut, pair.w1.runOut].filter(Boolean);
+    const warnSpan = warns.length ? [sp(` ${warns.join(' ')}`, 'amber', { b: true })] : [];
+    segs.push({ id: 'limits', prio: 6, forms: [
+      [sp('5h '), sp(`${pair.h5.used}%`, b5), sp(' 1w '), sp(`${pair.w1.used}%`, b1), ...warnSpan],
+      [sp('5h '), sp(`${pair.h5.used}%`, b5), sp(' 1w '), sp(`${pair.w1.used}%`, b1)],
+    ] });
+  }
   if (quota) {
     const used = Math.round(100 - quota.left);
     const band = bandOf(used, 'green');
@@ -629,7 +835,12 @@ function segments(input, ctx) {
   const tasks = num(input.task_count);
   if (tasks !== null && tasks > 0) segs.push({ id: 'tasks', prio: 8, forms: [[sp(`bg ${Math.round(tasks)}`)]] });
 
-  const git = gitOf(input, workspaceDirs(input).at(-1) ?? null, env, now);
+  const dir = workspaceDirs(input).at(-1) ?? null;
+  const ah = autoHandoffStatus(route?.dir ?? dir, env);
+  if (ah.state === 'on') segs.push({ id: 'handoff', prio: 5, forms: [[sp(`handoff@${ah.percent}%`, 'dim')]] });
+  else if (ah.state === 'invalid') segs.push({ id: 'handoff', prio: 5, forms: [[sp(`handoff ${g.warn}`, 'amber', { b: true })]] });
+
+  const git = gitOf(input, dir, env, now);
   if (git) {
     const sync = `${git.ahead > 0 ? `↑${git.ahead}` : ''}${git.behind > 0 ? `↓${git.behind}` : ''}`;
     const mark = g === GLYPHS.ascii ? sync.replace(/↑/g, '+').replace(/↓/g, '-') : sync;
@@ -639,6 +850,8 @@ function segments(input, ctx) {
 
   const title = clean(input.conversation_title, 28, g);
   if (title) segs.push({ id: 'title', prio: 10, forms: [[sp(title)]] });
+  const lastPrompt = clean(input.last_prompt ?? input.lastPrompt, 32, g);
+  if (lastPrompt) segs.push({ id: 'prompt', prio: 11, forms: [[sp(lastPrompt, 'dim')], [sp(clean(input.last_prompt ?? input.lastPrompt, 14, g), 'dim')]] });
   return segs;
 }
 
@@ -848,7 +1061,7 @@ function othersSegment(input, ctx) {
 }
 
 // Display order: the mark, model [effort], context, quota, then the route and its map, then the extras.
-const ORDER = ['brand', 'model', 'ctx', 'quota', 'lit', 'attention', 'flow', 'lanes', 'threads', 'others', 'cost', 'tasks', 'git', 'title'];
+const ORDER = ['brand', 'model', 'ctx', 'quota', 'limits', 'handoff', 'lit', 'attention', 'flow', 'lanes', 'threads', 'others', 'cost', 'tasks', 'git', 'title', 'prompt'];
 
 function layout(segs, pick, g) {
   const shown = ORDER.flatMap((id) => segs.filter((s) => s.id === id && pick.get(s) !== null));
@@ -993,7 +1206,7 @@ function paint(spans, depth, { rainbow = null, amber = false, sunset = false, ro
   for (const span of spans) {
     const from = cells;
     cells += visibleWidth(spanText(span));
-    if (span.brand !== undefined) { out += brandText(span.brand, depth, sunset, round); if (state) state.cell += visibleWidth(span.brand); continue; }
+    if (span.brand !== undefined) { out += brandText(span.brand, depth, round); if (state) state.cell += visibleWidth(span.brand); continue; }
     if (!span.t) continue;
     if (depth === 'plain') { out += span.t; continue; }
     if (state) { out += rainbowSpan(span, depth, state); continue; }
@@ -1031,6 +1244,7 @@ export function hudForm({ env = process.env, width = null, rows = null } = {}) {
   const depth = colorDepth(env);
   const need = `${CARD_MIN_WIDTH}x${CARD_MIN_HEIGHT}`;
   const row = (reason) => ({ form: 'row', depth, reason });
+  if (readSetting('look', env) === 'off') return row('the card is off (config look off; litgravity config look on brings it back)');
   if (asciiOnly(env)) return row(`the card needs the unicode glyphs and ASCII mode is on (LITGRAVITY_HUD_ASCII or TERM=dumb); card needs ${need}`);
   if (depth === 'plain') return row('the card needs colour and it is off (NO_COLOR, FORCE_COLOR=0 or LITGRAVITY_HUD_COLOR)');
   if (depth === '16') return row('the card needs 256 colours or truecolor and the terminal announces 16 (set COLORTERM=truecolor or use a 256color TERM)');
@@ -1108,16 +1322,18 @@ function lastToolOf(ledger, now) {
   return age >= 0 && age <= TOOL_FRESH_MS ? { name: tame(hit.tool).slice(0, 24), age: clock(age) } : null;
 }
 
+const LANE_STALL_MS = 10 * 60_000;
 const LANES_WORD = { agents: 'lanes in parallel', team: 'team lanes', review: 'review lanes' };
 const TEAM_STATE = { active: 'running', reported: 'reported', blocked: 'blocked', pending: 'pending' };
 
 function cardModel(input, ctx) {
-  const { now, env, route, waiting, done, look, g } = ctx;
+  const { now, env, route, waiting, done, look, g, plan: prePlan, parked: preParked } = ctx;
   const state = agentStateOf(input);
   const r = route?.state.route ?? null;
   const ledger = route ? ledgerOf(route) : [];
   const goal = route && GOAL_ROUTES.has(r) ? goalOf(route) : null;
-  const plan = route && r === 'start-work' ? planOf(route) : null;
+  const plan = prePlan !== undefined ? prePlan : (route && r === 'start-work' ? planOf(route) : null);
+  const parked = preParked ?? (route && r === 'start-work' ? parkedOf(route, env) : { total: 0, runnable: 0 });
   const entry = ENTRY[r];
   const finished = done && entry;
   const map = finished ? { labels: MAPS[entry[0]], current: MAPS[entry[0]].length } : goal ? { labels: MAPS.loop, current: Math.min(goal.stage.current, MAPS.loop.length - 1) } : entry ? { labels: MAPS[entry[0]], current: entry[1] } : null;
@@ -1135,15 +1351,26 @@ function cardModel(input, ctx) {
   const lanes = review
     ? review.map((l) => ({ name: l.name, state: l.verdict ? { PASS: 'passed', FAIL: 'failed', BLOCKED: 'blocked' }[l.verdict] : 'pending' }))
     : team ? team.map((m) => ({ name: m.name, state: TEAM_STATE[m.status] ?? 'pending' }))
-      : agents.map((l) => ({ name: tame(l.name), state: 'running', note: l.steps > 0 ? `${l.steps} ${l.steps === 1 ? 'step' : 'steps'}` : '' }));
+      : agents.map((l) => {
+        const age = now - Date.parse(l.at);
+        if (Number.isFinite(age) && age >= LANE_STALL_MS) {
+          return { name: tame(l.name), state: 'waiting', stateLabel: `quiet for ${Math.floor(age / 60_000)}m`, note: 'wake it?' };
+        }
+        return { name: tame(l.name), state: 'running', note: l.steps > 0 ? `${l.steps} ${l.steps === 1 ? 'step' : 'steps'}` : '' };
+      });
   const lanesWord = LANES_WORD[review ? 'review' : team ? 'team' : 'agents'];
 
   let task = null;
-  if (waiting) task = { alert: '⚠ YOUR TURN', label: waiting === 'turn' || waiting === 'asked' ? '' : tame(waiting).slice(0, 40), plain: true };
+  if (plan?.allBlocked && parked.runnable > 0) task = { alert: 'paused · approval needed', label: `${parked.runnable} parked`, plain: true };
+  else if (plan?.allBlocked) task = { alert: '⚠ YOUR TURN', label: 'paused · waiting on you', plain: true };
+  else if (waiting) task = { alert: '⚠ YOUR TURN', label: waiting === 'turn' || waiting === 'asked' ? '' : tame(waiting).slice(0, 40), plain: true };
   else if (done) task = { alert: '✦ DONE ✦', tone: 'green', label: plan || goal ? '' : 'finished just now' };
   else if (state === 'error') task = { alert: '✗ error', tone: 'red', label: 'agy reported an error', plain: true };
   if (goal) task = { ...task, label: [task?.label, 'criterion'].filter(Boolean).join(' · '), plain: false, done: goal.pass, total: goal.total, next: tame(`${goal.open?.id ?? ''} ${goal.open?.text ?? ''}`) };
-  else if (plan) task = { ...task, label: [task?.label, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
+  else if (plan) {
+    const parkedTag = !plan.allBlocked && parked.total > 0 ? `${parked.total} parked` : '';
+    task = { ...task, label: [task?.label, parkedTag, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
+  }
   else if (review && !task) task = { label: 'review', done: review.filter((l) => l.verdict).length, total: review.length };
   else if (team && !task) task = { label: 'reported', done: team.filter((m) => m.status === 'reported').length, total: team.length };
 
@@ -1163,17 +1390,32 @@ function cardModel(input, ctx) {
   if (!route) notes.push('no lit route in this conversation yet');
   const others = othersSegment(input, ctx);
   if (!route && title) notes.push(title);
+  // M06: from 5 points under the typed auto-handoff threshold until this conversation's crossing is spent.
+  const handoff = route ? readAutoHandoff(route.dir, env) : null;
+  const pctNow = contextOf(input)?.pct;
+  if (handoff?.percent >= 1 && handoff.percent <= 99 && !handoff.spent?.[safeId(route.id)] && Number.isFinite(pctNow) && pctNow >= handoff.percent - 5) notes.push(`handoff at ${handoff.percent}%: the next turn end writes it`);
 
   const edge = [];
   const model = modelOf(input);
   if (model) edge.push({ label: '', text: `${tame(model.short)}${model.effort ? ` ${model.effort}` : ''}`, prio: 4 });
   const c = contextOf(input);
   if (c) edge.push({ label: 'ctx', text: `${Math.round(c.pct)}%`, pct: Math.round(c.pct), gauge: 5, after: c.size ? windowSize(c.size) : '', prio: 0 });
+  const pair = quotaPairOf(input, model);
   const quota = quotaOf(input, model);
   if (quota) {
     const used = Math.round(100 - quota.left);
     edge.push({ label: 'quota', text: `${used}%`, pct: used, gauge: 4, after: quota.reset > 0 ? `${g.reset} ${resetIn(quota.reset)}` : '', prio: 1 });
   }
+  if (pair) {
+    edge.push({ label: '5h', text: `${pair.h5.used}%`, pct: pair.h5.used, after: pair.h5.runOut || '', afterTone: pair.h5.runOut ? 'amber' : undefined, prio: 1 });
+    edge.push({ label: '1w', text: `${pair.w1.used}%`, pct: pair.w1.used, after: pair.w1.runOut || '', afterTone: pair.w1.runOut ? 'amber' : undefined, prio: 1 });
+  }
+  const usage = turnUsageOf(input);
+  if (usage) edge.push({ label: '', text: usage.text, tone: 'dim', prio: 3 });
+  const wsDir = route?.dir ?? workspaceDirs(input).at(-1) ?? null;
+  const ah = autoHandoffStatus(wsDir, env);
+  if (ah.state === 'on') edge.push({ label: '', text: `handoff@${ah.percent}%`, tone: 'dim', prio: 3 });
+  else if (ah.state === 'invalid') edge.push({ label: '', text: `handoff ${g.warn}`, tone: 'amber', prio: 2 });
   const git = gitOf(input, workspaceDirs(input).at(-1) ?? null, env, now);
   if (git) edge.push({ label: 'git', text: `${tame(git.branch).slice(0, 28)}${git.changes > 0 ? ` +${git.changes}` : ''}${git.ahead > 0 ? ` ↑${git.ahead}` : ''}${git.behind > 0 ? ` ↓${git.behind}` : ''}`, prio: 2 });
   if (others) edge.push({ label: '', text: others.forms[0][0].t, tone: 'dim', prio: 3 });
@@ -1182,14 +1424,23 @@ function cardModel(input, ctx) {
   const cost = costOf(input);
   if (cost !== null) edge.push({ label: '', text: `$${cost < 10 ? cost.toFixed(2) : cost.toFixed(1)}`, prio: 6 });
   if (route && title) edge.push({ label: '', text: title.slice(0, 28), tone: 'dim', prio: 7 });
+  const lastPrompt = tame(input.last_prompt ?? input.lastPrompt).slice(0, 32);
+  if (lastPrompt) edge.push({ label: '', text: lastPrompt, tone: 'dim', prio: 8 });
+
+  const club = Boolean(readInvite(env)) && readSetting('club', env) !== 'off';
+  const restartVersion = installedNewerVersion(env, wsDir);
 
   return {
-    look, route: r, word, map, task, threads, lanes, lanesWord, notes, edge,
+    look, route: r, word, map, task, threads, lanes, lanesWord, notes, edge, club, restartVersion,
+    accentRgb: accentRgbOf(env),
     crumb: r ? tame(r).slice(0, 32) : 'ready',
-    crumbTail: [...(ignited && !waiting ? [{ t: 'IGNITED', tone: 'pink' }] : []), ...(since !== null && now >= since ? [{ t: clock(now - since) }] : [])],
+    crumbTail: [
+      ...(club && !waiting ? [{ t: '★ club', tone: 'gold' }] : []),
+      ...(ignited && !waiting ? [{ t: 'IGNITED', tone: 'pink' }] : []),
+      ...(since !== null && now >= since ? [{ t: clock(now - since) }] : []),
+    ],
     tool: lastToolOf(ledger, now),
     skills: r ? [...new Set([r, ...(Array.isArray(activated?.plan) ? activated.plan : [])].map((x) => tame(x).slice(0, 24)))].slice(0, 3) : [],
-    version: `v${pluginVersion()}`,
   };
 }
 
@@ -1206,7 +1457,9 @@ export function renderStatus(input, opts = {}) {
   const now = opts.now ?? Date.now();
   const depth = colorDepth(env);
   const route = routeOf(data, env);
-  const waiting = waitingOf(data, route);
+  const plan = route && route.state.route === 'start-work' ? planOf(route) : null;
+  const parked = route && route.state.route === 'start-work' ? parkedOf(route, env) : { total: 0, runnable: 0 };
+  const waiting = waitingOf(data, route) ?? (plan?.allBlocked && parked.runnable === 0 ? 'waiting on you' : null);
   const done = route ? doneOf(route, now) : false;
   const look = lookOf({ route: route?.state.route ?? null, waiting, done });
   const sunset = depth === 'truecolor' && g !== GLYPHS.ascii && !lightGround(env);
@@ -1214,14 +1467,18 @@ export function renderStatus(input, opts = {}) {
   const glyphOpts = { now, ...(opts.persist === false ? { iconFont: () => keptIconFont(env, now) ?? hasIconFont(env) } : {}) };
   const round = sunset && roundGlyphs(env, glyphOpts);
   const amber = look === 'your-turn';
-  const ctx = { g, env, now, route, waiting, done, look, caps: round ? CAPS : null };
+  const ctx = { g, env, now, route, waiting, done, look, plan, parked, caps: round ? CAPS : null };
   const width = widthOf(data, env, opts.width, opts.columns);
   const height = num(opts.rows) || null; // a pty that was never sized says 0
   const form = hudForm({ env, width, rows: height });
   if (form.form === 'card') {
-    const turn = Math.floor(now / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
+    // C15 look still / H04 motion off|subtle: hold one frame or slow the clock.
+    const motion = readSetting('motion', env);
+    const still = readSetting('look', env) === 'still' || motion === 'off';
+    const frame = still ? 0 : motion === 'subtle' ? Math.floor(now / 3) : now;
+    const turn = Math.floor(frame / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
     const hue = look === 'rewind' ? (x, light) => hslToRgb((Math.floor(x / 2) * RAINBOW_STEP + turn) % 360, 0.8, light) : null;
-    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now, depth: form.depth }).join('\n');
+    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now: frame, depth: form.depth }).join('\n');
   }
   const rainbow = look === 'rewind' && depth !== 'plain' ? { now } : null;
   return paint(fit(segments(data, ctx), width ?? 120, g), depth, { rainbow, amber, sunset, round });

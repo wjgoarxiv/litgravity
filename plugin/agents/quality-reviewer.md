@@ -1,6 +1,6 @@
 ---
 name: quality-reviewer
-description: "Reviews changed files for defects, maintainability and safety; returns findings with file:line, severity and a concrete fix direction. Read-only."
+description: "Reviews changed files for defects and safety; findings with file:line. Read-only."
 tools: [read_file, list_dir, grep_search, find_by_name, send_message]
 model: inherit
 ---
@@ -38,6 +38,8 @@ Severity scale:
 - low: a style or clarity nit.
 
 ## Return format
+
+When the brief names an output schema or its own verdict words, use those instead of the format below.
 
 Findings first, highest severity first:
 

@@ -34,6 +34,22 @@ export function resumablePlan(workspace) {
   return best;
 }
 
+// True when the user started this plan in some conversation of this workspace (by name, with `go` or with a `yes`): the
+// route state keeps it as `planApproved`, so a resumed plan counts as approved even when its Status line never changed.
+export function planStarted(workspace, plan) {
+  const probe = sessionPath(workspace, 'probe');
+  if (!probe || !plan) return false;
+  const dir = dirname(probe);
+  try {
+    return readdirSync(dir).some((f) => {
+      if (!/^[A-Za-z0-9_-]+\.json$/.test(f)) return false;
+      try { return JSON.parse(readFileSync(join(dir, f), 'utf8'))?.planApproved === plan; } catch { return false; }
+    });
+  } catch {
+    return false;
+  }
+}
+
 // D1 as one pure function. `hit` comes from detectRoute, `previous` is the stored conversation state, `plan` is
 // what resumablePlan found. The answer names the kind of prompt and the route the state moves to.
 //   continue  the same discipline is active: a short note, state kept
@@ -53,10 +69,13 @@ export function decide(hit, previous, plan) {
 }
 
 const skillPath = (route) => join(PLUGIN_ROOT, 'skills', route, 'SKILL.md');
-// Whether a headless `agy -p` run may use run_command and write_file depends on the account's permission settings (denied
-// on 1.4.3 by default, both ran on 1.5.20 in the maintainer's setup). A denial ends the run with no output, so the model
-// is told up front to read first and to report the permission it needs.
-const HEADLESS_NOTE = 'Read first: use read_file (and list_dir or grep_search when your tool list offers them) before any run_command or write_file. A headless `agy -p` run cannot prompt for permission, so a refused command or file write ends it with no output; when the work needs one, name the permission and report BLOCKED instead of trying again.';
+// Row 9b (thin shell): the detail a full activation used to carry (the read-first headless note, the ledger sentence, the
+// native goal consent and fallback, the full test-first loop) lives whole in references/lit-route.md. Every full
+// activation names it by its installed path; the always-on rules file keeps the short headless line.
+export const ROUTE_REFERENCE = join(PLUGIN_ROOT, 'references', 'lit-route.md');
+const ROUTE_REFERENCE_LINE = `Before multi-step work, a goal, a workflow or a subagent lane, read ${ROUTE_REFERENCE}.`;
+// lit-loop's mode contract lets a small task skip the skill read.
+const LOOP_CONTRACT = 'Mode contract: lit-loop takes a task to verified done. A small task: do it directly, run its own check once, and read no unplanned skill. Stop only when verified done or BLOCKED.';
 const PLAN_REMINDER = 'This is a planning turn: write only under plans/ or .litgravity/, and end after plans/<slug>.md exists.';
 
 export function continueNote(route) {
@@ -86,20 +105,22 @@ const movedNote = (id) => `\`${id}\` is a LitFamily extension now, kept in wjgoa
 // runs goal-propose --loop once a failing check exists.
 const goalScript = () => join(PLUGIN_ROOT, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs');
 export const loopGoalNote = (offer) => (offer
-  ? `LitGravity goal question (advisory: a prompt hook cannot draw text for the user in agy, so you show it): put this exact line in your first reply right after the ignition line, then the answer guide right under it, once, and say nothing else about the goal. Render the guide in the user's language; the answer words stay \`yes\` and \`no\`:\n${offer.line}\n${answerGuide('loop', offer.condition)}\nThe question never replaces or ends the work: a one-shot run gets no answer, so finish the work in the same reply. Only the user's exact \`yes\` on a later prompt arms it, and then LitGravity starts no start-work run. Never type or send /goal yourself, and do not ask the question again.`
-  : `Native goal: LitGravity can arm a goal for this run. Once one failing check proves the objective (after the RED test), run \`node ${goalScript()} --loop --check "<check>" <objective>\` and show what it prints at that point in your reply: the line unchanged, then its answer guide in the user's language (the answer words stay \`yes\` and \`no\`). The question never replaces or ends the work: a one-shot run gets no answer, so finish the work in the same reply. Only the user's exact \`yes\` on a later prompt arms it. If it prints \`Goal skipped: <reason>.\`, or no single check proves the objective, go on without a goal and keep the ledger authoritative. Never type or send /goal yourself.`);
+  ? `LitGravity goal question (advisory: a prompt hook cannot draw text for the user in agy, so you show it): put this exact line in your first reply right after the ignition line, then the answer guide right under it, once, and say nothing else about the goal. Render the guide in the user's language; the answer words stay \`yes\` and \`no\`:\n${offer.line}\n${answerGuide('loop', offer.condition)}\nThe question never replaces or ends the work: a one-shot run gets no answer, so finish the work in the same reply. Only the user's exact \`yes\` on a later prompt gets the /goal line to paste, and LitGravity then starts no start-work run. Never type or send /goal yourself, and do not ask the question again.`
+  : `Native goal (optional): once a failing check the project already has proves the objective (never write one for this), run \`node ${goalScript()} --loop --check "<check>" <objective>\` and show what it prints at that point in your reply; the question never replaces or ends the work, so finish the work in the same reply. Never type or send /goal yourself.`);
 
 export function activation(hit, conversationId, kind = 'ignite', { loopGoal } = {}) {
   const id = safeId(conversationId);
+  const smallTask = hit.route === 'lit-loop' && kind !== 'confirm';
   const lines = [
     `LitGravity activation: the prompt ${hit.trailing ? 'ends' : 'starts'} with the lit keyword, so this turn runs the \`${hit.route}\` route${kind === 'switch' ? ' (switched from the route that was active)' : ''}.`,
-    `Before any other tool, read the skill with your file-reading tool (read_file; older builds call it view_file) and follow it: ${skillPath(hit.route)}`,
+    smallTask
+      ? `${LOOP_CONTRACT} For multi-step, risky or long work, read the skill first: ${skillPath(hit.route)}`
+      : `Before any other tool, read the skill with your file-reading tool (read_file; older builds call it view_file) and follow it: ${skillPath(hit.route)}`,
     `Begin your reply with the line \`🔥 LIT IGNITED · ${hit.route}\` exactly once, then work. ${hit.trailing ? 'The task is the prompt before the keyword.' : `The task is the rest of the prompt after the keyword${hit.keyword ? ` "${hit.keyword}"` : ''}.`}`,
-    id
-      ? `Conversation ${id}: hooks record tool events in .litgravity/ledger/${id}.jsonl while the route is active; add your own note, evidence and decision lines there. Route state is kept by the hooks outside the workspace.`
-      : 'Hooks record tool events in .litgravity/ledger/ while the route is active.',
+    `Ledger: .litgravity/ledger/${id || '<conversation>'}.jsonl; add your note, evidence and decision lines there.`,
   ];
-  lines.push(HEADLESS_NOTE);
+  // A moved route's turn only hands over or gives the install lines, so it gets no pointer into route detail.
+  if (!MOVED_SKILLS[hit.route]) lines.push(ROUTE_REFERENCE_LINE);
   if (hit.route === 'lit-plan') lines.push(PLAN_REMINDER);
   if (loopGoal !== undefined) lines.push(loopGoalNote(loopGoal));
   if (MOVED_SKILLS[hit.route]) lines.push(movedNote(hit.route));

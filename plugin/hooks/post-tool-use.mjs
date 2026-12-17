@@ -1,14 +1,15 @@
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { run, activeRoute, appendLedger, readSession, writeSession, toolName, toolArgs, workspaceOf, safeId, PLUGIN_ROOT } from './lib/common.mjs';
-import { FALSIFY_TIMEOUT_MS, stampConsent } from './lib/goal.mjs';
+import { run, activeRoute, appendLedger, readSession, updateSession, toolName, toolArgs, workspaceOf, safeId, PLUGIN_ROOT } from './lib/common.mjs';
+import { FALSIFY_TIMEOUT_MS, moveNestedConsent, stampConsent } from './lib/goal.mjs';
 import { goalProposeCall, targetPaths } from './lib/policy.mjs';
 import { clip, maskSecrets } from './lib/redact.mjs';
 import { recordLane } from './lib/lanes.mjs';
 import { markLive } from './lib/liveness.mjs';
+import { recordToolUse } from './lib/quality.mjs';
 import { READ_ONLY_DISCIPLINES, applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { ROUTE_LOOKS } from '../hud/looks.mjs';
-import { plannedRead } from './lib/skill-plan.mjs';
+import { editsFiles, plannedRead } from './lib/skill-plan.mjs';
 
 const GOAL_FILE = /\.litgravity\/goals\/([A-Za-z0-9._-]+\.json)/;
 // PostToolUse carries no start time, so "asked by this call" is read as "asked within the longest a goal-propose run
@@ -35,7 +36,13 @@ function startLoadedSkill(payload, args) {
   if (state?.corrupt || (state?.route && !READ_ONLY_DISCIPLINES.includes(state.route))) return;
   const route = loadedSkill(payload, args);
   if (!route || state?.route === route) return;
-  writeSession(payload, { ...(state ?? {}), route, activatedAt: Date.now(), stopHeldFor: null, lastKind: 'ignite' });
+  let started = false;
+  updateSession(payload, (now) => {
+    if (now?.corrupt || (now?.route && !READ_ONLY_DISCIPLINES.includes(now.route)) || now?.route === route) return null;
+    started = true;
+    return { ...(now ?? {}), route, activatedAt: Date.now(), stopHeldFor: null, lastKind: 'ignite' };
+  });
+  if (!started) return;
   const workspace = workspaceOf(payload);
   const { stack } = applyStackEvent(readStack(workspace, payload.conversationId), { type: 'start', skill: route });
   writeStack(workspace, payload.conversationId, stack);
@@ -45,15 +52,41 @@ function startLoadedSkill(payload, args) {
 // A read_file of a planned companion's SKILL.md marks it loaded for the Stop hook's load-or-SKIP check. The plan
 // outlives a plain answer to a question it asked (the route is cleared, the plan is kept for that answer turn), so
 // this runs without an active route.
+// Parallel read_file calls run this at once, so the merge happens under the route state's lock (updateSession).
 function recordPlannedRead(payload, tool, args) {
   if (!/read|view/i.test(tool)) return;
-  const state = readSession(payload);
-  const ids = state && !state.corrupt && Array.isArray(state.skillPlan?.ids) ? state.skillPlan.ids : [];
-  if (!ids.length) return;
-  const workspace = workspaceOf(payload);
-  const read = targetPaths(args).map((p) => plannedRead(resolve(workspace, p), ids, { workspace })).filter(Boolean);
-  const before = state.skillPlan.read ?? [];
-  if (read.some((id) => !before.includes(id))) writeSession(payload, { ...state, skillPlan: { ...state.skillPlan, read: [...new Set([...before, ...read])] } });
+  const first = readSession(payload);
+  if (!(first && !first.corrupt && Array.isArray(first.skillPlan?.ids) && first.skillPlan.ids.length)) return;
+  updateSession(payload, (state) => {
+    const ids = state && !state.corrupt && Array.isArray(state.skillPlan?.ids) ? state.skillPlan.ids : [];
+    if (!ids.length) return null;
+    const workspace = workspaceOf(payload);
+    const read = targetPaths(args).map((p) => plannedRead(resolve(workspace, p), ids, { workspace })).filter(Boolean);
+    const before = state.skillPlan.read ?? [];
+    return read.some((id) => !before.includes(id)) ? { ...state, skillPlan: { ...state.skillPlan, read: [...new Set([...before, ...read])] } } : null;
+  });
+}
+
+// The first file change of a planned turn: the call already ran (agy's PreToolUse here sees only subagent calls, and
+// its answer can never abstain), so this only notes it, and the next PreInvocation reminds the model once when a
+// companion is still undecided. A failed call changed nothing and is not noted.
+function recordPlannedWrite(payload, tool, args) {
+  if (payload.error || !editsFiles(tool, args)) return;
+  const first = readSession(payload);
+  if (!(first && !first.corrupt && Array.isArray(first.skillPlan?.ids) && first.skillPlan.ids.length) || first.skillPlan.wrote) return;
+  updateSession(payload, (state) => (state && !state.corrupt && state.skillPlan && !state.skillPlan.wrote ? { ...state, skillPlan: { ...state.skillPlan, wrote: true } } : null));
+}
+
+// The folder a run of this plugin's goal-propose ran in, or null when the step was not one: the step's own folder
+// field (`Cwd`; its name on agy is UNCONFIRMED) or a leading `cd <dir> &&`, resolved against the workspace.
+const LEAD_CD = /^\s*cd\s+(?:'([^']+)'|"([^"$`\\]+)"|([^\s;&|'"$`\\]+))\s*&&\s*/u;
+function goalProposeFolder(payload) {
+  const args = toolArgs(payload);
+  const line = typeof args.CommandLine === 'string' ? args.CommandLine : '';
+  const lead = LEAD_CD.exec(line);
+  if (!goalProposeCall(lead ? line.slice(lead[0].length) : line, PLUGIN_ROOT)) return null;
+  const field = [args.Cwd, args.cwd].find((d) => typeof d === 'string' && d);
+  return resolve(workspaceOf(payload), field ?? '.', lead ? (lead[1] ?? lead[2] ?? lead[3]) : '.');
 }
 
 // While a route is active every tool call leaves one ledger line, and a call that touches a goal record binds that
@@ -61,12 +94,21 @@ function recordPlannedRead(payload, tool, args) {
 run((payload) => {
   if (!workspaceOf(payload)) return {};
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
+  // Edits, checks and probes for the quality gates (quality.mjs), in any conversation.
+  try { recordToolUse(payload); } catch { /* a gate record never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
-  if (toolName(payload)) recordPlannedRead(payload, toolName(payload), toolArgs(payload));
+  if (toolName(payload)) {
+    try { recordPlannedRead(payload, toolName(payload), toolArgs(payload)); } catch { /* a lock still busy after its wait skips the record */ }
+    try { recordPlannedWrite(payload, toolName(payload), toolArgs(payload)); } catch { /* the note never blocks */ }
+  }
   // The goal question goal-propose just wrote belongs to this conversation; only it can answer `yes`. Only a run of
   // this plugin's goal-propose that did not fail stamps, and only a question young enough to be that run's own.
-  if (!payload.error && goalProposeCall(toolArgs(payload).CommandLine, PLUGIN_ROOT)) {
-    try { stampConsent(workspaceOf(payload), safeId(payload.conversationId), Date.now(), { maxAgeMs: STAMP_MAX_AGE_MS }); } catch { /* the stamp never blocks */ }
+  const asked = !payload.error ? goalProposeFolder(payload) : null;
+  if (asked) {
+    try {
+      const conv = safeId(payload.conversationId);
+      if (!moveNestedConsent(workspaceOf(payload), asked, conv, Date.now(), { maxAgeMs: STAMP_MAX_AGE_MS })) stampConsent(workspaceOf(payload), conv, Date.now(), { maxAgeMs: STAMP_MAX_AGE_MS });
+    } catch { /* the stamp never blocks */ }
   }
   const state = activeRoute(payload);
   if (!state || state.corrupt) return {};
@@ -83,7 +125,9 @@ run((payload) => {
   const goal = paths.map((p) => GOAL_FILE.exec(p)).find(Boolean);
   if (goal) {
     const goalPath = `.litgravity/goals/${goal[1]}`;
-    if (state.goalPath !== goalPath) writeSession(payload, { ...state, goalPath });
+    if (state.goalPath !== goalPath) {
+      try { updateSession(payload, (now) => (now && !now.corrupt ? { ...now, goalPath } : null)); } catch { /* a busy lock skips the bind */ }
+    }
   }
   // Lanes open only for invoke_subagent (PreToolUse), so only its return ends one.
   if (/invoke_subagent/i.test(tool)) {

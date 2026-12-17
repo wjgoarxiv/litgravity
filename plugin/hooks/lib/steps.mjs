@@ -1,6 +1,7 @@
-import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir, userInfo } from 'node:os';
+import { credentialIn, globHitsSecret, secretUseIn } from './denylist.mjs';
 
 // Sorts a shell step that a start-work run set aside instead of running. agy's PreToolUse cannot abstain (an empty
 // answer is a denial and `allow` may lift the user's own approval prompt), so this classifier never sits in front of
@@ -13,13 +14,15 @@ import { homedir, userInfo } from 'node:os';
 //            own tier with its own ceiling, folded into one inbox line by reason, never run.
 //   refused  names a secret, a host settings folder or LitGravity's own state. Never stored.
 //   split    a self-check refused only for its shape; the parts can run one by one, nothing is parked.
+//   run      the project's own check script or a script file inside the workspace; the model runs it, nothing is parked.
 
 const CASE_FOLD = process.platform === 'darwin' || process.platform === 'win32';
 const fold = (p) => (CASE_FOLD ? p.toLowerCase() : p);
 
 const PREFIX_VERBS = new Set(['time', 'nice', 'nohup', 'timeout', 'stdbuf', 'ionice', 'chroot', 'doas', 'sudo', 'env', 'command', 'builtin', 'exec', 'eval', 'source', '.', 'xargs', 'pushd', 'popd', 'alias', 'unalias', 'set', 'shopt', 'trap', 'enable', '!', 'coproc', 'watch', 'caffeinate']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish']);
-const READERS = new Set(['cat', 'head', 'tail', 'wc', 'grep', 'rg', 'ls', 'stat', 'file', 'diff', 'sort', 'uniq', 'cut', 'pwd', 'true', 'echo', 'printf', 'sed']);
+// `test`, `sleep`, `false` and `date` change nothing either; `readerWrites` holds `date` to printing and `sleep` to a duration.
+const READERS = new Set(['cat', 'head', 'tail', 'wc', 'grep', 'rg', 'ls', 'stat', 'file', 'diff', 'sort', 'uniq', 'cut', 'pwd', 'true', 'echo', 'printf', 'sed', 'find', 'test', 'sleep', 'false', 'date']);
 const READ_GIT = new Set(['status', 'diff', 'log', 'show', 'blame', 'ls-files']);
 const LOCAL_GIT = new Set(['add', 'commit', 'status', 'diff', 'log', 'show', 'blame', 'ls-files', 'rev-parse', 'switch', 'checkout', 'restore', 'branch', 'stash', 'mv', 'grep']);
 const OUTWARD_VERBS = new Set(['curl', 'wget', 'ssh', 'scp', 'sftp', 'ftp', 'rsync', 'nc', 'ncat', 'telnet', 'docker', 'podman', 'kubectl', 'helm', 'aws', 'gcloud', 'gsutil', 'az', 'gh', 'heroku', 'vercel', 'netlify', 'firebase', 'flyctl', 'fly', 'terraform', 'rm', 'rmdir', 'unlink', 'shred', 'truncate', 'dd', 'make', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'deno', 'pip', 'pip3', 'cargo', 'go', 'brew', 'apt', 'apt-get', 'open', 'agy', 'kill', 'pkill', 'killall', 'launchctl', 'systemctl', 'crontab', 'chmod', 'chown']);
@@ -31,7 +34,7 @@ const HOME_FILES = new Set(['.bashrc', '.bash_profile', '.bash_login', '.profile
 // agy's own settings, plugins and credentials live here; a run never writes or reads them.
 const HOST_HOME = ['.gemini', '.config/gcloud'];
 // Folders where other command-line tools keep their tokens.
-const TOOL_SECRET_HOME = ['.config/gh', '.docker', '.kube'];
+const TOOL_SECRET_HOME = ['.config/gh', '.docker', '.kube', '.azure', '.config/op', 'Library/Keychains', '.claude/.credentials.json'];
 
 function homes(env = process.env) {
   const list = new Set();
@@ -77,15 +80,33 @@ export function realTarget(cwd, p) {
 const STATUS_LABEL = /[ \t]*echo[ \t]+"([A-Za-z][A-Za-z0-9_-]*):\$\?"(?=[ \t]*(?:&&|;|$))/y;
 
 // Splits a command into parts joined by shell operators. Words come back with quotes removed. Anything the reader
-// cannot follow is a flag, and a flagged command is never treated as known.
+// cannot follow is a flag, and a flagged command is never treated as known. Each part also lists which of its words
+// hold a bare glob (`globs`), a `$NAME` outside single quotes (`vars`) or quoted text beside a bare glob (`mixed`), so
+// the meaning reader below can expand them; `command-sub` marks every `$` or backtick form other than `$NAME`.
 export function lex(command) {
-  const parts = [{ words: [], redirects: [], op: null }];
+  const parts = [{ words: [], redirects: [], op: null, globs: new Set(), vars: new Set(), mixed: new Set() }];
   const flags = new Set();
   let word = null;
   let quote = null;
+  let mark = { glob: false, vars: false, quoted: false };
   const cur = () => parts[parts.length - 1];
-  const push = () => { if (word !== null) cur().words.push(word); word = null; };
-  const brk = (op) => { push(); parts.push({ words: [], redirects: [], op }); };
+  const push = () => {
+    if (word !== null) {
+      const at = cur().words.length;
+      if (mark.glob) cur().globs.add(at);
+      if (mark.vars) cur().vars.add(at);
+      if (mark.glob && mark.quoted) cur().mixed.add(at);
+      cur().words.push(word);
+    }
+    word = null;
+    mark = { glob: false, vars: false, quoted: false };
+  };
+  const brk = (op) => { push(); parts.push({ words: [], redirects: [], op, globs: new Set(), vars: new Set(), mixed: new Set() }); };
+  // A `$` the shell expands: `$NAME` is a variable, any other form ($(, ${, $1, $@, backticks) a substitution.
+  const dollar = (i) => {
+    flags.add('expansion');
+    if (/^[A-Za-z_]/.test(command[i + 1] ?? '')) mark.vars = true; else flags.add('command-sub');
+  };
   for (let i = 0; i < command.length; i += 1) {
     const c = command[i];
     if (quote === "'") {
@@ -95,18 +116,21 @@ export function lex(command) {
     if (quote === '"') {
       if (c === '"') quote = null;
       else {
-        if (c === '$' || c === '`') flags.add('expansion');
+        // A `$` right before the closing quote or a blank is literal in every shell.
+        if (c === '$' && !/^["\s]/.test(command[i + 1] ?? '"')) dollar(i);
+        if (c === '`') { flags.add('expansion'); flags.add('command-sub'); }
         if (c === '\\') flags.add('escape');
         word += c;
       }
       continue;
     }
-    if (c === "'" || c === '"') { quote = c; word = word ?? ''; continue; }
+    if (c === "'" || c === '"') { quote = c; word = word ?? ''; mark.quoted = true; continue; }
     if (/[ \t]/.test(c)) { push(); continue; }
     if (c === '\n' || c === '\r') { brk(';'); flags.add('newline'); continue; }
     if (c === '\\') { flags.add('escape'); word = (word ?? '') + (command[i + 1] ?? ''); i += 1; continue; }
-    if (c === '$' && command[i + 1] === '?') { flags.add('expansion'); word = `${word ?? ''}$?`; i += 1; continue; }
-    if (c === '$' || c === '`') { flags.add('expansion'); word = (word ?? '') + c; continue; }
+    if (c === '$' && command[i + 1] === '?') { flags.add('expansion'); flags.add('command-sub'); word = `${word ?? ''}$?`; i += 1; continue; }
+    if (c === '$') { dollar(i); word = (word ?? '') + c; continue; }
+    if (c === '`') { flags.add('expansion'); flags.add('command-sub'); word = (word ?? '') + c; continue; }
     if (c === '(' || c === ')') { flags.add('subshell'); push(); continue; }
     if (c === '&' && command[i + 1] === '&') { brk('&&'); i += 1; continue; }
     if (c === '|' && command[i + 1] === '|') { brk('||'); i += 1; continue; }
@@ -139,10 +163,10 @@ export function lex(command) {
         i += 2;
         continue;
       }
-      cur().redirects.push({ op: `${fd}${op}`, dup: false, target: null });
+      cur().redirects.push({ op: `${fd}${op}`, dup: false, target: null, at: cur().words.length });
       continue;
     }
-    if (/[*?[\]]/.test(c)) flags.add('glob');
+    if (/[*?[\]]/.test(c)) { flags.add('glob'); mark.glob = true; }
     if (c === '{' && /^\{[^}]*,[^}]*\}/.test(command.slice(i))) flags.add('brace');
     if (c === '~' && word === null) flags.add(/^~[A-Za-z0-9_]/.test(command.slice(i)) ? 'tilde-user' : 'tilde');
     word = (word ?? '') + c;
@@ -150,6 +174,63 @@ export function lex(command) {
   if (quote) flags.add('unpaired');
   push();
   return { parts, flags };
+}
+
+// ---- the files a parked step names --------------------------------------------------------------------------------
+
+// The files a step names, as they stand when it parks: each operand that is an existing file (size and change time,
+// following a `cd` across `&&` parts), and each destination that does not exist yet (the last operand of `cp`/`mv`,
+// the target of an output redirect). An answer drops the step unrun when one of them changed since: the user would
+// approve a different step than the one shown. Words the shell would expand are skipped; at most 8 are kept.
+const MAX_TARGETS = 8;
+const fileStamp = (path) => {
+  try {
+    const s = lstatSync(path, { throwIfNoEntry: false });
+    return s?.isFile() ? { size: s.size, mtimeMs: s.mtimeMs } : null;
+  } catch {
+    return null;
+  }
+};
+const present = (path) => { try { return lstatSync(path, { throwIfNoEntry: false }) !== undefined; } catch { return false; } };
+
+export function parkedTargets(command, cwd) {
+  const targets = [];
+  let parts;
+  try { parts = lex(String(command)).parts; } catch { return targets; }
+  let folder = cwd;
+  const add = (word, destination) => {
+    if (!word || /[$`*?[\]{}~]/.test(word) || word === '/dev/null' || targets.some((t) => t.path === resolve(folder, word))) return;
+    const path = resolve(folder, word);
+    const stamp = fileStamp(path);
+    if (stamp) targets.push({ path, ...stamp });
+    else if (destination && !present(path)) targets.push({ path, absent: true });
+  };
+  for (const part of parts) {
+    const [verb, ...rest] = part.words;
+    if (verb === 'cd') { if (rest[0]) folder = resolve(folder, rest[0]); continue; }
+    const redirected = new Set(part.redirects.filter((r) => !r.dup && r.op.includes('>') && Number.isInteger(r.at)).map((r) => r.at));
+    const operands = rest.map((w, i) => ({ w, at: i + 1 })).filter(({ w, at }) => !redirected.has(at) && !w.startsWith('-'));
+    operands.forEach(({ w }, i) => add(w, (verb === 'cp' || verb === 'mv') && operands.length > 1 && i === operands.length - 1));
+    for (const at of redirected) add(part.words[at], true);
+  }
+  return targets.slice(0, MAX_TARGETS);
+}
+
+/** A stored target list as written by a park line, or null when it is not one this reader wrote. */
+export function validTargets(list) {
+  if (!Array.isArray(list) || list.length > MAX_TARGETS) return null;
+  const ok = list.every((t) => t && typeof t.path === 'string' && isAbsolute(t.path)
+    && (t.absent === true || (Number.isFinite(t.size) && Number.isFinite(t.mtimeMs))));
+  return ok ? list.map((t) => (t.absent === true ? { path: t.path, absent: true } : { path: t.path, size: t.size, mtimeMs: t.mtimeMs })) : null;
+}
+
+/** The targets that changed since parking: a file edited, replaced or gone, or a destination that appeared. */
+export function changedTargets(targets) {
+  return (Array.isArray(targets) ? targets : []).filter((t) => {
+    if (t.absent) return present(t.path);
+    const now = fileStamp(t.path);
+    return !now || now.size !== t.size || now.mtimeMs !== t.mtimeMs;
+  });
 }
 
 // A redirect target stays in the part's words, so the protected check below sees it like any other path.
@@ -288,11 +369,13 @@ function findProtected(lexed, ctx) {
       // `name=value` and `REV:path` (git show HEAD:.env, scp host:path) are checked by their path part too.
       // `:.env` and `:0:.env` (the index) count too, by what follows the first and the last colon.
       const colon = /^[^/:=]*:(.+)$/.exec(raw);
-      const cands = [raw, ...(raw.includes('=') ? [raw.slice(raw.indexOf('=') + 1)] : []), ...(colon ? [colon[1], raw.slice(raw.lastIndexOf(':') + 1)] : [])];
+      const found = [raw, ...(raw.includes('=') ? [raw.slice(raw.indexOf('=') + 1)] : []), ...(colon ? [colon[1], raw.slice(raw.lastIndexOf(':') + 1)] : [])];
+      // `@file` is how curl and httpie name a file to send.
+      const cands = [...found, ...found.filter((c) => /^@./.test(c)).map((c) => c.slice(1))];
       for (const w of cands) {
-        if (!w || !(looksLikePath(w) || (localVerb && i > start && !w.startsWith('-')))) continue;
+        if (!w || !(looksLikePath(w) || globHitsSecret(w) || (localVerb && i > start && !w.startsWith('-')))) continue;
         const expanded = expandHome(w, ctx);
-        const reason = protectedReason(resolve(cwd, expanded), ctx, { writing, moving });
+        const reason = protectedReason(resolve(cwd, expanded), ctx, { writing, moving }) ?? (globHitsSecret(w) ? 'a glob that can match a secret file' : null);
         if (reason) return `${w} is ${reason}`;
       }
     }
@@ -315,6 +398,18 @@ function findProtected(lexed, ctx) {
 
 // ---- held forms -------------------------------------------------------------------------------------------------
 
+// `caffeinate` with only its assertion flags and a `-t <seconds>` runs no other program: it keeps the machine awake.
+const caffeinateWaits = (args) => {
+  for (let i = 0; i < args.length; i += 1) {
+    if (/^-[dimsu]+$/u.test(args[i])) continue;
+    if (args[i] === '-t' && /^\d+$/u.test(args[i + 1] ?? '')) { i += 1; continue; }
+    return false;
+  }
+  return true;
+};
+// `pmset -g [what]` prints power settings and changes nothing.
+const pmsetReads = (args) => args[0] === '-g' && args.length <= 2 && args.slice(1).every((a) => /^[a-z]+$/u.test(a));
+
 function heldReason(lexed) {
   const f = lexed.flags;
   if (f.has('unpaired')) return 'quotes do not pair';
@@ -329,7 +424,7 @@ function heldReason(lexed) {
     const w = part.words;
     if (!w.length) return 'it has an empty step';
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) return `an assignment (${w[0]}) runs before the verb`;
-    if (PREFIX_VERBS.has(w[0])) return `\`${w[0]}\` runs or changes another verb`;
+    if (PREFIX_VERBS.has(w[0]) && !(w[0] === 'caffeinate' && caffeinateWaits(w.slice(1)))) return `\`${w[0]}\` runs or changes another verb`;
     if (w[0] === 'cd' && w[1] === '-') return '`cd -` moves to a folder the reader cannot see';
     if ((B_VERBS.has(w[0]) || (w[0] === 'git' && w[1] === 'add')) && part.redirects.some((r) => !r.dup)) return 'a local verb with a redirect writes a file the reader cannot follow';
     if (SHELLS.has(w[0]) && w.slice(1).some((a) => /^-[A-Za-z]*c[A-Za-z]*$/.test(a))) return 'a nested shell runs a string';
@@ -353,8 +448,9 @@ function pathCheck(cwd, p, ctx, kind) {
   if (p.split(/[\\/]/).some((c) => c.toLowerCase() === '.git')) return { tier: 'refused', why: `${p} is inside .git` };
   const t = realTarget(cwd, p);
   if (t.dangling) return { tier: 'X', why: `${p} is a dangling link` };
-  const root = realOr(ctx.workspace);
-  if (!within(t.real, root)) return { tier: 'X', why: `${p} resolves outside the workspace` };
+  // A folder a `Scope roots:` line grants for writing counts as the workspace for this check.
+  const root = [realOr(ctx.workspace), ...(ctx.grantRoots ?? []).map(realOr)].find((r) => within(t.real, r));
+  if (!root) return { tier: 'X', why: `${p} resolves outside the workspace` };
   if (gitPath(t.real, root)) return { tier: 'refused', why: `${p} resolves inside .git` };
   if (ctx.stateDir && within(t.real, ctx.stateDir)) return { tier: 'refused', why: `${p} is LitGravity's own run state` };
   if (kind === 'src' && !t.exists) return { tier: 'X', why: `${p} does not exist` };
@@ -462,6 +558,8 @@ const longOpt = (a, names) => {
 };
 
 export function readerWrites(verb, args) {
+  if (verb === 'date' && !args.every((a) => /^(?:-u|-R|--utc|\+.*)$/.test(a))) return 'date with an operand or -s sets the clock';
+  if (verb === 'sleep' && !args.every((a) => /^\d+(?:\.\d+)?[smhd]?$/.test(a))) return 'sleep takes only a duration';
   if (args.some((a) => a.startsWith('--output') || longOpt(a, ['output']))) return `${verb} --output writes a file`;
   if (verb === 'sort' && args.some((a) => longOpt(a, ['compress-program']))) return 'sort --compress-program runs a program';
   if (verb === 'file' && args.some((a) => longOpt(a, ['compile']))) return 'file --compile writes a compiled magic file';
@@ -534,14 +632,176 @@ function remoteRead(rest) {
   return listing || getUrl;
 }
 
+// ---- reading by meaning -----------------------------------------------------------------------------------------
+
+// A line is read by what each command in it does, not by its spelling: flat `for NAME in …; do …; done` loops are
+// unrolled, `$NAME` takes the loop's value, a bare glob is expanded inside the folder the command runs in, and a `cd`
+// is followed through `&&`. Every other form (`$(…)`, backticks, `${…}`, `$HOME` and any unbound name, escapes, `~`,
+// braces, subshells, `&`, here-docs, nested or other compound commands, a glob after quoted text) returns null, and the
+// caller keeps its strict verdict.
+const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'while', 'until', 'case', 'esac', 'function', 'select', 'do', 'done', 'in', '{', '}', '[[', ']]']);
+const MAX_STEPS = 32;
+
+function globRegex(segment) {
+  return new RegExp(`^${segment.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`);
+}
+
+// The paths a bare glob names from `cwd`, sorted as the shell sorts them; a dot file only for a part that starts with a
+// dot. No match keeps the word as it is (bash passes it on unchanged), and a match that starts with `-` is not read.
+function expandGlob(pattern, cwd) {
+  let paths = [pattern.startsWith('/') ? '/' : ''];
+  for (const segment of pattern.split('/').filter(Boolean)) {
+    const next = [];
+    for (const p of paths) {
+      const at = p ? (p.endsWith('/') ? p + segment : `${p}/${segment}`) : segment;
+      if (!/[*?[]/.test(segment)) { next.push(at); continue; }
+      let names = [];
+      try { names = readdirSync(resolve(cwd, p || '.')).sort(); } catch { names = []; }
+      const re = globRegex(segment);
+      for (const name of names) if ((!name.startsWith('.') || segment.startsWith('.')) && re.test(name)) next.push(p ? (p.endsWith('/') ? p + name : `${p}/${name}`) : name);
+    }
+    paths = next;
+  }
+  const hits = paths.filter((p) => { try { return statSync(resolve(cwd, p)).isDirectory() || !pattern.endsWith('/'); } catch { return false; } })
+    .map((p) => (pattern.endsWith('/') ? `${p}/` : p));
+  if (hits.some((h) => h.startsWith('-'))) return null;
+  return hits.length ? hits : [pattern];
+}
+
+// One part's words after `$NAME` and globs, or null when a word holds a form not read here.
+function expandWords(part, bound, cwd) {
+  const out = [];
+  for (const [i, raw] of part.words.entries()) {
+    let word = raw;
+    if (part.vars.has(i)) {
+      let unbound = false;
+      word = word.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, name) => (bound && Object.hasOwn(bound, name) ? bound[name] : (unbound = true, '')));
+      if (unbound || word.includes('$')) return null;
+    }
+    if (!part.globs.has(i)) { out.push(word); continue; }
+    if (part.mixed.has(i) || /[[\]]/.test(word)) return null;
+    const hits = expandGlob(word, cwd);
+    if (!hits) return null;
+    out.push(...hits);
+  }
+  return out;
+}
+
+// The simple commands a line runs, each `{ words, redirects, cwd, op }` with loops unrolled and `cd` parts kept, or null.
+export function readSteps(command, ctx) {
+  const lexed = lex(String(command ?? ''));
+  const f = lexed.flags;
+  if (['unpaired', 'escape', 'brace', 'tilde', 'tilde-user', 'subshell', 'newline', 'command-sub'].some((k) => f.has(k))) return null;
+  const parts = lexed.parts;
+  if (parts.some((p, i) => i > 0 && p.op === '&')) return null;
+  // A `cd` is followed only through `&&`: in a pipe it runs in a subshell, and after `;` or `||` the next command may run
+  // where the shell was when the `cd` failed. Before the first `cd`, a `;` only ends an earlier command (`date; cd x && ls`).
+  const cdAt = parts.findIndex((p) => p.words[0] === 'cd');
+  if (cdAt >= 0 && parts.some((p, i) => i > 0 && !p.label && (i <= cdAt ? p.op !== '&&' && p.op !== ';' : p.op !== '&&'))) return null;
+  const steps = [];
+  let cwd = ctx.cwd;
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    const head = part.words[0];
+    if (head === 'for') {
+      const name = part.words[1];
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name ?? '') || part.words[2] !== 'in' || part.redirects.length) return null;
+      const items = expandWords({ ...part, words: part.words.slice(3), globs: shift(part.globs, 3), vars: shift(part.vars, 3), mixed: shift(part.mixed, 3) }, null, cwd);
+      if (!items) return null;
+      const body = [];
+      let j = i + 1;
+      for (; j < parts.length && !(parts[j].words.length === 1 && parts[j].words[0] === 'done'); j += 1) body.push(parts[j]);
+      if (j >= parts.length || !body.length || body[0].words[0] !== 'do' || body[0].op !== ';' || parts[j].op !== ';' || parts[j].redirects.length) return null;
+      body[0] = { ...body[0], words: body[0].words.slice(1), globs: shift(body[0].globs, 1), vars: shift(body[0].vars, 1), mixed: shift(body[0].mixed, 1) };
+      if (body.some((b) => !b.words.length || KEYWORDS.has(b.words[0]) || b.words[0] === 'for' || b.words[0] === 'cd')) return null;
+      for (const item of items) {
+        for (const b of body) {
+          const words = expandWords(b, { [name]: item }, cwd);
+          if (!words) return null;
+          steps.push({ words, redirects: b.redirects, cwd, op: b.op });
+        }
+      }
+      i = j;
+      continue;
+    }
+    // A flat wait loop, `while|until <list>; do <list>; done`: each command is read once, as written. A loop, `cd` or
+    // keyword inside it returns null.
+    if (head === 'while' || head === 'until') {
+      const cond = [{ ...part, words: part.words.slice(1), globs: shift(part.globs, 1), vars: shift(part.vars, 1), mixed: shift(part.mixed, 1) }];
+      let j = i + 1;
+      for (; j < parts.length && parts[j].words[0] !== 'do'; j += 1) cond.push(parts[j]);
+      if (j >= parts.length || parts[j].op !== ';') return null;
+      const body = [{ ...parts[j], words: parts[j].words.slice(1), globs: shift(parts[j].globs, 1), vars: shift(parts[j].vars, 1), mixed: shift(parts[j].mixed, 1) }];
+      for (j += 1; j < parts.length && !(parts[j].words.length === 1 && parts[j].words[0] === 'done'); j += 1) body.push(parts[j]);
+      if (j >= parts.length || parts[j].op !== ';' || parts[j].redirects.length) return null;
+      for (const b of [...cond, ...body]) {
+        if (!b.words.length || KEYWORDS.has(b.words[0]) || b.words[0] === 'for' || b.words[0] === 'cd') return null;
+        const words = expandWords(b, null, cwd);
+        if (!words) return null;
+        steps.push({ words, redirects: b.redirects, cwd, op: b.op });
+      }
+      if (steps.length > MAX_STEPS) return null;
+      i = j;
+      continue;
+    }
+    if (!head || KEYWORDS.has(head)) return null;
+    const words = expandWords(part, null, cwd);
+    if (!words) return null;
+    steps.push({ words, redirects: part.redirects, cwd, op: part.op, label: part.label });
+    if (head === 'cd') {
+      if (words.length !== 2 || /^[-+]/.test(words[1]) || part.globs.size) return null;
+      cwd = realOr(resolve(cwd, words[1]));
+    }
+    if (steps.length > MAX_STEPS) return null;
+  }
+  return steps.length && steps.length <= MAX_STEPS ? steps : null;
+}
+
+const shift = (set, by) => new Set([...set].filter((k) => k >= by).map((k) => k - by));
+
+// docker ps / docker images with listing flags only: no operand, no exec/run/rm/etc.
+const DOCKER_FILTER_VAL = /^[\w.-]+=[\w.:/@-]*$/u;
+const DOCKER_NUM = /^\d+$/u;
+function isDockerListing(args) {
+  if (!['ps', 'images'].includes(args[0])) return false;
+  for (let i = 1; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '-a' || a === '--all' || a === '-q' || a === '--quiet' || a === '--no-trunc' || a === '--digests') continue;
+    if (a === '--format' && i + 1 < args.length) { i += 1; continue; }
+    if ((a === '-f' || a === '--filter') && i + 1 < args.length && DOCKER_FILTER_VAL.test(args[i + 1])) { i += 1; continue; }
+    if ((a === '-n' || a === '--last') && i + 1 < args.length && DOCKER_NUM.test(args[i + 1])) { i += 1; continue; }
+    return false;
+  }
+  return true;
+}
+
+// ps with process-listing flags only: no BSD -e/-E or combined 'e' (env-printing).
+const PS_WORD = /^(?:a?ux?|ax|-ax|-A|-a|-x)$/u;
+function isPsListing(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (PS_WORD.test(a)) continue;
+    const value = args[i + 1] ?? '';
+    if (a === '-p' && /^\d+(?:,\d+)*$/u.test(value)) { i += 1; continue; }
+    if (a === '-o' && /^[a-z%]+(?:,[a-z%]+)*$/u.test(value)) { i += 1; continue; }
+    return false;
+  }
+  return true;
+}
+
 // A step that only reads inside the workspace: readers (cat, grep, rg, ls, sed without writes ...), `git
-// status|diff|log|show|blame|ls-files`, the remote reads above and plain `git grep`, with an optional `-C <dir>` or `--no-pager`, joined
-// by `|` or `&&`, with no redirect, no expansion and no protected or outside path. Its output only helps the
-// model, so it is run, never parked.
+// status|diff|log|show|blame|ls-files`, the remote reads above, plain `git grep` and `node --check|-c <file>`, with an optional `-C <dir>` or
+// `--no-pager`, read by meaning (readSteps): joined by `|`, `&&`, `;` or `||`, a `cd` into a workspace folder through
+// `&&`, flat reader loops and globs expanded inside the workspace, with no redirect, no other expansion and no protected
+// or outside path. Its output only helps the model, so it is run, never parked.
 export function isPlainRead(command, ctx) {
   const lexed = lex(String(command ?? ''));
-  if (heldReason(lexed) || findProtected(lexed, ctx)) return false;
-  if (lexed.parts.some((p, i) => i > 0 && p.op !== '|' && p.op !== '&&' && !p.label)) return false;
+  if (findProtected(lexed, ctx)) return false;
+  const steps = readSteps(command, ctx);
+  if (!steps) return false;
+  // The expanded words pass the same protected check, with each `cd` followed.
+  const expanded = { parts: steps.map((s) => ({ words: s.words, redirects: s.redirects, op: s.op })), flags: new Set() };
+  if (heldReason(expanded) || findProtected(expanded, ctx)) return false;
   const ws = realOr(ctx.workspace);
   // An operand is checked when it looks like a path or names an entry that is there (a bare-name link included).
   const present = (cwd, a) => { try { lstatSync(resolve(cwd, a)); return true; } catch { return false; } };
@@ -549,14 +809,18 @@ export function isPlainRead(command, ctx) {
     const t = realTarget(cwd, a);
     return !t.dangling && within(t.real, ws) && !protectedReason(resolve(cwd, a), ctx);
   };
-  for (const part of lexed.parts) {
+  for (const part of steps) {
     if (part.redirects.length) return false;
     const [verb, ...args] = part.words;
     if (!verb) return false;
     let paths = args;
-    let cwd = ctx.cwd;
+    let cwd = part.cwd;
+    if (verb === 'cd') {
+      if (!inside(cwd, args[0]) || !isDir(resolve(cwd, args[0]))) return false;
+      continue;
+    }
     if (verb === 'git') {
-      const lead = gitLead(args, ctx.cwd);
+      const lead = gitLead(args, part.cwd);
       if (!lead || !within(lead.base, ws)) return false;
       // These run a program named in the repository's config.
       if (lead.rest.some((w) => /^--(?:ext-diff|textconv)$/.test(w))) return false;
@@ -569,6 +833,19 @@ export function isPlainRead(command, ctx) {
       } else if (lead.sub === 'remote' && remoteRead(lead.rest)) {
         paths = [];
       } else return false;
+    } else if (verb === 'node' && args.length === 2 && (args[0] === '--check' || args[0] === '-c')) {
+      // `node --check <file>` only parses the file and never runs it: a read of that file, which must be there.
+      if (!present(cwd, args[1])) return false;
+      paths = [args[1]];
+    } else if (verb === 'docker') {
+      if (!isDockerListing(args)) return false;
+      paths = [];
+    } else if (verb === 'ps') {
+      if (!isPsListing(args)) return false;
+      paths = [];
+    } else if (verb === 'pmset' || verb === 'caffeinate') {
+      if (!(verb === 'pmset' ? pmsetReads(args) : caffeinateWaits(args))) return false;
+      paths = [];
     } else if (!READERS.has(verb) || readerWrites(verb, args)) return false;
     for (const a of paths.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
       if (/^-[^=]*=/.test(a) || (a.startsWith('-') && !looksLikePath(a))) continue;
@@ -581,7 +858,8 @@ export function isPlainRead(command, ctx) {
 // The read-only scripts this plugin ships for a skill to run in the middle of a run: the lane check of review-work, the
 // progress probe of start-work, the structure check of lit-plan and the record check of litgoal. Each reads one file and
 // prints. The model has no reason to park one, and a parked copy would sit in the inbox as an irreversible step.
-const OWN_HELPERS = [['review-work', 'check-lanes.mjs'], ['start-work', 'next-row.mjs'], ['lit-plan', 'check-plan.mjs'], ['litgoal', 'check-goal.mjs']];
+// lit-plan's goal-propose writes only the goal question under the project's `.litgravity/goals`, so it runs as well.
+const OWN_HELPERS = [['review-work', 'check-lanes.mjs'], ['start-work', 'next-row.mjs'], ['lit-plan', 'check-plan.mjs'], ['litgoal', 'check-goal.mjs'], ['lit-plan', 'goal-propose.mjs']];
 
 // True only for `node <this plugin's script>` with flags and operands inside the workspace: the script path must
 // resolve to the shipped file, so the same file copied elsewhere is an ordinary step.
@@ -838,6 +1116,169 @@ function networkReadChain(lexed, ctx) {
   return looks > 0;
 }
 
+// ---- the project's own scripts ----------------------------------------------------------------------------------
+
+// No false "I can't": the project's own declared scripts (`npm test`, `npm run <name>`,
+// also as `npm --prefix <folder with package.json> …`), and `node|bash|sh|zsh <script file inside the workspace>`, are
+// the model's to run, so park intake answers "run it yourself" and stores nothing. A script name or body that publishes,
+// bumps, tags or pushes, a folder or operand outside the workspace, `-c`, a shell with no script, a missing file, any
+// other npm flag, a redirect and a chain beyond leading `cd <folder> &&` parts still park.
+export const OWN_RUN_WHY = "is the project's own script or check, run inside the workspace";
+// A name deny-list on purpose: the project's own scripts are trusted like `node <script>`; this is an accident check, not a sandbox.
+// The check names that ran before any other declared script did; `check:version` among them is a check, not a bump.
+const OWN_CHECK = /^(?:test|check|lint|build|typecheck)(?::[\w.:-]+)?$/;
+const RELEASE_NAME = /publish|release|deploy|version|push|tag|bump/i;
+const RELEASE = /publish|release|deploy|\bversion\s+(?:patch|minor|major|pre)|\bgit\s+(?:push|tag)\b|\bnpm\s+(?:version|dist-tag)\b|\bchangeset\s+version\b/;
+const SCRIPT_DEPTH = 3;
+const MANAGERS = new Set(['npm', 'pnpm', 'yarn']);
+const MANAGER_RELEASE = new Set(['publish', 'version', 'dist-tag']);
+const VALUE_FLAGS = new Set(['--registry', '--tag', '--otp', '--access', '--loglevel', '--userconfig', '--cache', '--scope']);
+const OTHER_PACKAGE = /^(?:--prefix|-w|--workspace|--workspaces|--filter|-C|--dir|--cwd)(?:=|$)/;
+const SCRIPT_SUBS = new Set(['test', 't', 'start', 'stop', 'restart']);
+const RUN_ALL = new Set(['npm-run-all', 'run-s', 'run-p']);
+const GIT_RELEASE = new Set(['commit', 'push', 'tag', 'reset', 'clean', 'config']);
+
+// The scripts one body segment calls, or true when the segment releases or calls something that cannot be followed.
+// For npm, pnpm and yarn the subcommand is the first word after the manager that is neither a flag nor a value-flag's
+// value (after `yarn npm`, the next word); any whole word `publish`, `version` or `dist-tag` in the segment also counts,
+// so an unknown value flag cannot hide one. `--version`, `check:version` and `version:check` are other words.
+function segmentCalls(words) {
+  const at = words.findIndex((w) => MANAGERS.has(w) || RUN_ALL.has(w) || w === 'git' || w === 'gh' || w === 'changeset');
+  if (words[0]?.startsWith('$')) return true;
+  if (at < 0) return [];
+  const tool = words[at];
+  const rest = words.slice(at + 1);
+  if (tool === 'gh') return rest.includes('release') ? true : [];
+  if (tool === 'changeset') return rest[0] === 'publish' || rest[0] === 'version' ? true : [];
+  if (tool === 'git') {
+    let i = 0;
+    while (rest[i] === '-C' || rest[i] === '-c') i += 2;
+    return GIT_RELEASE.has(rest[i]) ? true : [];
+  }
+  if (RUN_ALL.has(tool)) {
+    const names = rest.filter((w) => !w.startsWith('-'));
+    return names.some((n) => /[*?[{]/.test(n)) ? true : names;
+  }
+  if (rest.some((w) => MANAGER_RELEASE.has(w)) || rest.some((w) => OTHER_PACKAGE.test(w))) return true;
+  let i = 0;
+  const next = () => { while (i < rest.length && rest[i].startsWith('-')) i += VALUE_FLAGS.has(rest[i]) ? 2 : 1; return rest[i++]; };
+  let sub = next();
+  if (tool === 'yarn' && sub === 'npm') sub = next();
+  if (!sub) return [];
+  if (sub === 'run' || sub === 'run-script') {
+    const ref = next();
+    return !ref || /[*?[{$]/.test(ref) ? true : [ref];
+  }
+  if (SCRIPT_SUBS.has(sub)) return [sub === 't' ? 'test' : sub];
+  return [];
+}
+
+// True when script `name` is missing, release-shaped by name (top level only), or it, its `pre`/`post` script or a
+// script it calls (followed up to SCRIPT_DEPTH levels) releases. A call that cannot be followed counts as releasing.
+function releases(scripts, name, depth = 0) {
+  if (typeof scripts[name] !== 'string') return true;
+  if (depth === 0 && !OWN_CHECK.test(name) && RELEASE_NAME.test(name)) return true;
+  for (const n of [`pre${name}`, name, `post${name}`]) {
+    const body = scripts[n];
+    if (typeof body !== 'string') continue;
+    if (RELEASE.test(body)) return true;
+    for (const segment of body.split(/[;&|]+/)) {
+      const calls = segmentCalls(segment.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/^['"]|['"]$/g, '')));
+      if (calls === true) return true;
+      for (const ref of calls) if (depth >= SCRIPT_DEPTH || releases(scripts, ref, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+const SCRIPT_RUNNERS = new Set(['node', 'bash', 'sh', 'zsh']);
+const NODE_FLAGS = new Set(['--test', '--check']);
+
+function ownOperands(args, cwd, ctx) {
+  const ws = realOr(ctx.workspace);
+  for (const a of args.flatMap((w) => (w.includes('=') ? [w, w.slice(w.indexOf('=') + 1)] : [w]))) {
+    if (/^-[^=]*=/.test(a) || (a.startsWith('-') && !looksLikePath(a))) continue;
+    let present = false;
+    try { lstatSync(resolve(cwd, a)); present = true; } catch { /* not there */ }
+    if (!looksLikePath(a) && !present) continue;
+    const t = realTarget(cwd, a);
+    if (t.dangling || !within(t.real, ws) || protectedReason(resolve(cwd, a), ctx)) return false;
+  }
+  return true;
+}
+
+function insideFile(cwd, p, ctx, want) {
+  const t = realTarget(cwd, p);
+  if (t.dangling || !t.exists || !within(t.real, realOr(ctx.workspace)) || protectedReason(resolve(cwd, p), ctx)) return null;
+  try { return want(statSync(t.real)) ? t.real : null; } catch { return null; }
+}
+
+function ownNpmScript(args, cwd, ctx) {
+  let folder = cwd;
+  let i = 0;
+  if (args[0] === '--prefix' && args[1]) { folder = insideFile(cwd, args[1], ctx, (s) => s.isDirectory()); i = 2; }
+  else if (args[0]?.startsWith('--prefix=')) { folder = insideFile(cwd, args[0].slice(9), ctx, (s) => s.isDirectory()); i = 1; }
+  if (!folder) return false;
+  const [sub, ...rest] = args.slice(i);
+  const name = sub === 'test' ? 'test' : sub === 'run' || sub === 'run-script' ? rest.shift() : null;
+  if (!name || name.startsWith('-')) return false;
+  // Anything after the name goes to the script only behind `--`; an npm flag there (`-g`, `--prefix`) is not ours to read.
+  if (rest.length && rest[0] !== '--') return false;
+  let scripts;
+  try { scripts = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).scripts; } catch { return false; }
+  if (!scripts || typeof scripts !== 'object' || releases(scripts, name)) return false;
+  return ownOperands(rest.slice(1), cwd, ctx);
+}
+
+function ownScriptFile(verb, args, cwd, ctx) {
+  let i = 0;
+  if (verb === 'node') while (NODE_FLAGS.has(args[i])) i += 1;
+  const file = args[i];
+  if (!file || file.startsWith('-')) return false;
+  if (!insideFile(cwd, file, ctx, (s) => s.isFile())) return false;
+  return ownOperands(args.slice(i + 1), cwd, ctx);
+}
+
+// pytest, bare or as `python -m pytest`, is the Python project's `node --test`: a `::test_id` suffix is cut before the
+// path check, and a flag that names a path without `=` is not ours to read. `python <file>.py` is `node <script>`, and
+// `python --version` or `-V` only reads. `-c`, any other module and every other flag still park.
+const PYTHONS = new Set(['python', 'python3']);
+
+function ownPytest(args, cwd, ctx) {
+  for (let at = 0; at < args.length; at += 1) {
+    const plugin = args[at] === '-p' ? args[at + 1] ?? '' : /^-p(.+)/u.exec(args[at])?.[1];
+    if (plugin && !plugin.startsWith('no:')) return false;
+    if (/^--override-ini=/u.test(args[at]) && /-p/u.test(args[at].slice(args[at].indexOf('=') + 1)) && !/no:/u.test(args[at])) return false;
+  }
+  if (args.some((a) => a.startsWith('-') && !a.includes('=') && a.includes('/'))) return false;
+  return ownOperands(args.map((a) => (a.includes('::') ? a.slice(0, a.indexOf('::')) : a)), cwd, ctx);
+}
+
+function ownPython(args, cwd, ctx) {
+  if (args.length === 1 && (args[0] === '--version' || args[0] === '-V')) return true;
+  if (args[0] === '-m' && (args[1] === 'pytest' || args[1] === 'unittest')) return ownPytest(args.slice(2), cwd, ctx);
+  if (!args[0]?.endsWith('.py')) return false;
+  return ownScriptFile('python', args, cwd, ctx);
+}
+
+function ownRun(lexed, ctx) {
+  if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&') || lexed.parts.some((p) => p.redirects.length)) return false;
+  let cwd = ctx.cwd;
+  const last = lexed.parts.at(-1);
+  for (const part of lexed.parts.slice(0, -1)) {
+    const [verb, dir, ...extra] = part.words;
+    if (verb !== 'cd' || !dir || extra.length) return false;
+    const real = insideFile(cwd, dir, ctx, (s) => s.isDirectory());
+    if (!real) return false;
+    cwd = real;
+  }
+  const [verb, ...args] = last.words;
+  if (verb === 'npm') return ownNpmScript(args, cwd, ctx);
+  if (SCRIPT_RUNNERS.has(verb)) return ownScriptFile(verb, args, cwd, ctx);
+  if (verb === 'pytest') return ownPytest(args, cwd, ctx);
+  if (PYTHONS.has(verb)) return ownPython(args, cwd, ctx);
+  return false;
+}
+
 // ---- classify ---------------------------------------------------------------------------------------------------
 
 // A command longer than this is refused before it is read, so it is never stored or shown.
@@ -847,6 +1288,9 @@ export function classify(command, ctx) {
   const text = typeof command === 'string' ? command : '';
   if (Buffer.byteLength(text, 'utf8') > MAX_COMMAND_BYTES) return { tier: 'refused', reason: `it is longer than ${MAX_COMMAND_BYTES} bytes` };
   if (!text.trim()) return { tier: 'held', reason: 'it is empty' };
+  // Its output would be a credential: no tier and no answer word may run it.
+  if (credentialIn(text)) return { tier: 'refused', reason: 'it prints a credential' };
+  if (secretUseIn(text)) return { tier: 'refused', reason: 'it reads, sends or links a secret' };
   const lexed = lex(text);
   const prot = findProtected(lexed, ctx);
   if (prot) return { tier: 'refused', reason: prot };
@@ -854,6 +1298,7 @@ export function classify(command, ctx) {
   if (hint) return { tier: 'split', reason: hint };
   const held = heldReason(lexed);
   if (held) return { tier: 'held', reason: held };
+  if (ownRun(lexed, ctx)) return { tier: 'run', reason: OWN_RUN_WHY };
   if (networkReadChain(lexed, ctx)) return { tier: 'B', reason: NETWORK_READ_WHY };
   if (lexed.parts.some((p, i) => i > 0 && p.op !== '&&')) return { tier: 'X', reason: 'it chains with an operator other than &&' };
   let cwd = ctx.cwd;
@@ -871,6 +1316,17 @@ export function classify(command, ctx) {
     if (r.cwd) cwd = r.cwd;
   }
   return { tier: 'B', reason: 'local and undoable' };
+}
+
+// A [B] step made only of `cd`, `touch`, `mkdir [-p]`, `cp` and `mv`, with at least one that makes or moves something,
+// runs without asking: classify already put every path inside the workspace and outside .git and LitGravity's run
+// state, and cp/mv only onto a path that does not exist yet, so removing what it made undoes it. `git add` and a look at
+// the remote stay [B] and wait for `lit approve`.
+const FILE_VERBS = new Set(['touch', 'mkdir', 'cp', 'mv']);
+export function runsUnasked(command, ctx, verdict = classify(command, ctx)) {
+  if (verdict.tier !== 'B' || verdict.reason === NETWORK_READ_WHY) return false;
+  const { parts } = lex(String(command ?? ''));
+  return parts.some((p) => FILE_VERBS.has(p.words[0])) && parts.every((p) => p.words[0] === 'cd' || FILE_VERBS.has(p.words[0]));
 }
 
 export function stepContext(workspace, cwd, extra = {}) {

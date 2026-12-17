@@ -1,9 +1,11 @@
 ---
 name: litresearch
-description: "Researches a question across sources down to primary evidence (prior art, landscapes, disputed claims) and returns a referenced synthesis. A one-fact lookup needs no skill."
+description: "Research a question across sources to primary evidence; returns a referenced synthesis."
 ---
 
 # litresearch
+
+In one line: Researches a question across sources down to primary evidence (prior art, landscapes, disputed claims) and returns a referenced synthesis. A one-fact lookup needs no skill.
 
 A research demand comes in as a question and leaves as an answer whose load-bearing claims each point at a source the reader can open: the specification, the official documentation at a stated version, source code at a pinned commit, the paper, the filing, the changelog. Secondary posts are for finding leads. The skill splits the demand into atomic sub-questions, sends parallel read-only lanes after them, chases every lead the lanes report until a wave adds nothing new, settles disputed claims by running code or by a counter-search, and writes the whole trail to disk so a compacted or restarted conversation picks up exactly where it stopped.
 
@@ -162,7 +164,7 @@ Ground locally before any web lane. The manifest, package metadata, scripts, ski
 
 ## Access boundaries
 
-Research works on public material and what the user hands over. At a login wall, paywall, consent gate, challenge page or rate limit, record the access verdict (`auth-required`, `blocked`, `rate-limited`, `not-found`) and ask for a public URL, an exported file or a pasted excerpt. Leave site credentials out of every lane. Before fetching an arbitrary URL, reject localhost, link-local, private-network and cloud-metadata addresses, and re-check after each redirect; the same rule covers `curl` through `run_command`. Rotating identities, solving challenges, replaying cookies and probing hidden APIs fall outside this workflow.
+Research works on public material and what the user hands over. At a login wall, paywall, consent gate, challenge page or rate limit, record the access verdict (`auth-required`, `blocked`, `rate-limited`, `not-found`; `scripts/public-read.mjs <url>` reads one page and gives the verdict) and ask for a public URL, an exported file or a pasted excerpt. Leave site credentials out of every lane. Before fetching an arbitrary URL, reject localhost, link-local, private-network and cloud-metadata addresses, and re-check after each redirect; the same rule covers `curl` through `run_command`. Rotating identities, solving challenges, replaying cookies and probing hidden APIs fall outside this workflow.
 
 Research about agy itself (tools, hooks, plugin surfaces) is build-specific: cite `agy --version`, `agy --help` or `agy plugin validate --json` output, or the official release notes. When a source documents a feature your tool list lacks, write "documented upstream, unavailable in this conversation".
 

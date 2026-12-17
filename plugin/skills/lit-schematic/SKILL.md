@@ -1,6 +1,6 @@
 ---
 name: lit-schematic
-description: "P&ID, PFD, equipment layout, apparatus figure and isometric cutaway drawings. A LitFamily extension in wjgoarxiv-skills: this stub loads the installed copy, or gives the agy install line."
+description: "P&ID, PFD, equipment layout, apparatus figure and isometric cutaway drawings. A LitFamily extension in wjgoarxiv-skills."
 ---
 
 # lit-schematic: a LitFamily extension in wjgoarxiv-skills

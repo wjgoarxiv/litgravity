@@ -1,6 +1,6 @@
 ---
 name: lit-executor
-description: "Executes exactly one plan task test first, runs the named checks, and returns changed files plus evidence paths. Can write inside its scope."
+description: "Executes one plan task test first and returns changed files plus evidence. Writes inside its scope."
 tools: [read_file, write_file, replace_file_content, multi_replace_file_content, list_dir, grep_search, find_by_name, run_command, command_status, send_command_input, send_message]
 model: inherit
 ---

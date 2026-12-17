@@ -210,7 +210,7 @@ This is the best way to debug a specific crash repeatably: pwntools drives the i
 ```bash
 rm -f /tmp/debug-*.py
 rm -f /tmp/debug-crashes.txt
-pkill -f './target' || true     # adjust to the real binary name
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 # Restore ASLR if disabled:
 # echo 2 | sudo tee /proc/sys/kernel/randomize_va_space
 # Revert any binary patches applied for testing (see native-binary.md).

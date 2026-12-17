@@ -23,7 +23,7 @@ export const GOAL_ANSWERS = Object.freeze({
   loop: Object.freeze({
     title: 'set goal for this lit-loop',
     rows: Object.freeze([
-      ['yes', 'Arms this goal; the reply gives the /goal line to paste'],
+      ['yes', 'Gives the /goal line to paste; agy checks it once pasted, LitGravity does not'],
       ['no', 'Keeps working without a goal'],
     ]),
   }),

@@ -86,7 +86,7 @@ After two identical failed attempts at one step, compare failure signatures. A m
 
 ## Adversarial classes
 
-Probe the classes that apply: malformed input; prompt injection; cancel and resume; stale state; dirty worktree; hung or long commands; flaky tests (run the targeted test three times); misleading success output (check the decisive assertion or file, because a summary line can say success next to an error); repeated interruptions. A class that does not apply gets a one-line reason in `notes.md`.
+Probe the classes that apply: malformed input; prompt injection; cancel and resume; stale state; dirty worktree; hung or long commands; flaky tests (run the targeted test three times); misleading success output (check the decisive assertion or file, because a summary line can say success next to an error); repeated interruptions.
 
 ## Completion receipt
 

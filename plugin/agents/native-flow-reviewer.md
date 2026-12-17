@@ -1,6 +1,6 @@
 ---
 name: native-flow-reviewer
-description: "Judges whether revised Korean prose reads like a native writer wrote it; flags awkward spots with location and reason. Read-only."
+description: "Judges whether revised Korean prose reads native and flags awkward spots. Read-only."
 tools: [read_file, list_dir, grep_search, find_by_name, send_message]
 model: inherit
 ---

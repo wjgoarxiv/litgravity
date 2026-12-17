@@ -263,3 +263,46 @@ test('agent-file project writes the block into AGENTS.md and refuses a missing d
   assert.match(linked.text, /refused-symlink/);
   void applyProjectBlock;
 });
+
+test('S02 config autonomy shows the start-work mode and sets zero-touch or ask beside the other settings', async () => {
+  const { env } = sandbox();
+  const cwd = project();
+  const cfg = (args) => {
+    const out = collect();
+    return runAgentFileConfig({ env, args, cwd, print: out.print }).then((code) => ({ code, text: out.text() }));
+  };
+  const { readAutonomy } = await import('../plugin/hooks/lib/zero-touch.mjs');
+  const shown = await cfg(['autonomy']);
+  assert.equal(shown.code, 0, shown.text);
+  assert.match(shown.text, /autonomy: zero-touch \(not set; a typed start runs zero-touch\)/);
+  const ask = await cfg(['autonomy', 'ask']);
+  assert.equal(ask.code, 0, ask.text);
+  assert.match(ask.text, /autonomy: ask/);
+  assert.equal(readAutonomy({ env }), 'ask');
+  assert.equal((await cfg(['agentFile', 'off'])).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(paths(env).litgravityConfig, 'utf8')), { autonomy: 'ask', agentFile: 'off' }, 'each key keeps the others');
+  assert.equal((await cfg(['autonomy', 'zero-touch'])).code, 0);
+  assert.equal(readAutonomy({ env, userInvoked: false }), 'zero-touch');
+  assert.match((await cfg(['autonomy'])).text, /^autonomy: zero-touch$/m);
+  for (const bad of [['autonomy', 'maybe'], ['autonomy', 'ask', 'extra']]) assert.equal((await cfg(bad)).code, 64, bad.join(' '));
+  const usage = (await cfg(['nope'])).text;
+  assert.match(usage, /config autonomy \[zero-touch\|ask\]/);
+  const { spawnSync } = await import('node:child_process');
+  const help = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bin', 'litgravity.mjs'), 'help'], { env, encoding: 'utf8' }).stdout;
+  assert.match(help, /config autonomy \[zero-touch\|ask\]/);
+});
+
+test('C06 lit init writes the LitGravity project block: its skill runs agent-file project on the repo root, and that command works', async () => {
+  const skill = readFileSync(join(import.meta.dirname, '..', 'plugin', 'skills', 'lit-init', 'SKILL.md'), 'utf8');
+  const line = skill.split('\n').find((l) => l.includes('agent-file project'));
+  assert.ok(line, 'lit-init names the agent-file project step');
+  assert.match(line, /`npx @litfamily\/litgravity agent-file project --dir <repository root>`/);
+  const { env } = sandbox();
+  const repo = mkdtempSync(join(tmpdir(), 'litgravity-init-'));
+  writeFileSync(join(repo, 'AGENTS.md'), '# Repo\n\nrun make test\n');
+  const out = collect();
+  assert.equal(await runAgentFileProject({ env, args: ['project', '--dir', repo], cwd: repo, flags: {}, print: out.print }), 0, out.text());
+  const text = readFileSync(join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(text.startsWith('# Repo\n\nrun make test\n'), 'the map lit-init wrote stays as it was');
+  assert.match(text, /<!-- litfamily:litgravity:start v=/);
+});

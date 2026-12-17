@@ -8,6 +8,10 @@ import {
   PROSE_FILE, addedNegationCluster, addedHedgeCluster, NEGATION_MESSAGE, HEDGE_MESSAGE, DICTATED_NOTE,
 } from './lib/prose.mjs';
 import { openLane } from './lib/lanes.mjs';
+import { otherRun, watchOnly } from './lib/run-owner.mjs';
+import { lastUserRequest } from './lib/transcript.mjs';
+
+const YES = /^\s*(?:yes|y|ok|okay|go|sure|네|응|좋아|진행)(?=$|[\s,.!])/iu;
 
 // agy requires a decision from every PreToolUse answer: an empty object is read as a denial with no reason (observed on
 // 1.4.3, where it blocked every tool of a planning turn). So the hook either denies with a reason or passes the call
@@ -57,6 +61,10 @@ function planningDenial(tool, args, workspaces) {
     if (tool === 'send_command_input' || !shellReadOnly(args.CommandLine, { pluginRoot: PLUGIN_ROOT, workspace: workspaces[0] })) {
       return `LitGravity lit-plan is a planning turn: shell is limited to one plain read-only command (ls, cat, head, tail, wc, pwd, rg, git log/status/diff/show, or lit-plan's own check-plan.mjs) with listed flags and no ; & | < > \` $ or line breaks. Refused: ${tool}. ${PLAN_HINT}`;
     }
+    // scaffold-plan writes into its working folder, so that folder must be the workspace itself.
+    if (/scaffold-plan\.mjs/u.test(String(args.CommandLine)) && resolve(String(args.Cwd ?? '')) !== resolve(workspaces[0])) {
+      return `LitGravity lit-plan: run scaffold-plan.mjs with the workspace (${workspaces[0]}) as its working folder. ${PLAN_HINT}`;
+    }
     return null;
   }
   if (tool === 'invoke_subagent') {
@@ -83,8 +91,30 @@ run((payload) => {
   }
 
   const state = activeRoute(payload);
+  // Another conversation's live start-work run: this one may read, not write or run steps (run-owner.mjs).
+  if (state?.route !== 'start-work' && (writes || (SHELL_TOOLS.has(tool) && (tool === 'send_command_input' || !shellReadOnly(args.CommandLine, { pluginRoot: PLUGIN_ROOT, workspace: workspaces[0] }))))) {
+    let other = null;
+    try { other = otherRun(payload); } catch { other = null; }
+    if (other?.live) return deny(watchOnly(other));
+  }
   if (!state) return PASS;
 
+  // S17: the turn of a typed `lit check-back` only reports.
+  if (Number.isInteger(state.checkBackTurn) && (writes || SHELL_TOOLS.has(tool) || ['invoke_subagent', 'run_workflow'].includes(tool))
+    && lastUserRequest(payload.transcriptPath)?.stepIndex === state.checkBackTurn) {
+    return deny(`a check-back turn is read-only: ${tool} waits for the user's next prompt. Report from the saved state and end the turn.`);
+  }
+  // X18: after `lit workflow` / `lit ultracode`, run_workflow waits for the user's yes on a later prompt.
+  if (tool === 'run_workflow' && state.workflowAsk !== null && state.workflowAsk !== undefined) {
+    const request = lastUserRequest(payload.transcriptPath);
+    if (!request || request.stepIndex === state.workflowAsk || !YES.test(request.text)) {
+      return deny('the run_workflow fan-out the user asked for with `lit workflow` waits for the user\'s yes on a later prompt. Propose it in one line ending `yes?`, or do the work yourself.');
+    }
+  }
+  // X16: an interface audit reads and reports; it changes no file outside the hooks' own folders.
+  if (state.route === 'frontend-ui-ux' && state.interfaceMode === 'audit' && writes && targetPaths(args).some((t) => !insideWorkspace(workspaces, t, ['.litgravity', 'evidence']))) {
+    return deny('this interface audit is read-only: audit is read-only, so report the findings and ask the user before any fix (`lit ui fix ...` starts a build turn).');
+  }
   if (state.route === 'lit-plan') {
     const reason = planningDenial(tool, args, workspaces);
     if (reason) return deny(reason);

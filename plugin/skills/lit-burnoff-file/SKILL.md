@@ -1,9 +1,11 @@
 ---
 name: lit-burnoff-file
-description: "Strip generated residue from exactly one file with behavior unchanged. Use for a single named file; a scope of many files goes to lit-burnoff."
+description: "Strip generated residue from exactly one file, behavior unchanged."
 ---
 
 # Lit Burnoff File
+
+In one line: Strip generated residue from exactly one file with behavior unchanged. Use for a single named file; a scope of many files goes to lit-burnoff.
 
 Generated code accumulates weight: comments that narrate syntax, guards for states that cannot occur, nesting that a guard clause would flatten. This skill removes that weight from **exactly one file** while its behavior stays identical. It is the single-file arm of `lit-burnoff`: the two share the same idea of what residue is, the same evidence habits and the same stop rules, and they differ in scope. `lit-burnoff` takes a branch diff, a folder or a file list, locks behavior with tests across the whole scope and fans out. `lit-burnoff-file` takes one path, reads the whole file, decides candidate by candidate and reports. It is also the per-file worker brief that `lit-burnoff` hands to each child when a scope is large.
 

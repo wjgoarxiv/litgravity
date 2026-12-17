@@ -1,9 +1,11 @@
 ---
 name: wikify
-description: "Keeps a reviewed, source-cited task wiki under .litgravity/wiki: init, ingest, query, save, lint, and capture or review knowledge claims."
+description: "Reviewed, source-cited task wiki under .litgravity/wiki: init, ingest, query, save, lint."
 ---
 
 # wikify
+
+In one line: Keeps a reviewed, source-cited task wiki under .litgravity/wiki: init, ingest, query, save, lint, and capture or review knowledge claims.
 
 A small Markdown wiki that lives next to the task and grows every time something is learned the hard way. The next conversation opens it, reads what is already settled, and starts from there. Scope is the whole discipline: the wiki covers the active task directory, and it widens only when the user says so.
 

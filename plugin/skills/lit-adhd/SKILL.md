@@ -1,6 +1,6 @@
 ---
 name: lit-adhd
-description: "What to do now across recent agy sessions, as a six-line verdict card: one action, the exact text to type, why. `detail` keeps the KPI board; `recap` replaces lit-recap. Alias: lit-rewind."
+description: "What to do now across recent agy sessions, as a verdict card. `detail` shows the board, `recap` one conversation (was lit-recap). Alias: lit-rewind."
 ---
 
 ## #contract.activation
@@ -150,7 +150,7 @@ A planning conversation saved `plans/csv-export.md` an hour ago and nothing runs
 읽음 3/3 세션
 ```
 
-The first line counts one proven finish since 12:10 (a commit, or a plan whose rows are all ticked). `go` within 30 minutes starts that plan in this conversation; the PreInvocation hook re-checks the step first and says so when it no longer holds.
+The first line counts one proven finish since 12:10 (a commit, or a plan whose rows are all ticked). `go` within 2 hours starts that plan in this conversation; the PreInvocation hook re-checks the step first and says so when it no longer holds.
 
 The same user in English, with two other windows at work and one transcript beyond the session cap:
 
@@ -193,7 +193,7 @@ Another conversation's run is never offered as `go`.
 
 ## Continuing with go
 
-After a brief, the user's `go` (also `lit go`, `ㄱㄱ`, `고`, `진행`, as the whole prompt) continues the step the brief offered, in the same session, within 30 minutes. The hook reads the next-step record the collector wrote for this session and first re-checks it: the paused frame must still be paused, the start-work run still active on this conversation's stack, the plan still open with no run started. When the step no longer holds, `go` says so and starts nothing. Otherwise a paused frame resumes, an active work continues, a single open plan starts through the same typed-start path. A boundary approval still needs `lit approve`. Anything else typed after the brief is an ordinary prompt.
+After a brief, the user's `go` (also `lit go`, `ㄱㄱ`, `고`, `진행`, as the whole prompt) continues the step the brief offered, in the same session, within 2 hours. The hook reads the next-step record the collector wrote for this session and first re-checks it: the paused frame must still be paused, the start-work run still active on this conversation's stack, the plan still open with no run started. When the step no longer holds, `go` says so and starts nothing. Otherwise a paused frame resumes, an active work continues, a single open plan starts through the same typed-start path. A boundary approval still needs `lit approve`. Anything else typed after the brief is an ordinary prompt.
 
 ## Typed start-work approval
 

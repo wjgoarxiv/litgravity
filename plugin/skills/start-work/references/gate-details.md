@@ -2,7 +2,7 @@
 
 The per-row loop in `SKILL.md` is `PIN -> RED -> GREEN -> SURFACE -> CLEAN -> VERIFY -> TICK -> RECORD`. This file holds the detail behind each gate: how to produce a failing proof for each kind of row, which channel proves which surface, which adversarial classes to probe and how cleanup receipts look.
 
-## Gate B: producing a failing proof for each kind of row
+## RED: producing a failing proof for each kind of row
 
 | Row kind | Failing proof | Notes |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ The per-row loop in `SKILL.md` is `PIN -> RED -> GREEN -> SURFACE -> CLEAN -> VE
 
 Tests that cannot fail for the regression they name provide no evidence: mock-call assertions, pinned constants, a fixture equal to the default it overrides, an expected value derived from the output under test.
 
-## Gate C: diagnostics for every modified file
+## GREEN: diagnostics for every modified file
 
 agy has no language-server tool. The repository's own checkers stand in, and `lsp` (checker CLIs) applies when installed:
 
@@ -29,7 +29,7 @@ Zero new errors is the bar. Warnings that predate the run stay. A GREEN far larg
 
 When a row builds or restyles an interface and `frontend-ui-ux` is installed, validate its design contract before broad implementation and hand viewport checks to `visual-qa`.
 
-## Gate D: the channel for each surface
+## SURFACE: the channel for each surface
 
 | Surface | Drive it with | Artifact |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ A browser criterion is never downgraded to a string assertion on rendered HTML, 
 
 ## Adversarial classes
 
-Probe each class whose trigger holds. Record a one-line reason for the others.
+Probe each class whose trigger holds.
 
 | Class | Trigger | Probe |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Probe each class whose trigger holds. Record a one-line reason for the others.
 | misleading success | success claims taken from logs | exit 0 with error text; check the decisive assertion or file |
 | repeated interruptions | mid-operation interrupts | interrupt twice at different points, recovery each time |
 
-## Gate E: bounded cleanup
+## CLEAN: bounded cleanup
 
 When a scenario spawns a resource, add its teardown as its own checklist item the same moment. Before the row closes, remove all of it:
 
@@ -76,4 +76,4 @@ Kill paths carry a timeout. Append a one-line receipt next to the artifact, for 
 
 Fires for any HEAVY row, any row touching three or more files, security-sensitive or network-facing work, shared state, or when the plan or the user asked for rigor. A LIGHT row records a self-review instead: reread the diff, check diagnostics, confirm each acceptance line has its artifact, and note why LIGHT held.
 
-The verifier is a different context from the implementer. The claim format is in `execution-templates.md`. Start `lit-verifier` through `invoke_subagent` with `TypeName` set to the agent name and a prompt holding the plan path, the row text, the goal record path, the claim and the evidence folder. Its job is to refute the claim: every artifact exists and says what the claim says, the diff touches only the Files line, and each listed adversarial class has an artifact behind it. It runs no commands, so it names the probes it wants repeated and the parent runs them (or `qa-runner` does, which has a shell). `confirmed` is the only pass. `false-positive`, `needs-fix` and `needs-human-review` keep the row open: append the feedback to the ledger, set the row back to in progress, redo gates C, D and E with fresh evidence and send it to the same verifier with `send_message`. "Looks good, but…" is a rejection. When no agent can start and the parent verifies itself, write `verifier_independence: limited_by_host` in the claim and back every line with a reproducible command or artifact.
+The verifier is a different context from the implementer. The claim format is in `execution-templates.md`. Start `lit-verifier` through `invoke_subagent` with `TypeName` set to the agent name and a prompt holding the plan path, the row text, the goal record path, the claim and the evidence folder. Its job is to refute the claim: every artifact exists and says what the claim says, the diff touches only the Files line, and each listed adversarial class has an artifact behind it. It runs no commands, so it names the probes it wants repeated and the parent runs them (or `qa-runner` does, which has a shell). `confirmed` is the only pass. `false-positive`, `needs-fix` and `needs-human-review` keep the row open: append the feedback to the ledger, set the row back to in progress, redo GREEN, SURFACE and CLEAN with fresh evidence and send it to the same verifier with `send_message`. "Looks good, but…" is a rejection. When no agent can start and the parent verifies itself, write `verifier_independence: limited_by_host` in the claim and back every line with a reproducible command or artifact.

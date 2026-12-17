@@ -1,9 +1,11 @@
 ---
 name: lsp-setup
-description: "Fallback setup for language servers and checker CLIs on agy: detect what a project needs, print per-OS install commands, verify a real diagnostics roundtrip."
+description: "Set up and verify language checkers for a project, with per-OS install commands."
 ---
 
 # lsp-setup: servers and checkers, detected and verified, installed by the user
+
+In one line: Fallback setup for language servers and checker CLIs on agy: detect what a project needs, print per-OS install commands, verify a real diagnostics roundtrip.
 
 agy has no language-server tool, and the plugin format has no LSP configuration section that could register one. Nothing in the tool list probed on agy 1.4.3 speaks LSP, and the plugin format offers no place to declare a server. The usual job of an "LSP setup" skill, writing a server into a host config, has no target here. LitGravity records that as a deliberate FALLBACK. This skill prepares the ground for the `lsp` skill, which runs checkers such as `tsc`, `pyright`, `ruff`, `gopls`, `cargo check`, `clangd --check` and `shellcheck` through `run_command` and normalises their output. It finds out what a project needs, reports what is installed, prints the exact command the user should run for anything missing, and verifies the result afterwards with a real diagnostics roundtrip.
 

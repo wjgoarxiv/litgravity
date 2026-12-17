@@ -193,12 +193,12 @@ Useful for GC pressure, goroutine starvation, or memory-pattern issues.
 ## Phase 9 cleanup specifics
 
 ```bash
-pkill -f 'dlv' || true
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 lsof -iTCP:2345 -sTCP:LISTEN -nP 2>/dev/null      # dlv default
 lsof -iTCP:6060 -sTCP:LISTEN -nP 2>/dev/null      # pprof endpoint if started for this session
 
 git diff | grep -E '(fmt\.Println\("DEBUG|log\.Printf\("DEBUG)'
-git checkout <file>
+# delete each line the grep flags with the edit tool; a whole-file git checkout would drop the fix and the user's own edits too
 
 unset GODEBUG
 ```

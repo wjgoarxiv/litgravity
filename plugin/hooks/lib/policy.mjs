@@ -151,6 +151,11 @@ function planChecker(args, pluginRoot, workspace) {
   if (args.length === 2 && realPath(args[0]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs'))) {
     return /^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(args[1]) && proposeRuns(args[1], workspace);
   }
+  // Q09: scaffold-plan writes only plans/<slug>.md and .litgravity/scaffold/ in the workspace (the command's cwd).
+  if (args.length >= 2 && realPath(args[0]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'scaffold-plan.mjs'))) {
+    const [, slug, ...flags] = args;
+    return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug) && slug.length <= 40 && flags.every((f) => ['--reset', '--force', '--check'].includes(f));
+  }
   if (args.length !== 3) return false;
   const [script, flag, target] = args;
   if (realPath(script) !== realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'check-plan.mjs'))) return false;

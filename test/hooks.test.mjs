@@ -127,8 +127,19 @@ test('B5 PostToolUse counts only the extension copy of a moved planned skill, ne
   const read = (ws, env, path) => runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'read_file', args: { Path: path } } }), env);
   const done = (ws) => writeFileSync(ws.transcript, `${readFileSync(ws.transcript, 'utf8')}${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'Done.' })}\n`);
 
+  // Both copies are installed, so the plan requires them; a companion with no copy is never required.
+  const install = (home, dir) => {
+    const files = [join(home, '.gemini', 'config', 'skills', 'lit-pptx', 'SKILL.md'), join(dir, '.agents', 'skills', 'lit-scientific-visualization', 'SKILL.md')];
+    for (const file of files) {
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, '---\nname: copy\n---\n');
+    }
+    return files;
+  };
+
   const stub = sandbox();
   const ws = workspace();
+  install(stub.home, ws.dir);
   turn(ws, stub.env, prompt, 0);
   read(ws, stub.env, join(PLUGIN, 'skills', 'lit-pptx', 'SKILL.md'));
   read(ws, stub.env, join(PLUGIN, 'skills', 'lit-scientific-visualization', 'SKILL.md'));
@@ -140,12 +151,7 @@ test('B5 PostToolUse counts only the extension copy of a moved planned skill, ne
 
   const copies = sandbox();
   const ws2 = workspace();
-  const userCopy = join(copies.home, '.gemini', 'config', 'skills', 'lit-pptx', 'SKILL.md');
-  const projectCopy = join(ws2.dir, '.agents', 'skills', 'lit-scientific-visualization', 'SKILL.md');
-  for (const file of [userCopy, projectCopy]) {
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, '---\nname: copy\n---\n');
-  }
+  const [userCopy] = install(copies.home, ws2.dir);
   turn(ws2, copies.env, prompt, 0);
   read(ws2, copies.env, userCopy);
   read(ws2, copies.env, '.agents/skills/lit-scientific-visualization/SKILL.md');

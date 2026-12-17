@@ -1,6 +1,6 @@
 ---
 name: ultra-brainstorm
-description: "Wide ideation at scale: asks how many cheap idea agents to launch (100 or more) with the cost first, fans them out through run_workflow, clusters and judges the ideas, then asks you to pick. Never builds."
+description: "Wide ideation at scale: 100 or more cheap idea agents through run_workflow, cost asked first, then a judged top list. Never builds."
 ---
 
 # ultra-brainstorm

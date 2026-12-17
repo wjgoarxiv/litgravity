@@ -9,8 +9,19 @@ export const PLUGIN = join(ROOT, 'plugin');
 export const FAKE_AGY = join(ROOT, 'test', 'fixtures', 'fake-agy.mjs');
 chmodSync(FAKE_AGY, 0o755);
 
-// A throwaway HOME with XDG dirs and a fake agy binary, so no test touches the real machine.
-export function sandbox() {
+// Where a sandbox's `autonomy` setting lives: the config.json of its private data home.
+const autonomyFile = (env) => join(env.XDG_DATA_HOME, 'litgravity', 'config.json');
+export function pinAutonomy(env, autonomy) {
+  mkdirSync(dirname(autonomyFile(env)), { recursive: true });
+  writeFileSync(autonomyFile(env), `${JSON.stringify({ autonomy })}\n`);
+  return env;
+}
+
+// A throwaway HOME with XDG dirs and a fake agy binary, so no test touches the real machine. `{ autonomy }` pins the
+// start-work mode in its private config home; without it, `runHook` pins `ask` (the parking guard the start-work
+// tests were written against) the first time it runs a hook there, so the install tests still see an empty home.
+// Product code has no test-runner switch for this.
+export function sandbox({ autonomy } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'litgravity-home-'));
   const env = {
     HOME: home,
@@ -23,7 +34,9 @@ export function sandbox() {
     LITGRAVITY_NO_UPDATE_CHECK: '1',
     FAKE_AGY_LOG: join(home, 'agy-calls.jsonl'),
     PATH: process.env.PATH,
+    TMPDIR: tmpdir(), // the suite folder under `npm test`, so a spawned hook's temp files go with it
   };
+  if (autonomy) pinAutonomy(env, autonomy);
   return { home, env };
 }
 
@@ -70,6 +83,7 @@ export function writeTranscript(ws, steps) {
 
 // Runs one hook script the way agy does: JSON on stdin, JSON on stdout, cwd = the plugin folder.
 export function runHook(name, payload, env, { plugin = PLUGIN } = {}) {
+  if (env.XDG_DATA_HOME && !existsSync(autonomyFile(env))) pinAutonomy(env, 'ask');
   const r = spawnSync(process.execPath, [join(plugin, 'hooks', `${name}.mjs`)], {
     cwd: plugin, env: { ...env }, input: JSON.stringify(payload), encoding: 'utf8',
   });

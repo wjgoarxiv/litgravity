@@ -54,6 +54,15 @@ Detail earns its place when it removes executor judgment, protects a boundary or
 
 A task that builds or changes a user-facing web interface names `frontend-ui-ux` in its verification (the interface probe across the responsive matrix, no HIGH finding left) and hands the acceptance verdict to `visual-qa`. A CLI, library or backend-only task names neither.
 
+## Scaffolding the file
+
+`node "<skill-folder>/scripts/scaffold-plan.mjs" <slug> --check`, run with the workspace as the working folder, writes
+`plans/<slug>.md` from `templates/plan.md` and prints how many checker findings are left to fill in. It never replaces a
+plan that exists: `--reset` replaces only a scaffold nobody edited since it was written (the hash is kept in
+`.litgravity/scaffold/<slug>.sha256`), and `--reset --force` replaces a hand-edited plan, only when the user asked for
+that. `plans/.<slug>.lock` keeps two sessions from writing one plan; exit 75 means another session holds it, so wait and
+run it again. A planning turn may run it with a slug and those flags only.
+
 ## Scope roots (advisory)
 
 A todo that names an absolute path outside the project (a data folder, a sibling checkout, a temp folder) needs a grant the user agreed to before the plan is saved. Ask which roots the work may use and with which actions (`read`, `write`, `execute`), then write one line per root under `## Scope`:

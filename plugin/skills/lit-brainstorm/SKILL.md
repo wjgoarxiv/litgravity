@@ -1,9 +1,11 @@
 ---
 name: lit-brainstorm
-description: "Spread out on ideas before choosing: technique rounds, clusters, a scored shortlist and a hand-off packet. Use when the solution space is open."
+description: "Open ideation: options, clusters, a scored shortlist. Use when the solution space is open."
 ---
 
 # lit-brainstorm
+
+In one line: Spread out on ideas before choosing: technique rounds, clusters, a scored shortlist and a hand-off packet. Use when the solution space is open.
 
 An open problem goes in. A small, scored shortlist and a hand-off packet come out. The skill is deliberate divergence followed by deliberate convergence: many ideas first with no judging, then clusters, then a ranking against criteria the user confirmed, then one to three directions passed to the next route. It decides nothing alone and builds nothing. Product code stays as it was.
 

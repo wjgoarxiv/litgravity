@@ -7,11 +7,13 @@
 // second's motion is spread over its five steps, so one step changes a few cells only.
 
 const FAINT = [48, 54, 61];
-const DARK = [26, 16, 48];
+const DARK = [26, 27, 38];
 const LOOKS = {
-  sunset: { sun: [[255, 210, 74], [255, 143, 60], [255, 45, 138]], sea: [[255, 220, 115], [255, 154, 74], [255, 79, 139], [180, 87, 214], [90, 70, 168]], stars: [[169, 155, 255], [255, 154, 213]] },
+  sunset: { sun: [[125, 207, 255], [122, 162, 247], [187, 154, 247]], sea: [[247, 118, 142], [187, 154, 247], [122, 162, 247], [125, 207, 255], [61, 89, 161]], stars: [[125, 207, 255], [187, 154, 247]] },
   // YOUR TURN keeps its amber: the same scene in the waiting colours.
   amber: { sun: [[255, 201, 90], [255, 175, 60], [224, 138, 30]], sea: [[255, 217, 138], [255, 175, 60], [224, 138, 30], [154, 100, 32], [90, 64, 32]], stars: [[255, 214, 130], [255, 176, 32]] },
+  // C05 club look (recorded invite, club on): gold sun and warm champagne sea.
+  club: { sun: [[255, 232, 130], [255, 210, 74], [218, 165, 32]], sea: [[255, 236, 150], [255, 210, 74], [218, 165, 32], [160, 120, 42], [96, 74, 34]], stars: [[255, 236, 150], [255, 210, 74]] },
 };
 export const SUN_W = 18;
 const CLEAR = 3;

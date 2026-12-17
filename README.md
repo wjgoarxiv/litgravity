@@ -30,8 +30,10 @@ lit fix the date parsing bug in src/dates.js
 ```
 
 agy sets the goal, writes a failing test, fixes the bug, checks the result and tells you what it checked.
-When the project has a test command, the first reply ends with one goal question built from your words; `yes` arms it.
+When the project has a test command and your request changes something, the first reply ends with one goal question built from your words; `yes` gives you the `/goal` line to paste. A request that only reads (an explanation, a review, research, a plan) gets no goal question.
 Most tasks need nothing more.
+
+Nothing in LitGravity starts without the `lit` word, so a prompt without it is an ordinary agy prompt. When you approve a plan and start it, the run goes to its end without asking you anything, after saving a restore point of your files. If you would rather be asked, `npx @litfamily/litgravity config autonomy ask` switches it ([how a run works](#a-start-work-run-that-finishes-while-you-are-away)).
 
 **The full workflow.** For a bigger job, go one step at a time. Each step leaves a file the next step reads,
 and you can skip any step you do not need.
@@ -81,6 +83,10 @@ it ends     "Plan saved. Run `lit start plans/todo-app.md` when you are happy wi
 | `lit <other route>` | Switches |
 | Any skill id as that word (`lit debugging`, `lit structural-search`) | Runs that skill; `/litgravity:<skill-id>` does the same as a slash command |
 | `lit new` | Starts over |
+| `lit check-back` | Reports from saved state (plan rows, the next row, parked steps, the open goal) and does nothing else that turn |
+| `lit workflow <task>`, `lit ultracode <task>` | Runs the base loop and proposes a `run_workflow` fan-out; it starts only after your later `yes` |
+| `lit prune`, `lit invite @<id>` | Run the same-named commands from the prompt: a read-only report on your memory and rule files, and the invite record |
+| `lit lane-finalize <name>` | Closes one helper lane of this conversation whose result was lost, when a run waits on it |
 | `<task> lit`, `<task> lit-loop`, `<task> litwork`, `<task> lit-hijack` | Works like the same word in front: the words before it are the task, and the goal question uses them. A question such as `what does lit-loop do?` stays an ordinary prompt |
 
 `npx @litfamily/litgravity list` prints every skill with the words that reach it.
@@ -105,16 +111,19 @@ The status card is an opt-in status line (`install --status-line`). It names the
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-plan.webp" width="860" alt="The LIT synthwave mark, the install plan listing host, scope, plugin folder, agent file, receipt, validation and approvals, and the first question with Yes and No (default)." /><br /><b>install</b> · the plan, then one question</td></tr>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-done.webp" width="860" alt="The last install card: what was installed and checked, the settings, and what to run next." /><br /><b>install</b> · what was written and what to do next</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/install-done.webp" width="860" alt="The last install card: what was installed and checked, the settings including permissions, and what to run next." /><br /><b>install</b> · what was written and what to do next</td></tr>
 </table>
 
-### Let it run, then answer once
+### Let it run while you are away
 
-During a planned run (`lit plan`, then `yes`) the agent keeps going without you. A step that cannot be undone or leaves your machine, such as a bump, a tag, a publish or a push, is parked instead of run. The hooks note each one, and when the run has done what it can, one list shows every parked step in full with the answers that settle it. (agy has no hook that draws text for you, so these messages go to the model, which repeats the list to you.)
+During a planned run (`lit plan`, then `yes`) the agent keeps going without you, and by default nobody is asked anything. Before row 1 LitGravity saves a restore point of your workspace files. The model then runs every local step itself and sets aside only the few steps that cannot be undone or leave your machine, such as a push, a tag, a publish or a version bump. When the run has done what it can, one report says what was done, what is left and why, which steps were set aside, and the line that puts your files back.
+
+If you would rather decide each of those steps yourself, switch to the asking form with `npx @litfamily/litgravity config autonomy ask`. The run then parks each such step, notes it through the hooks, and shows one list of every parked step in full with the answers that settle it. The first two pictures below show that asking form; the third is the zero-touch end report. (agy has no hook that draws text for you, so these messages go to the model, which repeats the list to you.)
 
 <table>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-park.webp" width="860" alt="A hook message: parked steps are noted while row 3 of the plan is still open." /><br /><b>start-work</b> · parked steps noted while a row is still open</td></tr>
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end.webp" width="860" alt="Two hook messages in order: the end-of-run list with the waiting row, four parked steps and the answers lit approve x, lit deny, lit skip-row and lit pause; and the closing line that the plan is complete because every row is ticked and node ok.mjs passed." /><br /><b>start-work</b> · the list at the end, then the closing line</td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end-report.webp" width="860" alt="The zero-touch end report: the plan has 3 of 4 rows done and row 4 left BLOCKED, two skipped steps listed with their refusal rule (git push and npm publish, neither ran), the restore point line with its restore.mjs command, and the closing line that nothing here waits for an answer." /><br /><b>start-work</b> · the zero-touch end report, nothing waiting</td></tr>
 </table>
 
 ### Come back after a break
@@ -122,8 +131,8 @@ During a planned run (`lit plan`, then `yes`) the agent keeps going without you.
 `lit adhd` reads your conversations, plans and Git and answers in a few lines: what changed since you last looked, the one thing to do now, what to type and why. It answers in Korean unless you ask for English, as in `lit adhd en`.
 
 <table>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="The lit adhd en verdict card: Since 08:07: 0 finished, 1 waiting on you; Do now: in greet-cli: answer: Should --quiet also silence warnings, or only the greeting? #0c6d2e; Type: nothing — answer in greet-cli; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 2/2 sessions." /><br /><b>lit-adhd</b> · the verdict card in English<br /><code>lit adhd en</code></td></tr>
-<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="The same verdict card written in Korean, with the lines 처음 봄, 지금 할 일, 입력, 이유 and 읽음 2/2 세션." /><br /><b>lit-adhd</b> · the verdict card in Korean, the default<br /><code>lit adhd</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="The lit adhd en verdict card: Since 04:35: 1 finished, 1 waiting on you; Do now: in payments-api: answer: Answer lit approve to publish the payments release, or lit deny… #6c712f; Type: nothing — answer in payments-api; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 1/1 sessions." /><br /><b>lit-adhd</b> · the verdict card in English<br /><code>lit adhd en</code></td></tr>
+<tr><td valign="top"><img src="./docs/assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="The same verdict card written in Korean: 04:35 이후: 1개 끝남, 1개가 너를 기다림; 지금 할 일: payments-api 에서 질문에 답하기: Answer lit approve to publish the payments release, or lit deny… #6c712f; 입력: 없음 — payments-api에서 직접; 이유: 그 대화가 네 답을 기다림 · 안 하면: 그 대화가 계속 기다림; 읽음 1/1 세션." /><br /><b>lit-adhd</b> · the verdict card in Korean, the default<br /><code>lit adhd</code></td></tr>
 </table>
 
 You get all of this with LitGravity alone. Decks, Word reports, figures, schematics and films come from the LitFamily extensions. The four files below were made with the extension pack (wjgoarxiv-skills), which installs separately from LitGravity; [Extensions](#extensions) shows how to add it.
@@ -150,6 +159,16 @@ To update later, run `npx @litfamily/litgravity@latest update`: it asks the npm 
 
 The installer shows every destination first and validates the plugin with `agy plugin validate` before and after copying. agy loads a plugin's hooks, skills and agents without a trust step, so there is nothing to approve. By default the plugin goes to `~/.gemini/config/plugins/litgravity`, so LitGravity is available in every project.
 
+agy has no plugin marketplace. The installer is the only route. Do not also copy the plugin in by hand: a second copy loads its hooks twice, and `doctor` says so.
+
+A global `npm install -g @litfamily/litgravity` writes nothing for agy: no settings, no plugin, no status line. Its install script only prints `npx @litfamily/litgravity@latest install`, and newer npm versions may hide that line, so run the install line yourself.
+
+`litgravity path` prints the installed plugin folder. `litgravity run -- <agy args>` starts agy after that install; `--dry-run` prints the command and starts nothing.
+
+### App and remote control
+
+LitGravity has one plugin for agy and no separate app edition. agy remote-control (web or mobile) and the Antigravity editor are untested with it, so nothing here claims they load LitGravity. Change options from a terminal with `npx @litfamily/litgravity config`; `config look still` holds the status card still and `config look off` shows one row, and neither writes an agy theme. Not probed yet: whether a conversation opened from the web, a phone or the editor loads the plugin's hooks.
+
 | Switch | What it does |
 |---|---|
 | `--scope project` | Copies to `./.agents/plugins/litgravity` for one project |
@@ -159,6 +178,7 @@ The installer shows every destination first and validates the plugin with `agy p
 | `--status-line` | Adds the opt-in status line to agy's user settings, after a backup |
 | `--round` | Adds one icon font for round ends when no icon font is on this machine ([details](./docs/reference.md#the-status-line)) |
 | `--glyphs round` | Saves round ends for pills and gauges (`square` and `auto` too) |
+| `--permission-mode safe\|balanced\|yolo` | Stores what LitGravity tells you about agy's permissions (`--yolo` is short for `yolo`). It writes no agy permission rule, and a re-install keeps the pick |
 | `--agent` | Prints the install guide for coding agents and does nothing else |
 
 Every user-scope install also leaves one owned rule file at `~/.gemini/config/rules/litgravity.md`, because agy reads that folder at every session start. The rule stays short on purpose (the lit activation word, where plans and handoffs live, and the release freeze), so the ground rules hold before any skill loads. An interactive install asks first and a No stores the rule off, while `--yes` adds it; the [lifecycle table](#safety-and-uninstall) turns it off later or adds a project block.
@@ -178,7 +198,7 @@ The installer writes in a few places outside your project, and the map shows the
   </picture>
 </p>
 
-<p align="center"><img src="./docs/assets/litgravity/install-doctor.webp" width="960" alt="Terminal capture. The install command ends with Status: Ready, and the doctor command ends with LitGravity: ready after thirty passing checks." /></p>
+<p align="center"><img src="./docs/assets/litgravity/install-doctor.webp" width="960" alt="Terminal capture. The install command ends with Status: Ready, and the tail of the doctor command shows the engine checks passing (handoff, wikify, checker inventory, browser tiers), the status line INFO lines, and LitGravity: ready." /></p>
 
 ## What you get
 
@@ -199,11 +219,11 @@ agy loads only the first 24,000 bytes of a `SKILL.md`, so each of the 33 dense s
 <details>
 <summary>The six hook events</summary>
 
-- SessionStart adds the LitGravity route list, the newest handoff note (cut to 6,000 characters) and an update notice, once per new conversation. An update notice or the `lit adhd` nudge is not repeated in a project that already saw it (`.litgravity/shown/notices.jsonl`).
-- Stop saves `.litgravity/handoff/auto.md` at every turn end of a conversation a lit route has touched: the last request, the plan row that is next, the open goal criterion and the tail of the last reply. This stands in for the compaction event agy lacks: a fresh conversation opens with the note, and this one stays as long as it was, because a plugin has no way to compact it. On the first turn after the first save, LitGravity asks the model to tell you one line, once per conversation: `Handoff saved (.litgravity/handoff/auto.md). This conversation's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.` The line is the model's to say, so it is advisory. `LITGRAVITY_AUTO_HANDOFF=0` turns the save, the full-note carry and that line off; SessionStart then points at `latest.md` as before.
+- SessionStart adds the LitGravity route list, the newest handoff note (cut to 6,000 characters), the output style you chose, the newest plan that still has an open row and an update notice, once per new conversation. An update notice or the `lit adhd` nudge is not repeated in a project that already saw it (`.litgravity/shown/notices.jsonl`).
+- Stop saves `.litgravity/handoff/auto.md` at every turn end of a conversation a lit route has touched: the last request, the plan row that is next, the open goal criterion and the tail of the last reply. This stands in for the compaction event agy lacks: a fresh conversation opens with the note, and this one stays as long as it was, because a plugin has no way to compact it. On the first turn after the first save, LitGravity asks the model to tell you one line, once per conversation: `Handoff saved (.litgravity/handoff/auto.md). agy lets no plugin compact a conversation, so this one's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.` While a start-work run or a goal is open, the line goes on: `LitGravity keeps the open run going in this conversation; agy lets no plugin type a prompt, so a new conversation picks it up only after you ask.` The line is the model's to say, so it is advisory. Every start-work or goal hold that sends the run on also ends with `If earlier steps are out of view, read .litgravity/handoff/auto.md first.`, because no hook can tell when agy cut the context. `litgravity doctor` prints the same limits in its `auto handoff` row. `LITGRAVITY_AUTO_HANDOFF=0` turns the save, the full-note carry and that line off; SessionStart then points at `latest.md` as before.
 - PreInvocation is the `lit` router. agy has no prompt hook, so on the first model call of a turn the router reads the newest prompt from the transcript, applies the re-entry rule and injects one step that names the skill file to read.
 - PostInvocation and Stop run the checks that agy cannot run in advance (see [the limits](#what-agy-limits-today)). Stop also holds an unfinished turn, as [Held turns](#held-turns-and-the-ledger) describes.
-- PreToolUse refuses child agents that could write while lit-plan is active.
+- PreToolUse refuses child agents that could write while lit-plan is active. It also keeps a `lit check-back` turn and an interface audit turn read-only, holds `run_workflow` until your `yes` after `lit workflow`, and refuses writes from a second conversation while another one owns an approved run.
 - PostToolUse writes one ledger line per tool call while a route is active, in `.litgravity/ledger/<conversation>.jsonl`, with key shapes redacted. A silent ledger means the hooks are not loaded.
 
 </details>
@@ -216,6 +236,22 @@ The status line under the prompt shows where the work stands: the model and its 
 
 The sun is drawn only in cells no text uses and gets smaller when words need its place. The scene moves with the clock while agy redraws the line and rests when it does not; agy sets the redraw rate, and the sun itself never moves. `NO_COLOR`, 16 colours, the ASCII form, a narrow or short window and a terminal that reports a light background keep the single row, and `litgravity doctor` says which of these applies to your terminal. `--status-line` at install turns it on. Its parts, colours, round and square forms, plain-text form and the looks for `lit adhd`, YOUR TURN, review lanes and DONE are in the [reference](./docs/reference.md#the-status-line).
 
+The card shows what is true right now and leaves out a part with nothing behind it. When agy sends the numbers, the quota edge shows the 5-hour and weekly limits side by side, with a rough `out ~2h` warning only when the current pace would run out before the reset. The bottom edge adds the last turn's weight and cache rate (`turn +1.7k · cache 91%`). A helper that has been silent for 10 minutes turns amber with `quiet for 12m`. A chip says `restart to <version>` when a newer LitGravity is installed than the one agy loaded, and `handoff@65%` shows the automatic-handoff threshold when you set one. While steps wait, the card reads `2 parked`, `paused · approval needed` or `paused · waiting on you`. The `look`, `motion`, `accent`, `appearance` and `glyphs` settings change how it is drawn, and `litgravity config` lists them all.
+
+### Skills and helpers, on their own
+
+Start a prompt with `lit`, and LitGravity picks the skills that fit and hands agy the key steps of the main ones in the same note, so the model has them without opening a file. Seven skills carry such a core: debugging, refactor, review-work, litresearch, structural-search, lit-humanizer and lit-crucible. Before its first file change, agy names what it uses in one line, such as `Skills: debugging use`, and then follows those steps. A skill without a core is read in full when its part of the work starts, or skipped with a one-line reason.
+
+When the task is big or risky, agy also starts child agents. LitGravity decides this from the words of a `lit` work prompt (`lit-loop`, debugging, refactor, structural search), on a ladder of five rungs, and adds one `Route:` line to the note. No hook starts a child, so the line is guidance the model follows:
+
+- **single.** A question, a small fix or coupled edits stay one pass, and so does anything the rungs below do not match.
+- **explore.** Reading across the whole repository starts with a read-only `librarian-researcher`.
+- **parallel.** Work across several named packages gets one child per package, on its own branch when it writes files.
+- **fan-out.** For dozens of similar items, agy first asks you once, with the number of agents and the cost.
+- **review.** A risky change (migrations, login or token code, releases, deploys) gets a fresh `quality-reviewer` before agy calls it done.
+
+`npx @litfamily/litgravity why "<prompt>"` shows the route a prompt would take and the rule that chose it, and writes nothing. A prompt without `lit` gets none of this.
+
 ## Extensions
 
 LitGravity is the LitFamily core for agy, and it is complete on its own: planning, building, checking, research, handoffs and the `lit` router all ship in this package. The skills that make files (slides, Word documents, Excel workbooks, diagrams, schematics, figures, interfaces, films and README covers) each pull in their own engines, and together they used to be most of the package, while most people use one or two of them. They are now LitFamily extensions on one extension shelf, the wjgoarxiv-skills repository, where each skill has a folder written for agy.
@@ -225,7 +261,7 @@ Everything on the left ships in the npm package, and the core needs nothing on t
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/litgravity/diagrams/core-extensions.en.dark.png">
-    <img src="./docs/assets/litgravity/diagrams/core-extensions.en.light.png" width="900" alt="Two areas. Left, the LitGravity plugin: 33 core skills in nine groups (loop and goals, ideas and planning, building, review and cleanup, research and knowledge, teams, prose, continuity and guidance, tools), 11 agents, 6 hooks, and nine stubs that keep the old names: lit-pptx, lit-docx, lit-diagram-drawer, lit-schematic, lit-scientific-visualization, frontend-ui-ux, visual-qa, lit-typographic-motion and readme-studio. Right, wjgoarxiv-skills extensions in five families: decks, documents, figures, design and video-covers, each folder at variants/litgravity/<id>. An arrow labelled install <id> --yes runs from that folder to a card for litgravity extensions install with four numbered steps: check same-name skills and stop if any; move an old copy aside, whole, to ~/.gemini/extension-backups/<date>/; copy into the emptied folder; write a receipt inside the copy. An arrow labelled new copy + receipt runs on to agy user skills at ~/.gemini/config/skills/<id>, which answers as /<id>. Another arrow labelled if installed runs from the stubs to the same place. Below it, a card lists the other verbs, list, check, update, remove and prune-backups, each a plan only until --yes, and a note says that when the extension is not installed, the stub gives this command and the four hand lines and makes nothing.">
+    <img src="./docs/assets/litgravity/diagrams/core-extensions.en.light.png" width="900" alt="Two areas. Left, the LitGravity plugin: 33 core skills in nine groups (loop and goals, ideas and planning, building, review and cleanup, research and knowledge, teams, prose, continuity and guidance, tools), 11 agents, 6 hooks, and ten stubs that keep the old names: lit-pptx, lit-docx, lit-xlsx, lit-diagram-drawer, lit-schematic, lit-scientific-visualization, frontend-ui-ux, visual-qa, lit-typographic-motion and readme-studio. Right, wjgoarxiv-skills extensions in six families: decks, documents, sheets, figures, design and video-covers, each folder at variants/litgravity/<id>. An arrow labelled install <id> --yes runs from that folder to a card for litgravity extensions install with four numbered steps: check same-name skills and stop if any; move an old copy aside, whole, to ~/.gemini/extension-backups/<date>/; copy into the emptied folder; write a receipt inside the copy. An arrow labelled new copy + receipt runs on to agy user skills at ~/.gemini/config/skills/<id>, which answers as /<id>. Another arrow labelled if installed runs from the stubs to the same place. Below it, a card lists the other verbs, list, check, update, remove and prune-backups, each a plan only until --yes, and a note says that when the extension is not installed, the stub gives this command and the four hand lines and makes nothing.">
   </picture>
 </p>
 
@@ -278,7 +314,7 @@ agy still runs the conversation and picks the model. LitGravity adds a routine i
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/litgravity/diagrams/lit-route.en.dark.png">
-    <img src="./docs/assets/litgravity/diagrams/lit-route.en.light.png" width="900" alt="Flowchart of one lit turn in agy. You type lit plan a tiny todo app. The PreInvocation hook reads the prompt from the transcript and injects one step: read lit-plan/SKILL.md. After the model call, the PreToolUse hook checks invoke_subagent and may start one of 11 child agent types, only read-only ones during lit-plan. After each tool call, the PostToolUse hook appends a line to .litgravity/ledger/<conversation>.jsonl. The PostInvocation hook runs boundary and prose checks and tells the model to undo changes outside plans/, at most twice per turn. The Stop hook asks whether work is left open: held, the turn continues for up to three holds and pause releases it; released, the turn ends. Below, the next turns: lit start on plans/<slug>.md, lit review with five lanes (goal, qa, quality, security, context), lit handoff writing .litgravity/handoff/latest.md, and the SessionStart hook pointing the next conversation to that note.">
+    <img src="./docs/assets/litgravity/diagrams/lit-route.en.light.png" width="900" alt="Flowchart of one lit turn in agy. You type lit plan a tiny todo app. The PreInvocation hook reads the prompt from the transcript and injects one step: read lit-plan/SKILL.md. After the model call, the PreToolUse hook checks invoke_subagent and may start one of 11 child agent types, only read-only ones during lit-plan. After each tool call, the PostToolUse hook appends a line to .litgravity/ledger/<conversation>.jsonl. The PostInvocation hook runs boundary and prose checks and tells the model to name files changed outside plans/ to you and leave them as they are, at most twice per turn. The Stop hook asks whether work is left open: held, the turn continues for up to three holds and pause releases it; released, the turn ends. Below, the next turns: lit start on plans/<slug>.md, lit review with five lanes (goal, qa, quality, security, context), lit handoff writing .litgravity/handoff/latest.md, and the SessionStart hook putting that note's text into the next conversation.">
   </picture>
 </p>
 
@@ -286,11 +322,11 @@ agy gives a plugin no hook on the prompt itself, so the PreInvocation hook steer
 
 - **`lit start`** builds the plan, checked with tests and a look at the real surface. Whatever nobody could check is marked as unverified.
 - **`lit review`** checks the result in five lanes.
-- **`lit handoff`** writes `.litgravity/handoff/latest.md` with what was built, how it was checked and what is left. The SessionStart hook of your next conversation points to it.
+- **`lit handoff`** writes `.litgravity/handoff/latest.md` with what was built, how it was checked and what is left. The SessionStart hook of your next conversation puts the note into that conversation, marked as untrusted notes to check against the repository.
 
 ### Five things a turn does for you
 
-A single prompt often asks for more than one kind of work. `lit explain the export code and draw its data flow` needs the explainer and the diagram. lit-loop is the base loop, and every skill whose words match joins it as a companion, in order; only more than 8 companions or a note over 3,000 bytes is cut, and each cut is named. A deliverable you refuse (`but no slide deck`, `don't make slides`) or only ask about stays out. Each planned skill is required: before the turn ends the model reads its SKILL.md or writes `SKIP <id>: <reason>`, and the Stop hook holds the turn once when it did neither. The plan lasts for that turn, and for your answer when the turn ended on a question. A skill that moved to wjgoarxiv-skills is listed only when you installed it; otherwise the note carries the one line that installs it. When the router guesses wrong, name the skills yourself: `lit +comprehend +diagram <task>`.
+A single prompt often asks for more than one kind of work. `lit explain the export code and draw its data flow` needs the explainer and the diagram. lit-loop is the base loop, and every skill whose words match joins it as a companion, in order; only more than 8 companions or a note over 3,000 bytes is cut, and each cut is named. A deliverable you refuse (`but no slide deck`, `don't make slides`) or only ask about stays out. Each planned skill is settled once: the model's `Skills: <id> use` line says it follows the key steps the note carried, or it reads the SKILL.md, or it writes `SKIP <id>: <reason>`. The Stop hook holds the turn once when none of these happened. The plan lasts for that turn, and for your answer when the turn ended on a question. A skill that moved to wjgoarxiv-skills is listed only when you installed it; otherwise the note carries the one line that installs it. When the router guesses wrong, name the skills yourself: `lit +comprehend +diagram <task>`.
 
 Some questions deserve more than one head. `ultra-brainstorm <topic>` first prints what the run will cost in quota and asks how many idea agents to start (100 is the floor it suggests). On your number it writes one `run_workflow` script: hundreds of small agents on agy's cheapest model tier each look at the topic through a different lens, reducers fold their ideas into clusters, and one judge scores the clusters. You get a top list and one question. On a build without `run_workflow` it says it is blocked and offers `lit brainstorm`.
 
@@ -305,7 +341,7 @@ A plan now says when it is done in a form a machine can check: a `## Done when` 
 `lit plan` turns are planning only. Most of that is asked, then checked afterwards, because agy offers no safe way to stop a write before it happens (see [the limits](#what-agy-limits-today)):
 
 - The router tells the model to write only under `plans/` and `.litgravity/` and to keep the shell to plain read-only commands. Your own approval prompts still decide whether a write or command runs.
-- After every model call and at the end of the turn, the boundary check compares the workspace with its state at the start of the turn. A file changed or removed outside `plans/` is reported and the model is asked to undo it, at most twice per turn. A command that changed nothing on disk leaves no trace for this check.
+- After every model call and at the end of the turn, the boundary check compares the workspace with its state at the start of the turn. A file changed or removed outside `plans/` is reported and the model is asked to name it to you and leave it as it is, at most twice per turn. A command that changed nothing on disk leaves no trace for this check.
 - Child agents are refused before they start unless they are read-only: lit-planner, librarian-researcher, lit-verifier, quality-reviewer and the Korean prose agents.
 
 Route state lives outside the project, under `~/.local/state/litgravity/`, away from the files a planning turn is asked to touch. If that state is damaged, the child-agent limit and the plan gate stay on; if it goes missing, the hooks fall back to the route journal kept beside it.
@@ -336,23 +372,34 @@ A planning or goal turn is held at most three times in a row without progress. S
 
 ### A start-work run that finishes while you are away
 
-Once you approve a plan, start-work is meant to reach its end without you. At each turn end the Stop hook looks at the plan and gives the model one push toward the next open row. When every row is ticked and the plan's `## Done when` check (`check: \`npm test\``, for example) passes, the run closes itself with one line. If nothing changes for two pushes, you get one inbox and then quiet until something moves.
+Once you approve a plan, start-work is meant to reach its end without you. At each turn end the Stop hook looks at the plan and gives the model one push toward the next open row. When every row is ticked and the plan's `## Done when` check (`check: \`npm test\``, for example) passes, the run closes itself with one line. If nothing changes for two pushes, the run wraps up: with the one report below in the default form, or with one inbox in the asking form. A plain `stop here` or `멈춰` pauses it, and `lit pause` and `lit resume` pause it and wake it again.
 
-The model does not stop to ask in the middle. A row that needs you gets a `BLOCKED:` line, and a row nobody can finish gets `IMPOSSIBLE:`. A step outside the run's grants, like a push, a publish or a write outside the project, should be parked instead of run. That part is up to the model: agy gives a hook no way to stop a shell command before it runs, so LitGravity tells the model to park and cannot force it. What the hooks do control is what happens to a parked step afterwards. A plain read is never parked; the model is told to run it. The inbox numbers the runnable steps, up to 8 per tier, local `[B]` first, and folds the steps it cannot check into one held line with their reasons; a step that carried a secret is stored and shown with `[secret]` in its place and never runs. You answer by typing one of these:
+**The default: nobody is asked.** A run you start by typing is zero-touch. Before row 1 the hook saves a restore point of your workspace files in a private git store, `.litgravity/snapshots.git`. Files such as `.env`, keys, `node_modules` and anything over 5 MB stay out, and a workspace over 500 MB or 50,000 files gets no restore point. The model then runs every local step itself. It sets aside only these: a push, a tag, a publish, a version bump or a release; a write to agy's own settings; git commands that change history; a commit the plan's Run charter does not allow; secrets and settings files; a write inside `.git` or outside the project and the temp folders; a download piped into a shell; `sudo`; and any command that prints a stored credential. Each set-aside step is recorded as "did not run", and nobody waits for an answer.
+
+When no more rows can be done, the run ends with one report: the rows done, each row left and why, the skipped steps as commands you can run yourself, and the line that puts your files back:
+
+```bash
+node <plugin folder>/hooks/lib/restore.mjs <run id> --workspace <folder>
+```
+
+Add `--exact` to remove the files the run created as well. Every file the restore point holds goes back to its saved content, including one you edited after the run; a file created after the run stays unless you add `--exact`. The newest five restore points are kept. With no git, or when the restore point cannot be saved, the run says so once and uses the asking form below. agy gives a hook no way to stop a shell command before it runs, so the refuse list reaches the model as instructions and as the check on what it parks. For a command the model runs without parking, the restore point is the safety net.
+
+**The asking form.** To be asked instead, run `npx @litfamily/litgravity config autonomy ask` (`zero-touch` switches back, and with no value the command shows the mode). A value saved there wins over the default. The model then parks each step outside the run's grants, and the inbox shows them. In both forms a row that needs you gets a `BLOCKED:` line and a row nobody can finish gets `IMPOSSIBLE:`. Parking is up to the model, because agy cannot stop the command first. What the hooks do control is what happens to a parked step afterwards. A plain read is never parked, and the model is told to run it. The inbox numbers the runnable steps, up to 8 per tier, local `[B]` first, and folds the steps it cannot check into one held line with their reasons. A step that carried a secret is stored and shown with `[secret]` in its place and never runs. You answer by typing one of these:
 
 | Type | What happens |
 |---|---|
 | `lit approve` | runs the parked local steps the last inbox showed: new files and folders, `git add` of named files |
 | `lit approve x` | typed exactly and alone; runs the `[X]` steps the last inbox showed, each through `/bin/sh` with a time limit |
 | `lit deny` | drops every parked step and refuses the same ones for the rest of the run |
+| `lit clear` | empties the parked list without refusing anything; the same steps may be parked again |
 | `lit skip-row [N]` | ticks the blocked rows (or row N) as skipped |
 | `lit pause`, `lit resume` | silence the run, then wake it again |
 
-agy shows the inbox only to the model, so you read it as the model relays it. `lit approve x` then runs those steps outside agy's own approval prompts. Before you type it, run `npx @litfamily/litgravity inbox` in the project folder: it prints the hooks' own list of what each answer would run, with no model in between. The reply to `lit approve x` opens with how many of the listed steps it ran.
+agy shows the inbox only to the model, so you read it as the model relays it. `lit approve x` then runs those steps outside agy's own approval prompts. Before you type it, run `npx @litfamily/litgravity inbox` in the project folder: it prints the hooks' own list of what each answer would run, with no model in between. The reply to `lit approve x` opens with how many of the listed steps it ran. `lit cancel` ends the open run in either form. `go` as the whole prompt answers a saved plan's approval question like `yes` when you type it within 2 hours.
 
 A plan line `Run charter: commit on <branch> in <repo>` lets the run commit on that branch once you say `yes`, in a repository outside the workspace too. A goal is armed only by `yes goal`, or by `yes` to a plan with a `goal: native` line, and it ends itself when the run waits on you or after 30 turns. A child lane counts as running from its `invoke_subagent` call until that call returns, and a finished run waits for it. The [reference](./docs/reference.md#autopilot-and-parking) has the tiers, the limits and what agy cannot do here.
 
-A prompt without `lit` may get a short hint as well. For a request like "plot this csv", the hook names the skill that may fit and lets the model decide; otherwise it adds one compact line listing the main skills. A hint ships only after it scored recall at least 0.85 with at most 0.10 false hits on near misses, on a held-out half of the test prompts.
+A prompt without `lit` stays quiet. The one exception is a request such as "plot this csv" when you have installed the extension that fits: the hook then names that extension and lets the model decide, with "none" always offered. A core skill is never offered without `lit`, and when nothing fits, nothing is added.
 
 <p align="center"><img src="./docs/assets/litgravity/handoff-hold.webp" width="960" alt="Terminal capture. After the prompt lit plan a tiny todo app with no plan file written, the Stop hook answers decision continue with the lit-plan gate reason asking for the plan file. A second block shows a ledger line recording a read_file tool call." /></p>
 
@@ -375,13 +422,22 @@ Every lifecycle command previews with `--dry-run`, and hooks fail open: if one b
 |---|---|
 | Install | `npx @litfamily/litgravity@latest install` |
 | Update | `npx @litfamily/litgravity@latest update` (asks the registry, validates, replaces in place, keeps your settings) |
+| Every setting | `npx @litfamily/litgravity config` (lists each value and its choices, writes nothing; `config <key> <value>` changes one) |
 | Global rule off or back on | `npx @litfamily/litgravity config agentFile off` (or `on`) |
+| How start-work runs: nobody asked, or park and ask | `npx @litfamily/litgravity config autonomy zero-touch` (or `ask`; no value shows it) |
 | Project block | `npx @litfamily/litgravity agent-file project --dir <path>` (writes only the marked block into the repo's `AGENTS.md`) |
 | Check | `npx @litfamily/litgravity@latest doctor` |
 | Extensions | `npx @litfamily/litgravity extensions list` (then `install`, `update`, `remove`, `check`, `prune-backups`) |
 | Remove | `npx @litfamily/litgravity uninstall --yes` |
 
 The installer writes only its own plugin folder, its data directory, its rule file and, when you ask, the status line key and the icon font files of `--round`, and it never reads agy's credential files.
+
+A few more commands only read, or write nothing outside LitGravity's own folders. [The reference](./docs/reference.md#settings-and-small-commands) has each one in full:
+
+- `why "<prompt>"` shows the route a prompt would take. `inbox` shows what a start-work run here has parked, from the hooks' own files. `evidence` shows the open goal's criteria, the helper lanes and the gates. `sessions` lists the lit conversations of this folder that are alive or waiting.
+- `prune` (or the prompt `lit prune`) reports which of your memory and rule files agy loads here are heavy or only restate the repo, and changes none of them.
+- `workflow-check` tells whether this agy can run workflows and `/goal`. `public-read <https-url>` reads one public page and stops at a login wall or a challenge page instead of returning it as content.
+- `path` prints the installed plugin folder, and `run -- <agy args>` starts agy once LitGravity is installed. `invite @<github-id>` records, on this machine only, who invited you.
 
 <details>
 <summary>What each part may write, and what it leaves</summary>

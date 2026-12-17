@@ -24,7 +24,8 @@ One `check:` line, one command in backticks. The command must exit 0 only when t
 | make targets | `make test`, `make check`, `make verify` |
 
 A long plan whose finish line needs several commands points the check at one node script under `scripts/` (`node
-scripts/<check>.mjs`) and makes writing that script a row. A shell script is not an allowed check. A script the plan creates may be missing today; that counts as "false now", not as broken.
+scripts/<check>.mjs`) and makes writing that script a row. A shell script is not an allowed check. start-work runs the
+check at turn end for at most 20 seconds, so a slower one never closes the run. A script the plan creates may be missing today; that counts as "false now", not as broken.
 
 ## What goal-propose does
 
@@ -76,7 +77,7 @@ The PreInvocation hook reads the user's next prompt:
 | `yes` or `yes goal`, start refused | The plan is gone, has no open row, or this conversation already runs start-work: nothing starts and no goal is armed: `Plan not started and no goal set: <reason>.` |
 | `edit` | Nothing starts and nothing is armed; the question comes back with a note to edit first |
 | `no` | `Nothing started and no goal set: you answered no.` |
-| anything else, or silence | Not an answer; nothing starts, and after 30 minutes the question expires |
+| anything else, or silence | Not an answer; nothing starts, and after 2 hours the question expires |
 
 Only an exact `yes` or `yes goal` to a live question (its hash still matching the asked condition or offer) starts and arms. agy's own `/goal` lives in
 its interactive prompt, and a hook can inject text or decide a tool call but cannot type a slash command, so the user
@@ -94,5 +95,6 @@ of reach and is never touched. A new conversation's SessionStart drops a record 
 gone, and says so once. A second plan's `yes` while another owned goal is active leaves the first in place and says
 `A goal is already active (<cond>); LitGravity left it as it is.`
 
-Only lit-plan's question can start a run this way or arm a goal. Read-only skills (lit-adhd, review-work, litresearch, the brainstorms,
+Only lit-plan's question can start a run this way. A run route (lit-loop, litwork, lit-hijack) asks its own goal
+question, which starts no plan. Read-only skills (lit-adhd, review-work, litresearch, the brainstorms,
 lit-crucible, deep-interview and the others in `GOAL_NEVER` in `plugin/hooks/lib/routes.mjs`) never do.

@@ -41,6 +41,14 @@ test('A3 a read of the planned SKILL.md or a `SKIP <id>: <reason>` line in the r
   assert.ok(!held(stop(skipped.ws, skipped.env)), 'skipped in the reply');
 });
 
+test('A3 a planned skill that is not installed is never asked for: it cannot be read', () => {
+  const { env, ws } = planned('lit fix the parser and plot the benchmark results as a chart');
+  const text = readFileSync(join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl'), 'utf8');
+  assert.match(text, /lit-scientific-visualization/, 'the plan names the moved skill');
+  reply(ws, 1, 'Fixed. Install the plot skill with the command above.');
+  assert.ok(!held(stop(ws, env)), 'no hold asks the model to read a file that is not there');
+});
+
 test('A3 a turn that ends on a question passes, and the plan carries to the answer', () => {
   const { env, ws } = planned();
   reply(ws, 1, 'Should the sync keep the old queue, or move to the new store?');
@@ -106,7 +114,21 @@ test('lit-plan gate: holds once until plans/<slug>.md exists, then lets the turn
   assert.deepEqual(stop(ws2, second.env).json, {}, 'plan written after activation');
 });
 
-test('a saved plan arms `go` in the same conversation for 30 minutes; it starts start-work on that plan once', () => {
+test('lit-plan gate: a planning turn that ends on a question or a BLOCKED report passes with no plan file; the answer turn still owes one', () => {
+  for (const text of ['Two ways fit. Should the export be CSV or JSON?', 'BLOCKED: the repository has no test command to plan around.']) {
+    const { env } = sandbox();
+    // agy keeps the transcript outside the workspace; a reply written inside it would read as a file this turn changed.
+    const ws = { dir: workspace().dir, transcript: workspace().transcript };
+    turn(ws, env, 'lit plan x', 0);
+    reply(ws, 1, text);
+    assert.deepEqual(stop(ws, env).json, {}, text);
+    turn(ws, env, 'lit plan JSON', 2);
+    reply(ws, 3, 'The plan is ready.');
+    assert.match(stop(ws, env).json.reason ?? '', /has no plan file yet/, 'no question, no plan: held');
+  }
+});
+
+test('a saved plan arms `go` in the same conversation for 2 hours; it starts start-work on that plan once', () => {
   const { env } = sandbox();
   const ws = workspace();
   turn(ws, env, 'lit plan y', 0);
@@ -114,13 +136,18 @@ test('a saved plan arms `go` in the same conversation for 30 minutes; it starts 
   writeFileSync(join(ws.dir, 'plans', 'y.md'), '- [ ] 1. a\n');
   assert.deepEqual(stop(ws, env).json, {});
   const record = join(env.XDG_STATE_HOME, 'litgravity', 'adhd', 'next-conv-test-0001.json');
-  assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')).target, { plan: 'plans/y.md' });
+  const saved = JSON.parse(readFileSync(record, 'utf8'));
+  assert.deepEqual(saved.target, { plan: 'plans/y.md' });
+  writeFileSync(record, JSON.stringify({ ...saved, at: new Date(Date.now() - 90 * 60_000).toISOString() }));
 
   const text = injected(turn(ws, env, 'go', 10));
   assert.match(text, /LIT IGNITED · start-work/);
   assert.match(text, /plans\/y\.md/);
   assert.match(readFileSync(join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl'), 'utf8'), /"how":"go","plan":"plans\/y\.md"/);
-  assert.deepEqual(turn(ws, env, 'go', 20).json, {}, 'the record is consumed once');
+  // Row 27: a spent record leaves `go` with nothing waiting: it starts nothing and names the plan to type.
+  const spent = injected(turn(ws, env, 'go', 20));
+  assert.doesNotMatch(spent, /LIT IGNITED/, 'the record is consumed once');
+  assert.match(spent, /no plan approval was waiting, so the hook started nothing/);
 });
 
 test('lit-plan gate: a saved plan whose todo names an uncovered outside path is held once to ask for `Scope roots:`', () => {
@@ -144,7 +171,7 @@ test('lit-plan gate: a saved plan whose todo names an uncovered outside path is 
   assert.deepEqual(stop(ws2, ok.env).json, {}, 'a covering Scope roots line lets the turn end');
 });
 
-test('`go` after a saved plan does nothing in another conversation or after 30 minutes', () => {
+test('`go` after a saved plan does nothing in another conversation or after 2 hours', () => {
   const { env } = sandbox();
   const ws = workspace();
   turn(ws, env, 'lit plan y', 0);
@@ -152,13 +179,15 @@ test('`go` after a saved plan does nothing in another conversation or after 30 m
   writeFileSync(join(ws.dir, 'plans', 'y.md'), '- [ ] 1. a\n');
   stop(ws, env);
   const otherWs = { dir: ws.dir, transcript: join(ws.dir, 'other.jsonl') };
-  assert.deepEqual(turn(otherWs, env, 'go', 0, { conversationId: 'conv-test-0002' }).json, {}, 'another conversation has no record');
+  // Row 27: with nothing waiting, `go` starts nothing and hands one line naming the plan to type.
+  const nothing = (r) => { const t = injected(r); return !/LIT IGNITED/.test(t) && /type `lit start plans\/y\.md`/.test(t); };
+  assert.ok(nothing(turn(otherWs, env, 'go', 0, { conversationId: 'conv-test-0002' })), 'another conversation has no record');
 
   turn(ws, env, 'hello', 5); // the once-per-conversation handoff line goes out on this turn, so the `go` below shows only what `go` does
   const record = join(env.XDG_STATE_HOME, 'litgravity', 'adhd', 'next-conv-test-0001.json');
   const stale = JSON.parse(readFileSync(record, 'utf8'));
-  writeFileSync(record, JSON.stringify({ ...stale, at: new Date(Date.now() - 31 * 60_000).toISOString() }));
-  assert.deepEqual(turn(ws, env, 'go', 10).json, {}, 'a 31-minute-old record is ignored');
+  writeFileSync(record, JSON.stringify({ ...stale, at: new Date(Date.now() - 121 * 60_000).toISOString() }));
+  assert.ok(nothing(turn(ws, env, 'go', 10)), 'a 121-minute-old record is ignored');
 });
 
 test('Stop holds only a normal end of turn: errors, cancels and limits end it', () => {
@@ -273,6 +302,67 @@ test('start-work: an unapproved plan, a pause word and a BLOCKED ledger note all
   turn(ws2, paused.env, 'lit start plans/todo.md', 0);
   turn(ws2, paused.env, 'lit continue, but pause for now', 10);
   assert.deepEqual(stop(ws2, paused.env).json, {}, 'pause word');
+});
+
+test('start-work: a plan the user started by name or with `go` is driven though its Status was never rewritten, also on return', () => {
+  const draft = (status) => {
+    const { env } = sandbox();
+    const ws = workspace();
+    mkdirSync(join(ws.dir, 'plans'));
+    writeFileSync(join(ws.dir, 'plans', 'todo.md'), `${status}- [ ] 1. scaffold\n- [ ] 2. docs\n`);
+    return { env, ws };
+  };
+  const open = /plans\/todo\.md has 2 open rows/;
+  for (const status of ['', '> Status: assumptions unconfirmed\n\n']) {
+    const { env, ws } = draft(status);
+    turn(ws, env, 'lit start plans/todo.md', 0);
+    assert.match(stop(ws, env).json.reason ?? '', open, `typed start, ${JSON.stringify(status)}`);
+    turn(ws, env, 'what does row 1 touch', 10);
+    turn(ws, env, 'lit', 20);
+    assert.match(stop(ws, env).json.reason ?? '', open, 'the same conversation comes back');
+    // S15: another conversation resumes it only once the owner sat idle 2 hours.
+    const old = new Date(Date.now() - 125 * 60_000);
+    const sessions = join(sessionPath(ws.dir, 'conv-test-0001', env), '..');
+    for (const name of readdirSync(sessions).filter((n) => n.startsWith('conv-test-0001.'))) utimesSync(join(sessions, name), old, old);
+    const ledger = join(ws.dir, '.litgravity', 'ledger', 'conv-test-0001.jsonl');
+    if (existsSync(ledger)) utimesSync(ledger, old, old);
+    const other = { dir: ws.dir, transcript: join(ws.dir, 'other.jsonl') };
+    turn(other, env, 'lit', 0, { conversationId: 'conv-test-0002' });
+    assert.match(stop(other, env, { conversationId: 'conv-test-0002' }).json.reason ?? '', open, 'another conversation resumes it');
+  }
+  const go = draft('');
+  turn(go.ws, go.env, 'lit plan y', 0);
+  writeFileSync(join(go.ws.dir, 'plans', 'todo.md'), '- [ ] 1. scaffold\n- [ ] 2. docs\n');
+  stop(go.ws, go.env);
+  turn(go.ws, go.env, 'go', 10);
+  assert.match(stop(go.ws, go.env).json.reason ?? '', open, '`go` starts the plan too');
+});
+
+test('start-work: a resume never approves a plan nobody started', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  mkdirSync(join(ws.dir, 'plans'));
+  writeFileSync(join(ws.dir, 'plans', 'a.md'), '> Status: approved\n\n- [x] 1. a\n');
+  turn(ws, env, 'lit start plans/a.md', 0);
+  stop(ws, env);
+  turn(ws, env, 'thanks', 5);
+  writeFileSync(join(ws.dir, 'plans', 'b.md'), '> Status: draft\n\n- [ ] 1. b\n');
+  turn(ws, env, 'lit', 10);
+  assert.deepEqual(stop(ws, env).json, {}, 'the draft stays unapproved');
+});
+
+test('start-work: a pause word inside a task is no pause; only a request to pause releases the hold', () => {
+  const run = (prompt) => {
+    const { env } = sandbox();
+    const ws = workspace();
+    mkdirSync(join(ws.dir, 'plans'));
+    writeFileSync(join(ws.dir, 'plans', 'todo.md'), '> Status: approved\n\n- [ ] 1. scaffold\n');
+    turn(ws, env, 'lit start plans/todo.md', 0);
+    turn(ws, env, prompt, 10);
+    return held(stop(ws, env));
+  };
+  for (const prompt of ["lit continue and don't stop until done", 'lit continue, row 1 is the cancel button', 'lit start plans/todo.md 취소 버튼부터', 'lit start plans/todo.md 중단하지 말고 끝까지']) assert.ok(run(prompt), prompt);
+  for (const prompt of ['lit stop', 'lit continue, but pause for now', 'lit start plans/todo.md, 지금은 멈춰줘']) assert.ok(!run(prompt), prompt);
 });
 
 test('litgoal: an open criterion of a goal record this conversation touched holds the turn', () => {

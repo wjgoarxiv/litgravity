@@ -1,9 +1,11 @@
 ---
 name: lit-commit
-description: "Git work: atomic commits in the repo's own message style, staging, rebase and fixup, blame, bisect, log search."
+description: "Git work: atomic commits, staging, rebase, blame, bisect, log search."
 ---
 
 # lit-commit
+
+In one line: Git work: atomic commits in the repo's own message style, staging, rebase and fixup, blame, bisect, log search.
 
 Git work in three modes. **Commit** turns a working tree into atomic commits. **Rewrite** reshapes unpublished history with rebase, fixup and squash. **History** answers who changed what, when and why. Git can hide or publish work, so the default posture is read-only until the user asks for a git action. Choose the mode from the request before running anything.
 

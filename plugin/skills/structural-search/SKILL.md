@@ -1,9 +1,11 @@
 ---
 name: structural-search
-description: "Find or rewrite code by syntax shape with ast-grep: verify the engine, preview a codemod, apply it in bounds, label any text fallback."
+description: "Find or rewrite code by syntax shape with ast-grep."
 ---
 
 # structural-search: find and rewrite code by its tree shape
+
+In one line: Find or rewrite code by syntax shape with ast-grep: verify the engine, preview a codemod, apply it in bounds, label any text fallback.
 
 Structural search matches the grammar of source code instead of its bytes. It answers questions such as "every call to `fetchUser` with two arguments", "every `except Exception:` that swallows the error", "every `useEffect` without a dependency array", and it drives codemods that must touch many files. agy has no AST tool of its own. The engine is the `ast-grep` command line (installed as `ast-grep`, and often also as `sg`), run through `run_command`. LitGravity bundles no engine and installs nothing: when the binary is missing, the skill says so, falls back to a clearly labelled text search for read-only questions, and refuses to rewrite.
 

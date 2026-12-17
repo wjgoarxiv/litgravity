@@ -1,6 +1,6 @@
 ---
 name: review-work
-description: "Review a plan before work or a diff after it in five lanes, findings first with file:line anchors. Use when asked if a plan, change or branch is right or safe."
+description: "Review a plan or a diff in five lanes, findings first with file:line. Use when asked if a plan, change or branch is right or safe."
 ---
 
 # Review Work

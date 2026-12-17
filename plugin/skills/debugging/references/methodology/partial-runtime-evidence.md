@@ -172,14 +172,13 @@ Keep the two apart: three speculative reframings on a finished artifact waste ef
 
 ```bash
 # Proxy artifacts
-pkill -f mitmproxy 2>/dev/null
-rm -f ~/.mitmproxy/cache_* 2>/dev/null
+kill <PID in the journal>   # only processes this session started; pkill by name would end others too
 
 # Debug log files
 rm -f /tmp/trace.log /tmp/*-debug-trace.log
 
 # DYLD_INSERT / LD_PRELOAD shim libraries
-rm -f /tmp/*.dylib /tmp/*.so
+rm -f /tmp/<shim in the journal>
 
 # Confirm env vars set in the shell did not persist
 unset HTTPS_PROXY APP_DEBUG APP_LOG_LEVEL APP_LOG_FILE 2>/dev/null

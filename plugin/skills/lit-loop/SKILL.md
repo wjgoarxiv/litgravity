@@ -1,6 +1,6 @@
 ---
 name: lit-loop
-description: "Bare lit default: take a task from request to verified PASS or named BLOCKED, with criteria, tests first, real-surface proof and a ledger."
+description: "Bare lit default: take a task to verified PASS or named BLOCKED, with tests and real-surface proof."
 ---
 
 # lit-loop
@@ -110,20 +110,16 @@ Units without a dependency edge share a wave. Implementation and its deciding pr
 
 ### Step 3: the per-criterion loop
 
-Work criteria in dependency order. Repeat the same criterion after a fix, and move on only when it has its evidence.
+Work criteria in dependency order. Repeat the same criterion after a fix, and move on only when it has its evidence. Each criterion needs four things before it closes:
 
-1. **PIN.** Restate the criterion, the non-goal, the stale state to re-read and the rollback limits. Write the steps down as `path: <action> for <criterion> - verify by <check>`.
-2. **RED.** Write the failing test or reproduction first and run it. Save the output to `.litgravity/evidence/<slug>/<id>-red.log`. A setup, import or syntax failure is a broken test, and a test that already passes proves nothing: tighten it until it fails for the reason the criterion describes. Where regression risk exists, pin current behavior with a characterization check first.
-3. **GREEN.** Make the smallest change that turns it green, with no unrelated edits. Save `<id>-green.log`.
-4. **VERIFY.** Run the targeted tests and the relevant full suite.
-5. **SURFACE.** Exercise the real path (below) with the concrete input the criterion promised and save the artifact as `<id>-surface.<ext>`.
-6. **REVIEW.** HEAVY work, and any change that is broad, security-sensitive or release-facing, gets an independent review lane before the criterion closes.
-7. **CLEAN.** Tear down everything the criterion started and verify absence. Write a cleanup receipt with a bounded timeout or kill strategy for long-running sessions.
-8. **RECORD.** Set the criterion to `pass`, `fail` or `blocked`, add the evidence paths, refresh `updated`, and append an `evidence` ledger line. Checkpoint the record before any command expected to run longer than a minute, because a compacted or restarted conversation resumes from the record and the ledger alone.
+- **RED**: a failing test or reproduction captured to `.litgravity/evidence/<slug>/<id>-red.log`, failing for the reason the criterion describes. A syntax error or import failure is a broken test; a test that already passes proves nothing. Where regression risk exists, pin current behavior first.
+- **GREEN**: the smallest change that turns it green, with no unrelated edits. Save `<id>-green.log`. Run targeted tests and the relevant full suite.
+- **SURFACE**: the real-surface proof (see channels below) with concrete input, saved as `<id>-surface.<ext>`.
+- **CLEAN**: tear down everything the criterion started, verify absence, write a cleanup receipt. A leftover process, port or temp directory means `blocked`.
 
-PASS needs the automated check, the surface artifact and the cleanup receipt together. FAIL keeps the diagnosis. BLOCKED names the missing authority, capability, dependency or leftover state. A leftover live process, port, shell session, container or temp directory means `blocked`, never `pass`.
+Set the criterion to `pass`, `fail` or `blocked` with evidence paths, refresh `updated`, and append an `evidence` ledger line. PASS needs the automated check, the surface artifact and the cleanup receipt together. FAIL keeps the diagnosis. BLOCKED names the obstacle. Checkpoint the record before any long-running command.
 
-When a criterion materially changes a browser, image or terminal interface and `visual-qa` is available, its finite tier, immutable evidence and blocker contract govern the SURFACE step. A task that creates or changes a user-facing web interface hands that part to `frontend-ui-ux`: its direction shapes the build and its interface probe across the responsive matrix is the SURFACE evidence. A HIGH finding the probe still reports keeps the criterion at FAIL until it is fixed or stated as a limitation with its reason. A CLI, library or backend-only criterion runs no probe.
+When a criterion changes a browser or terminal interface and `visual-qa` is available, use it for the SURFACE step. A user-facing web interface hands that part to `frontend-ui-ux`; a HIGH finding its probe still reports keeps the criterion at FAIL until fixed or stated as a limitation with its reason. If the probe cannot run here (no browser, headless host), state that limitation in one line and finish the task.
 
 ### Real-surface channels
 
@@ -143,8 +139,8 @@ A mocked or stubbed path is a unit test; the real surface stays unexercised. `--
 ### Step 4: gates, adversarial review, cleanup
 
 1. **Gates.** With every criterion passing, run the full gate set once and save it to `gates.log`. A red gate reopens the criterion it touches.
-2. **Adversarial classes.** Probe the relevant ones and give a one-line reason for each that does not apply: malformed input, prompt injection, cancel and resume, stale state, dirty worktree, hung or long commands, flaky tests, misleading success output, repeated interruptions.
-3. **Independent review (HEAVY).** Give a review lane the original request, all criteria, the complete diff, the surface artifacts and the cleanup receipts, and ask it to falsify intent coverage, regression safety, malformed-input behavior, prompt-injection boundaries, cancel and resume, stale output, misleading logs, dirty-worktree preservation and cleanup. A conditional or inconclusive verdict is no approval. Fix every blocker, rerun the affected automated and real-surface proof, and repeat the review. LIGHT work records the same checks as a root self-review. A review summary is a claim: the root conversation opens the artifact it cites.
+2. **Adversarial classes.** Probe the classes in `references/adversarial-classes.md` whose triggers hold.
+3. **Independent review (HEAVY).** Give a review lane the diff, criteria, surface artifacts and cleanup receipts. Fix blockers and resubmit at most twice. LIGHT work records the same checks as a root self-review. A review summary is a claim: open the artifact it cites.
 4. **Clean up.** Stop servers and watchers started through `run_command`, delete scratch files, restore fixtures, remove task-created worktrees. Each receipt names the resource, the cleanup action and an absence check: process no longer alive, port unbound, tmux session absent, browser context closed, container removed, temp path gone. Recursive deletes touch only paths this task created. Append one `note` line listing what was stopped and removed.
 5. **Close.** Set the goal `status` to `done`, append a `decision` line, and reply.
 

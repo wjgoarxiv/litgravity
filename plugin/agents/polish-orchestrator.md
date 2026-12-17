@@ -1,6 +1,6 @@
 ---
 name: polish-orchestrator
-description: "Merges analyzer, editor, auditor and flow-reviewer outputs into one final Korean revision decision per span plus a short summary. Read-only."
+description: "Merges the Korean prose agents into one final revision decision per span. Read-only."
 tools: [read_file, list_dir, grep_search, find_by_name, send_message]
 model: inherit
 ---

@@ -1,9 +1,11 @@
 ---
 name: lit-burnoff
-description: "Strip generated bloat from a bounded scope of files after locking their behavior with tests. Use to deslop a diff, folder or file list; one file goes to lit-burnoff-file."
+description: "Strip generated bloat from a scope of files, behavior locked by tests. Use to deslop."
 ---
 
 # Lit Burnoff
+
+In one line: Strip generated bloat from a bounded scope of files after locking their behavior with tests. Use to deslop a diff, folder or file list; one file goes to lit-burnoff-file.
 
 Generated code and prose accumulate weight: defensive branches for cases that cannot occur, wrappers that forward one call, comments that narrate syntax, docs that promise more than the code delivers, abstractions added "in case". Burnoff removes that weight from a bounded scope while behavior stays identical. The central invariant is simple: **behavior is locked by green tests before a single line is removed.** A checklist alone is no safety, and a passing regression test is. The review checklist complements the test and never replaces it.
 

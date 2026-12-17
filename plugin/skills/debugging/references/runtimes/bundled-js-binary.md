@@ -345,7 +345,7 @@ When reverse-engineering proprietary software, the extracted source belongs to t
 ```bash
 rm -f /tmp/extracted-bundle.js /tmp/extracted-*.js   # may contain proprietary source
 rm -rf /tmp/asar-extracted/
-rm -rf /tmp/_MEI*
+rm -rf /tmp/_MEI<id in the journal>   # other running apps keep their own _MEI folders here
 rm -f /tmp/*-strings.txt /tmp/*-strings-v*.txt
 rm -f /tmp/extract_bundled_js.py /tmp/parse_template.py
 ls /Users/$USER/local-workspaces/*-extracted/ 2>/dev/null

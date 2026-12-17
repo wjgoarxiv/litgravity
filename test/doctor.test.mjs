@@ -29,12 +29,24 @@ test('doctor PASS after a user-scope install: agy version, validate result, skil
   const r = await check(env, cwd);
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, /PASS agy — agy 1\.4\.3/);
-  assert.match(r.text, /PASS plugin user — LitGravity 0\.1\.30 installed/);
+  assert.match(r.text, /PASS plugin user — LitGravity 1\.1\.0 installed/);
   assert.match(r.text, /PASS validate user — agy plugin validate: 0 errors, 0 warnings/);
   assert.match(r.text, /PASS hooks — SessionStart, PreInvocation, PostInvocation, Stop, PreToolUse, PostToolUse/);
   assert.match(r.text, /PASS hook smoke/);
   assert.match(r.text, /PASS skills — \d+ shipped/);
   assert.match(r.text, /LitGravity: ready/);
+});
+
+test('B-STALL doctor names what agy cannot do for the auto handoff, and the off switch', async () => {
+  const { env } = sandbox();
+  const cwd = cwdOf();
+  await installAt(env, 'user', cwd);
+  const on = await check(env, cwd);
+  assert.match(on.text, /INFO auto handoff — on: Stop saves \.litgravity\/handoff\/auto\.md at every turn end/);
+  assert.match(on.text, /agy has no compaction event and lets no plugin compact a conversation or type a prompt/);
+  assert.match(on.text, /an open start-work run or goal goes on through the Stop hold in the same conversation/);
+  const off = await check({ ...env, LITGRAVITY_AUTO_HANDOFF: '0' }, cwd);
+  assert.match(off.text, /INFO auto handoff — off \(LITGRAVITY_AUTO_HANDOFF=0\)/);
 });
 
 test('doctor --json carries the same rows for agents', async () => {

@@ -1,9 +1,11 @@
 ---
 name: comment-checker
-description: "Audit code comments in a diff or named files: keep intent and reasons, remove stale narration, fix misleading text."
+description: "Audit code comments in a diff or named files."
 ---
 
 # comment-checker
+
+In one line: Audit code comments in a diff or named files: keep intent and reasons, remove stale narration, fix misleading text.
 
 A good comment says something the code cannot: why a choice was made, which constraint holds, what breaks when someone "simplifies" a line. This skill sorts every comment in scope into keep, fix or remove and applies the result inside that scope. It has two entrances. A person asks for a comment audit, or a delivery skill (`litwork`, `lit-code`, `start-work`, `review-work`) reaches its clean-up step after a source file changed and calls this skill on the comments that edit added.
 
