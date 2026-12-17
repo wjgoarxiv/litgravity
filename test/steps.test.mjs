@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { classify, isOutward, isPlainRead, charterAllows, charterCheck } from '../plugin/hooks/lib/steps.mjs';
@@ -399,6 +400,50 @@ test('B4 a -F message file lies in the repo or the run scratch; a secret is refu
     assert.equal(r.allow, false, secret);
     assert.equal(r.refused, true, secret);
   }
+});
+
+// A real repository on the chartered branch, for `git add <folder>`: the folder is read as the files git would stage.
+const hasGit = (() => { try { execFileSync('git', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+function realRepo() {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-addfolder-')));
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } });
+  git('init', '-q', '-b', 'run-branch');
+  for (const [name, body] of Object.entries({ 'src/a.mjs': 'a\n', 'src/deep/b.mjs': 'b\n', 'cfg/.npmrc': 'x\n', 'keys/server.key': 'k\n', 'creds/credentials.json': '{}\n', 'README.md': 'r\n' })) {
+    mkdirSync(join(repo, name, '..'), { recursive: true });
+    writeFileSync(join(repo, name), body);
+  }
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'add', 'README.md');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
+  const ctx = { workspace: repo, cwd: repo, env: { ...process.env, HOME: join(repo, '..', 'home-none') }, stateDir: join(repo, '..', 'state-none') };
+  return { repo, git, ctx, ch: { branch: 'run-branch', repo: '.' } };
+}
+
+test('D3 git add <folder> on the charter branch is allowed, file by file', { skip: !hasGit }, () => {
+  const { ctx, ch } = realRepo();
+  for (const ok of ['git add src && git commit -m step', 'git add src/ && git commit -m step', 'git add src/deep README.md && git commit -m step', 'git add -- src && git commit -m step']) {
+    assert.deepEqual(charterCheck(ok, ctx, ch), { allow: true }, ok);
+  }
+  assert.equal(charterAllows('git add src && git commit -m step', ctx, { branch: 'other', repo: '.' }), false, 'another branch');
+  assert.equal(charterAllows('git add src/.. && git commit -m step', ctx, ch), false, 'the repository top stays out, as . does');
+});
+
+test('D3 git add <folder> holding a secret or credential file is refused as a whole', { skip: !hasGit }, () => {
+  const { ctx, ch } = realRepo();
+  for (const bad of ['git add cfg && git commit -m step', 'git add keys && git commit -m step', 'git add creds && git commit -m step', 'git add src cfg && git commit -m step']) {
+    const r = charterCheck(bad, ctx, ch);
+    assert.equal(r.allow, false, bad);
+    assert.equal(r.refused, true, bad);
+  }
+});
+
+test('D3 reading a folder for git add runs no clean filter from repo config', { skip: !hasGit }, () => {
+  const { repo, git, ctx, ch } = realRepo();
+  const marker = join(repo, '..', `filter-ran-${Date.now()}`);
+  git('config', 'filter.f.clean', `touch ${marker}`);
+  writeFileSync(join(repo, '.gitattributes'), '* filter=f\n');
+  writeFileSync(join(repo, 'src', 'c.mjs'), 'c\n');
+  assert.deepEqual(charterCheck('git add src && git commit -m step', ctx, ch), { allow: true });
+  assert.equal(existsSync(marker), false);
 });
 
 test('S-A4-05 a linked worktree .git file is read for the branch', () => {

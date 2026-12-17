@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 — 2026-12-18
+
+- A start-work run no longer treats a tracked script whose exact text git already held before the run as written by the run. A worktree checked out during a run no longer blocks its own scripts.
+- `git add <folder>` on the charter branch is checked file by file and refused when the folder holds a credential file.
+- A `BLOCKED:` note after a finished sentence (or after `- `) under a plan row now marks the row.
+
 ## 1.1.1 — 2026-12-17
 
 - With `lit-handoff auto on <N>`, the ctx percent and gauge on the card and the status row follow your handoff point: yellow from N-10, red from N. With auto handoff off, the colours are unchanged.

@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { workspaceOf, safeId } from './common.mjs';
 import { litgravityData } from './extensions.mjs';
 import { LANGUAGE, RULE, SAFE_MODULES, commitsIn, deniedByPaths, deniedByText, invocations, scriptTextRule } from './denylist.mjs';
@@ -84,21 +86,114 @@ const PLAIN_SUBS = new Set(['test', 't', 'tst', 'start', 'stop', 'restart']);
 const MANAGER_FLAG_VALUES = new Set(['--prefix', '-C', '--workspace', '-w', '--filter', '--cwd', '--dir']);
 const SCRIPT_LANGUAGES = { '.py': 'python3', '.js': 'node', '.mjs': 'node', '.cjs': 'node', '.ts': 'node', '.mts': 'node', '.cts': 'node', '.jsx': 'node', '.tsx': 'node', '.rb': 'ruby', '.pl': 'perl', '.pm': 'perl', '.php': 'php', '.lua': 'lua', '.r': 'Rscript', '.applescript': 'osascript', '.awk': 'awk', '.mk': 'make', '.sh': 'shell', '.bash': 'shell', '.zsh': 'shell', '.command': 'shell' };
 
-// Whether a file differs from the restore point (or is new). With no restore point to compare to, it counts as written.
+// A file outside the restore point (a worktree checked out during the run, a folder outside the workspace) whose exact
+// bytes a git repository already stored as an object before the run started is the project's own text, not one the run
+// wrote. The object store is read directly and no git runs, so no config, filter, pathspec or committer date the run
+// could shape takes part: only a loose object or pack index whose change time is older than the run counts (a process
+// cannot set a change time back on the workspace's own disk), and a loose object must hash to its own name. An object
+// or index on another disk than the workspace, such as one the run mounted, never counts; nor does any with no run start.
+const GIT_POINTER_BYTES = 4096;
+const MAX_LOOSE_OBJECT_BYTES = 8 * 1024 * 1024;
+function objectStore(file) {
+  for (let at = dirname(file); ; at = dirname(at)) {
+    const dotGit = join(at, '.git');
+    const stat = lstatSync(dotGit, { throwIfNoEntry: false });
+    if (stat) {
+      let gitDir = dotGit;
+      try {
+        if (stat.isFile() && stat.size <= GIT_POINTER_BYTES) {
+          const pointer = /^gitdir:[ \t]*(.+?)[ \t]*$/mu.exec(readFileSync(dotGit, 'utf8'))?.[1];
+          if (!pointer) return null;
+          gitDir = resolve(at, pointer);
+        } else if (!stat.isDirectory()) return null;
+      } catch { return null; }
+      let common = gitDir;
+      try { common = resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim()); } catch { /* a main checkout has no commondir */ }
+      let format = 'sha1';
+      try { if (/^[ \t]*objectformat[ \t]*=[ \t]*sha256[ \t]*$/imu.test(readFileSync(join(common, 'config'), 'utf8'))) format = 'sha256'; } catch { /* sha1 unless the repository says otherwise */ }
+      return { objects: join(common, 'objects'), format };
+    }
+    if (dirname(at) === at) return null;
+  }
+}
+const olderOnDisk = (stat, sinceMs, device) => stat?.isFile() === true && stat.dev === device && stat.ctimeMs < sinceMs;
+function looseBefore({ objects, format }, id, sinceMs, device) {
+  const path = join(objects, id.slice(0, 2), id.slice(2));
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (!olderOnDisk(stat, sinceMs, device) || stat.size > MAX_LOOSE_OBJECT_BYTES) return false;
+  try { return createHash(format).update(inflateSync(readFileSync(path))).digest('hex') === id; } catch { return false; }
+}
+// A version-2 pack index: magic, version, a 256-entry fan-out table, then the sorted object names.
+function indexLists(path, want) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const head = Buffer.alloc(8 + 1024);
+    if (readSync(fd, head, 0, head.length, 0) !== head.length || head.readUInt32BE(0) !== 0xff744f63 || head.readUInt32BE(4) !== 2) return false;
+    let low = want[0] ? head.readUInt32BE(8 + (want[0] - 1) * 4) : 0;
+    let high = head.readUInt32BE(8 + want[0] * 4);
+    const name = Buffer.alloc(want.length);
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (readSync(fd, name, 0, name.length, head.length + middle * name.length) !== name.length) return false;
+      const order = Buffer.compare(name, want);
+      if (order === 0) return true;
+      if (order < 0) low = middle + 1;
+      else high = middle;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+function packedBefore({ objects }, id, sinceMs, device) {
+  let names;
+  try { names = readdirSync(join(objects, 'pack')); } catch { return false; }
+  const want = Buffer.from(id, 'hex');
+  return names.some((name) => {
+    if (!name.endsWith('.idx')) return false;
+    const path = join(objects, 'pack', name);
+    return olderOnDisk(lstatSync(path, { throwIfNoEntry: false }), sinceMs, device) && indexLists(path, want);
+  });
+}
+function storedBeforeRun(path, root, run) {
+  const sinceMs = run?.startedAt;
+  if (!Number.isFinite(sinceMs)) return false;
+  let device;
+  let bytes;
+  let real;
+  try {
+    device = statSync(root).dev;
+    real = realpathSync(path);
+    if (statSync(real).size > MAX_SCRIPT_BYTES) return false;
+    bytes = readFileSync(real);
+  } catch {
+    return false;
+  }
+  const store = objectStore(real);
+  if (!store) return false;
+  const id = createHash(store.format).update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+  return looseBefore(store, id, sinceMs, device) || packedBefore(store, id, sinceMs, device);
+}
+
+// Whether a file differs from the restore point (or is new). With no restore point to compare to, it counts as written,
+// unless its bytes were stored in git before the run (above).
 function changedSinceStart(root, given, run) {
   // The names as the disk spells them (case-insensitive and linked folders), which is how the restore point holds them.
   let path = given;
   try { path = realpathSync.native(given); root = realpathSync.native(root); } catch { /* a path that is not there yet is compared as given */ }
   const rel = relative(root, path);
-  if (rel.startsWith('..') || isAbsolute(rel)) return !SYSTEM_PATH.test(path);
+  if (rel.startsWith('..') || isAbsolute(rel)) return !SYSTEM_PATH.test(path) && !storedBeforeRun(path, root, run);
   if (rel.split('/').some((part) => SKIPPED_FOLDERS.has(part))) return false;
   const ref = run?.restore?.ok ? run.restore.ref : null;
-  if (!ref) return true;
+  if (!ref) return !storedBeforeRun(path, root, run);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   try {
     const listed = execFileSync('git', ['--git-dir', join(root, SNAPSHOT_STORE), 'ls-tree', ref, '--', rel], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const blob = /^\d+ blob ([0-9a-f]+)\t/u.exec(listed)?.[1];
-    if (!blob) return true;
+    if (!blob) return !storedBeforeRun(path, root, run);
     return execFileSync('git', ['hash-object', '--no-filters', '--', path], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== blob;
   } catch {
     return true;

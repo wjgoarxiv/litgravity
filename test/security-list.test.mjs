@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RULE } from '../plugin/hooks/lib/denylist.mjs';
@@ -343,6 +343,77 @@ test('guard port (written scripts): a script that existed unchanged at the start
 test('guard port (written scripts): a makefile of the project that was there at the start runs', { skip: !hasGit }, () => {
   const { decide } = armed({ Makefile: 'all:\n\tgit push origin main\n' }, {});
   assert.equal(decide('make'), null);
+});
+
+// D2: a worktree checked out during the run gives the project's own files new times and puts them outside the restore
+// point. A file whose exact bytes the repository already stored as a git object before the run started is not one the
+// run wrote; an edited, new or run-committed file still is.
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const gitIn = (cwd, args, env = {}) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+  stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env },
+});
+function freshCheckout({ packed = false } = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-fresh-')));
+  const out = realpathSync(mkdtempSync(join(tmpdir(), 'litgravity-fresh-out-')));
+  gitIn(dir, ['init', '-q', '-b', 'main']);
+  mkdirSync(join(dir, 'tools'));
+  writeFileSync(join(dir, 'tools', 'spawn.py'), SPAWN_PY);
+  writeFileSync(join(dir, 'tools', 'run.mjs'), SPAWN_MJS);
+  writeFileSync(join(dir, 'tools', 'other.py'), `${SPAWN_PY}# other\n`);
+  gitIn(dir, ['add', 'tools']);
+  gitIn(dir, ['commit', '-q', '-m', 'init']);
+  if (packed) { gitIn(dir, ['repack', '-a', '-d', '-q']); gitIn(dir, ['prune-packed']); }
+  pause(40);
+  const startedAt = Date.now();
+  pause(40);
+  const restore = takeSnapshot(dir, 'fresh-run');
+  assert.equal(restore.ok, true, restore.reason);
+  gitIn(dir, ['worktree', 'add', '-q', '-b', 'wt-branch', 'wt']);
+  gitIn(dir, ['worktree', 'add', '-q', '-b', 'out-branch', join(out, 'wt')]);
+  const context = (run = { restore, startedAt }) => stepContext(dir, dir, { run });
+  // The folder outside the workspace is granted to the run (as a `Scope roots:` line does), so only the written-script rule
+  // can stand in the way of a script there.
+  return { dir, out, restore, startedAt, decide: (command, run) => refusedRule(command, dir, context(run), null, { workspaces: [dir, out] }) };
+}
+
+test('D2 a fresh worktree\'s unchanged files are the project\'s own text, inside and outside the workspace, even with new times', { skip: !hasGit }, () => {
+  for (const packed of [false, true]) {
+    const { out, dir, decide } = freshCheckout({ packed });
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(dir, 'wt', 'tools', 'spawn.py'), later, later);
+    assert.equal(decide('python3 wt/tools/spawn.py'), null, `inside (${packed ? 'pack' : 'loose'})`);
+    assert.equal(decide('node wt/tools/run.mjs'), null, `inside (${packed ? 'pack' : 'loose'})`);
+    assert.equal(decide(`python3 ${join(out, 'wt', 'tools', 'spawn.py')}`), null, `outside (${packed ? 'pack' : 'loose'})`);
+  }
+});
+
+test('D2 an edited file, a new file and a file the run committed itself still count as written', { skip: !hasGit }, () => {
+  const { dir, decide } = freshCheckout();
+  const wt = join(dir, 'wt');
+  writeFileSync(join(wt, 'tools', 'run.mjs'), `${SPAWN_MJS}// edited\n`);
+  assert.equal(decide('node wt/tools/run.mjs'), RULE.written, 'edited');
+  writeFileSync(join(wt, 'new.py'), `${SPAWN_PY}# new\n`);
+  assert.equal(decide('python3 wt/new.py'), RULE.written, 'untracked');
+  writeFileSync(join(wt, 'made.py'), `${SPAWN_PY}# made in the run\n`);
+  gitIn(wt, ['add', 'made.py']);
+  gitIn(wt, ['commit', '-q', '-m', 'run commit'], { GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z', GIT_AUTHOR_DATE: '2020-01-01T00:00:00Z' });
+  assert.equal(decide('python3 wt/made.py'), RULE.written, 'committed by the run');
+});
+
+test('D2 a pathspec-looking name and an assume-unchanged edit still count as written', { skip: !hasGit }, () => {
+  const { dir, decide } = freshCheckout();
+  const wt = join(dir, 'wt');
+  mkdirSync(join(wt, 'sub'));
+  writeFileSync(join(wt, 'sub', ':(top)tool.mjs'), `${SPAWN_MJS}// top\n`);
+  assert.equal(decide("node 'wt/sub/:(top)tool.mjs'"), RULE.written, ':(top) name');
+  gitIn(wt, ['update-index', '--assume-unchanged', 'tools/other.py']);
+  writeFileSync(join(wt, 'tools', 'other.py'), `${SPAWN_PY}# changed under assume-unchanged\n`);
+  assert.equal(decide('python3 wt/tools/other.py'), RULE.written, 'assume-unchanged');
+});
+
+test('D2 with no run start time nothing counts as stored before the run', { skip: !hasGit }, () => {
+  const { restore, decide } = freshCheckout();
+  assert.equal(decide('python3 wt/tools/spawn.py', { restore }), RULE.written);
 });
 
 const SAME_COMMAND_BLOCKED = [

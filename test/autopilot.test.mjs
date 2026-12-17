@@ -975,6 +975,20 @@ test('rows carry their indented BLOCKED or IMPOSSIBLE line; fenced rows do not c
   assert.deepEqual(rows.map((r) => [r.id, r.done, r.blocked, r.impossible]), [['1', false, 'token', null], ['2', true, null, null], ['4', false, null, 'gone']]);
 });
 
+test('a body line marks its row when it starts with the marker (a bullet allowed) or has it right after a finished sentence', () => {
+  const marks = (body) => parseRows(`- [ ] 1. a\n${body}\n`)[0];
+  assert.equal(marks('  Committed 4e2775b. BLOCKED: x').blocked, 'x');
+  assert.equal(marks('  - BLOCKED: x').blocked, 'x');
+  assert.equal(marks('  * IMPOSSIBLE: y').impossible, 'y');
+  assert.equal(marks('  Tests pass; IMPOSSIBLE: no key').impossible, 'no key');
+  assert.equal(marks('  Ran it (see log.) BLOCKED: z').blocked, 'z');
+  for (const body of ['  If it fails, write BLOCKED: x', '  Failure branch: BLOCKED: x', '  Done. `BLOCKED: x`', '  `BLOCKED: x`', '  Use a marker, e.g. BLOCKED: x',
+    '  That is, i.e. BLOCKED: x', '  And so on etc. BLOCKED: x', '  Compare cf. BLOCKED: x', '  This vs. BLOCKED: x', '  (notes) IMPOSSIBLE: y']) {
+    const row = marks(body);
+    assert.deepEqual([row.blocked, row.impossible], [null, null], body);
+  }
+});
+
 test('S-SEC-01 a dangling link as the cp target is X, and two approvals never write outside', () => {
   const outside = mkdtempSync(join(tmpdir(), 'litgravity-out-'));
   const { env, ws } = setup('> Status: approved\n\n- [ ] 1. one\n  BLOCKED: waiting\n', { 'src/a.mjs': 'a\n' });

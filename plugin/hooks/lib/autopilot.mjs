@@ -53,7 +53,12 @@ export const checkBudgetMs = (now = Date.now(), started = performance.timeOrigin
 // ---- the plan ---------------------------------------------------------------------------------------------------
 
 const ROW = /^- \[( |x|X)\] (\d+|F\d+)\. ?(.*)$/;
-const NOTE = /^\s+(BLOCKED|IMPOSSIBLE|SKIPPED):\s*(.*)$/;
+// An indented body line marks its row when, outside inline code, it starts with the marker (a `- ` or `* ` bullet allowed)
+// or has it right after a finished sentence ("Committed abc. BLOCKED: …"). One inside a sentence, after "e.g." or after a
+// bare ")" is a mention, not a marker.
+const NOTE = /^\s+(?:[-*]\s+)?(BLOCKED|IMPOSSIBLE|SKIPPED):\s*(.*)$/;
+const NOTE_AFTER = /^\s+\S.*?(?<!\b(?:e\.g|i\.e|etc|cf|vs))(?:[.;!?]|\.\))\s+(BLOCKED|IMPOSSIBLE|SKIPPED):\s*(.*)$/;
+const noteOf = (line) => { const visible = line.replace(/`[^`]*`/g, ''); return NOTE.exec(visible) ?? NOTE_AFTER.exec(visible); };
 
 // Column-zero rows outside code fences, each with the indented BLOCKED:, IMPOSSIBLE: or SKIPPED: line under it.
 export function parseRows(text) {
@@ -72,7 +77,7 @@ export function parseRows(text) {
     }
     if (!row) return;
     if (/^\S/.test(line)) { row = null; return; }
-    const n = NOTE.exec(line);
+    const n = noteOf(line);
     if (n && n[1] === 'BLOCKED') row.blocked = n[2].trim() || 'waiting on the user';
     if (n && n[1] === 'IMPOSSIBLE') row.impossible = n[2].trim() || 'no answer can unblock it';
   });

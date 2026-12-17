@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir, userInfo } from 'node:os';
@@ -972,6 +973,23 @@ export function currentBranch(cwd) {
 }
 
 const COMMIT_FLAGS = new Set(['-a', '-q', '--quiet', '--all']);
+const SECRET_REASONS = new Set(['a secret file', 'a secret folder']);
+
+// `git add <folder>` on the charter branch: the files git would stage from the folders (tracked, and untracked but not
+// ignored), named from the repository top. `ls-files` runs no clean filter, hook or file monitor a repository config
+// could name, and the names are taken literally. Null when git cannot list them or the list passes the cap.
+const MAX_FOLDER_ADD_FILES = 2000;
+function folderFiles(base, folders) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const list = (extra) => spawnSync('git', ['--literal-pathspecs', '--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', base, 'ls-files', '-z', '--full-name', ...extra, '--', ...folders], {
+    encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 4 * 1024 * 1024,
+  });
+  const tracked = list([]);
+  const untracked = list(['-o', '--exclude-standard']);
+  if (tracked.status !== 0 || untracked.status !== 0) return null;
+  const names = [...new Set(`${tracked.stdout}${untracked.stdout}`.split('\0').filter(Boolean))];
+  return names.length > MAX_FOLDER_ADD_FILES ? null : names;
+}
 const NO = Object.freeze({ allow: false });
 
 // `git [-C <dir>]... <sub> <rest>`, with the folder git works in; null when a -C names nothing. -C is the one global
@@ -1028,10 +1046,27 @@ export function charterCheck(command, ctx, charter) {
     if (g.sub === 'add') {
       const files = g.rest.filter((a) => a !== '--');
       if (!files.length) return NO;
+      const folders = [];
       for (const a of files) {
         if (a === '.' || a.startsWith('-') || a.startsWith(':') || a.split(/[\\/]/).some((c) => fold(c) === '.git')) return NO;
         const t = realTarget(g.base, a);
-        if (t.dangling || !t.exists || !within(t.real, repo) || gitPath(t.real, repo) || isDir(t.real) || protectedReason(t.real, ctx)) return NO;
+        if (t.dangling || !t.exists || !within(t.real, repo) || gitPath(t.real, repo) || protectedReason(t.real, ctx)) return NO;
+        if (isDir(t.real)) {
+          // The repository's own top stays out, as `.` does.
+          if (fold(t.real) === fold(repo)) return NO;
+          folders.push(a);
+        }
+      }
+      if (folders.length) {
+        const names = folderFiles(g.base, folders);
+        if (!names?.length) return NO;
+        const listed = names.map((name) => join(repo, name));
+        const secret = listed.find((f) => SECRET_REASONS.has(protectedReason(f, ctx)));
+        if (secret) return { allow: false, refused: true, reason: `git add of a folder that holds ${relative(repo, secret)}, ${protectedReason(secret, ctx)}` };
+        for (const f of listed) {
+          const t = realTarget(repo, f);
+          if (t.dangling || !t.exists || !within(t.real, repo) || gitPath(t.real, repo) || isDir(t.real) || protectedReason(t.real, ctx)) return NO;
+        }
       }
       continue;
     }
