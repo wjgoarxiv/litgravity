@@ -1352,8 +1352,12 @@ function pathWords(command, cwd, home) {
     // A segment's program is not a target (a bare name or a system binary); a path that opens a segment cut at a
     // parenthesis is (`open('~/.zshrc')`). `ln` writes only its last word; the others are link targets.
     const link = tokens[0] === 'ln';
-    const checked = link ? tokens.slice(-1) : tokens.filter((token, index) => index > 0
-      || (/[/~]/u.test(token) && !/^\/(?:usr|bin|sbin|opt|nix|System)\//u.test(token)));
+    // `cd` only moves: its folder is not written (`cd /tmp && pytest` with the workspace under /tmp), so it is checked
+    // for a secret name only; a redirect on the same segment is still a write.
+    const moveOnly = tokens[0] === 'cd' && tokens[1] !== undefined;
+    if (moveOnly) reads.push(here);
+    const checked = link ? tokens.slice(-1) : tokens.filter((token, index) => !(moveOnly && index === 1) && (index > 0
+      || (/[/~]/u.test(token) && !/^\/(?:usr|bin|sbin|opt|nix|System)\//u.test(token))));
     if (link) for (const token of tokens.slice(1, -1)) if (!token.startsWith('-')) reads.push(resolveWord(token));
     for (const token of checked) {
       const expanded = expandHome(token, home);

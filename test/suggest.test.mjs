@@ -84,7 +84,18 @@ test('S-B-03 closed fences and inline code are stripped before the rules run', (
 test('S-B-04 no rule fired: no note at all; the largest suggestion stays inside one injected step', () => {
   assert.equal(suggestionNote('thanks, that works', { env: sandbox().env }), null);
   assert.equal(suggestionNote('thanks, that works', { env: withViz().env }), null);
-  const longest = suggestionNote('fix the crash and debug the stack trace, then plot the benchmark results data and make slides and a docx report and a kinetic typography video');
+  // The largest note: every rule fires and every offered extension is installed in a sandbox HOME, so the result does
+  // not depend on what the machine running the test has installed.
+  const box = sandbox();
+  for (const id of RULES.map((r) => r.id)) {
+    mkdirSync(join(box.home, '.gemini', 'config', 'skills', id), { recursive: true });
+    writeFileSync(join(box.home, '.gemini', 'config', 'skills', id, 'SKILL.md'), `---\nname: ${id}\n---\n`);
+  }
+  const prompt = 'fix the crash and debug the stack trace, then plot the benchmark results data and make slides and a docx report and a kinetic typography video';
+  assert.deepEqual(firedRules(prompt), RULES.map((r) => r.id), 'every rule fires');
+  const longest = suggestionNote(prompt, { env: box.env });
+  assert.equal(typeof longest, 'string', 'the installed extensions are offered');
+  for (const id of RULES.map((r) => r.id)) assert.match(longest, new RegExp(`- ${id}: `));
   assert.ok(Buffer.byteLength(longest) < 4096, 'the largest suggestion stays well inside one injected step');
 });
 

@@ -681,3 +681,20 @@ test('S14 ask mode: a write inside a granted root is local (B), outside it stays
 });
 
 after(() => rmSync(data, { recursive: true, force: true }));
+
+// CI on Linux: tmpdir() is /tmp, an ancestor of the workspace's .git. Moving into a folder that holds the workspace is
+// not a write there, so it runs; a redirect on that `cd` still writes and is still refused.
+test('a `cd` into a folder that holds the workspace is not a write there', () => {
+  const ws = project();
+  const { payload, run } = readerRun(ws);
+  const parent = join(ws.dir, '..');
+  parkAll(ws, [`cd ${parent} && pytest`, `cd ${ws.dir}/src && pytest`]);
+  const notes = ingestParks(payload, run, '1');
+  assert.deepEqual(run.skipped_steps, [], run.skipped_steps.map((s) => `${s.command} => ${s.rule}`).join('\n'));
+  assert.ok(notes.every((n) => /run it yourself/u.test(n)), notes.join(' | '));
+  const ws2 = project();
+  const r2 = readerRun(ws2);
+  parkAll(ws2, [`cd ${join(ws2.dir, '.git')} > ${join(ws2.dir, '.git', 'HEAD')}`]);
+  ingestParks(r2.payload, r2.run, '1');
+  assert.equal(r2.run.skipped_steps.length, 1, 'the redirect target is still checked');
+});
