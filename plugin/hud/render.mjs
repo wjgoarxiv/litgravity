@@ -756,10 +756,12 @@ function segments(input, ctx) {
     segs.push({ id: 'model', prio: 5, forms: [[sp(short), ...(model.effort ? [sp(` [${model.effort}]`)] : [])], [sp(short)]] });
   }
 
+  const dir = workspaceDirs(input).at(-1) ?? null;
+  const ah = autoHandoffStatus(ctx.route?.dir ?? dir, env);
   const c = contextOf(input);
   if (c) {
     const pct = Math.round(c.pct);
-    const band = bandOf(pct, 'accent');
+    const band = bandOf(pct, 'accent', ah.percent);
     const size = c.size ? `/${windowSize(c.size)}` : '';
     segs.push({ id: 'ctx', prio: 3, forms: [
       [sp('ctx '), ...gauge(pct, 3, band, ctx), sp(` ${pct}%${size}`, band)],
@@ -835,8 +837,6 @@ function segments(input, ctx) {
   const tasks = num(input.task_count);
   if (tasks !== null && tasks > 0) segs.push({ id: 'tasks', prio: 8, forms: [[sp(`bg ${Math.round(tasks)}`)]] });
 
-  const dir = workspaceDirs(input).at(-1) ?? null;
-  const ah = autoHandoffStatus(route?.dir ?? dir, env);
   if (ah.state === 'on') segs.push({ id: 'handoff', prio: 5, forms: [[sp(`handoff@${ah.percent}%`, 'dim')]] });
   else if (ah.state === 'invalid') segs.push({ id: 'handoff', prio: 5, forms: [[sp(`handoff ${g.warn}`, 'amber', { b: true })]] });
 
@@ -855,8 +855,12 @@ function segments(input, ctx) {
   return segs;
 }
 
-// Below 70% the gauge keeps its own colour; 70% turns it yellow and 90% red, as the family gauges do.
-const bandOf = (pct, calm) => (pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : calm);
+// Below 70% the gauge keeps its own colour; 70% turns it yellow and 90% red, as the family gauges do. With auto handoff
+// on at `limit` (1..99) the bands move to ten points under it and to it.
+const bandOf = (pct, calm, limit = null) => {
+  const red = Number.isInteger(limit) && limit >= 1 && limit <= 99 ? limit : 90;
+  return pct >= red ? 'red' : pct >= (red === limit ? limit - 10 : 70) ? 'yellow' : calm;
+};
 
 // Whole cells and the partial step of the cell being filled, for one percent. Unicode has eighths, ASCII a ramp of four.
 function fillOf(pct, cells, steps) {
@@ -1398,8 +1402,10 @@ function cardModel(input, ctx) {
   const edge = [];
   const model = modelOf(input);
   if (model) edge.push({ label: '', text: `${tame(model.short)}${model.effort ? ` ${model.effort}` : ''}`, prio: 4 });
+  const wsDir = route?.dir ?? workspaceDirs(input).at(-1) ?? null;
+  const ah = autoHandoffStatus(wsDir, env);
   const c = contextOf(input);
-  if (c) edge.push({ label: 'ctx', text: `${Math.round(c.pct)}%`, pct: Math.round(c.pct), gauge: 5, after: c.size ? windowSize(c.size) : '', prio: 0 });
+  if (c) edge.push({ label: 'ctx', text: `${Math.round(c.pct)}%`, pct: Math.round(c.pct), gauge: 5, after: c.size ? windowSize(c.size) : '', prio: 0, limit: ah.percent ?? null });
   const pair = quotaPairOf(input, model);
   const quota = quotaOf(input, model);
   if (quota) {
@@ -1412,8 +1418,6 @@ function cardModel(input, ctx) {
   }
   const usage = turnUsageOf(input);
   if (usage) edge.push({ label: '', text: usage.text, tone: 'dim', prio: 3 });
-  const wsDir = route?.dir ?? workspaceDirs(input).at(-1) ?? null;
-  const ah = autoHandoffStatus(wsDir, env);
   if (ah.state === 'on') edge.push({ label: '', text: `handoff@${ah.percent}%`, tone: 'dim', prio: 3 });
   else if (ah.state === 'invalid') edge.push({ label: '', text: `handoff ${g.warn}`, tone: 'amber', prio: 2 });
   const git = gitOf(input, workspaceDirs(input).at(-1) ?? null, env, now);

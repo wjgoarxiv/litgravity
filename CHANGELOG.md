@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-17
+
+- With `lit-handoff auto on <N>`, the ctx percent and gauge on the card and the status row follow your handoff point: yellow from N-10, red from N. With auto handoff off, the colours are unchanged.
+- On a narrow status row, ctx keeps its place and the handoff badge gives way first.
+
 ## 1.1.0 — 2026-12-16
 
 LitGravity moves from 0.1.30 straight to 1.1.0, in step with the other LitFamily products. An approved plan now runs to its end without asking you, and you can put your files back afterwards. A prompt without `lit` stays quiet. The `lit` note hands agy the key steps of the skills it picks, and agy starts helpers on its own when the work calls for them.

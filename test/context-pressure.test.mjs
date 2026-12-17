@@ -60,6 +60,17 @@ test('M03 `compact` answers that agy cannot start a compaction; status and off s
   assert.match(injected(turn(ws, env, 'lit-handoff auto status', 40)), /auto handoff is off/u);
 });
 
+test('M03 the typed `lit-handoff auto on 40 compact` keeps compact in the saved setting, and status says so', () => {
+  const { env, ws } = setup();
+  turn(ws, env, 'lit-handoff auto on 40 compact', 10);
+  const saved = JSON.parse(readFileSync(settingFile(ws, env), 'utf8'));
+  assert.equal(saved.percent, 40);
+  assert.equal(saved.compact, true);
+  assert.match(injected(turn(ws, env, 'lit-handoff auto status', 20)), /on at 40% \(compact asked/u);
+  turn(ws, env, 'lit-handoff auto on 40', 30);
+  assert.equal(JSON.parse(readFileSync(settingFile(ws, env), 'utf8')).compact, false, 'without the word, compact is off again');
+});
+
 test('M06 a sharp fall of agy\'s figure between two prompts brings the reread notice once', () => {
   const { env, ws } = setup();
   statusLine(ws, env, 82);

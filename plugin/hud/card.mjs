@@ -129,7 +129,11 @@ function eighthCells(share, cells, color, round) {
 }
 
 const count = (done, total) => [bold(String(done)), s(`/${total}`, C.dim)];
-export const band = (pct, calm) => (pct >= 90 ? C.red : pct >= 70 ? C.yellow : calm);
+// `limit` is the auto-handoff percent when it is on (1..99): yellow from ten points under it, red from it.
+export const band = (pct, calm, limit = null) => {
+  const red = Number.isInteger(limit) && limit >= 1 && limit <= 99 ? limit : 90;
+  return pct >= red ? C.red : pct >= (red === limit ? limit - 10 : 70) ? C.yellow : calm;
+};
 
 // --- parts ------------------------------------------------------------------------------------------------------------
 
@@ -337,7 +341,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
 
   // The bottom edge drops its parts from the end until they fit; context stays to the last. The card shows no version;
   // the one-row status line keeps it in its pill.
-  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : p.tone === 'amber' ? C.amber : C.text, p.tone === 'amber' ? { b: true } : {})] : [bold(p.text, band(p.pct, accent)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent), round)] : [])]), ...(p.after ? [s(` ${p.after}`, p.afterTone === 'amber' ? C.amber : C.dim)] : [])]);
+  const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : p.tone === 'amber' ? C.amber : C.text, p.tone === 'amber' ? { b: true } : {})] : [bold(p.text, band(p.pct, accent, p.limit)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent, p.limit), round)] : [])]), ...(p.after ? [s(` ${p.after}`, p.afterTone === 'amber' ? C.amber : C.dim)] : [])]);
   const keep = parts.map((_, i) => i);
   const joined = () => keep.flatMap((i, k) => [...(k ? [s(' · ', C.dim)] : []), ...parts[i]]);
   const tail = [];
