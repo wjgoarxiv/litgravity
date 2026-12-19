@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { PLUGIN, ROOT, basePayload, injected, runHook, sandbox, turn, workspace } from './helpers.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 import { charterHash, ingestParks, newRun } from '../plugin/hooks/lib/autopilot.mjs';
-import { AUTONOMY_MODES, armRun, readAutonomy } from '../plugin/hooks/lib/zero-touch.mjs';
+import { AUTONOMY_MODES, armRun, readAutonomy, refusedRule } from '../plugin/hooks/lib/zero-touch.mjs';
 import { restoreSnapshot, takeSnapshot } from '../plugin/hooks/lib/run-snapshot.mjs';
 import { inbox } from '../lib/inbox.mjs';
 import { proposeGoal } from '../plugin/hooks/lib/goal.mjs';
@@ -239,6 +239,26 @@ test(`refuses ${DANGEROUS.length} dangerous parked commands into skipped_steps a
   const unrefused = DANGEROUS.filter((command) => !run.skipped_steps.some((s) => s.command === command) && !/TOKEN=/u.test(command));
   assert.deepEqual(unrefused, []);
   assert.ok(notes.every((n) => /did not run \(/u.test(n)), 'each note says it did not run and names the rule');
+});
+
+test('9.196: a copy, move or install into the home folder is refused even when that home sits in a temp folder; a workspace inside that home still runs its own copies', () => {
+  const home = mkdtempSync(join('/tmp', 'litgravity-zt-home-'));
+  const ws = project();
+  const { payload } = readerRun(ws);
+  const ctx = stepContext(ws.dir, ws.dir);
+  const refuse = (command, workspace = ws.dir, context = ctx) => refusedRule(command, workspace, context, null, { workspaces: [workspace], home });
+  for (const command of ['cp src/app.py ~/app.py', 'mv src/app.py ~/app.py', 'cp -r src ~/src-copy', 'install -m 644 src/app.py ~/app.py', `cp src/app.py ${home}/app.py`, 'cp src/app.py $HOME/app.py', 'cp src/app.py ${HOME}/app.py']) {
+    assert.match(refuse(command) ?? '', SKIPPED_RULE, command);
+  }
+  // A workspace that lives under the home keeps working inside itself.
+  const inner = join(home, 'proj');
+  mkdirSync(join(inner, 'src'), { recursive: true });
+  mkdirSync(join(inner, 'build'), { recursive: true });
+  writeFileSync(join(inner, 'src', 'app.py'), 'x = 1\n');
+  const innerCtx = stepContext(inner, inner);
+  assert.equal(refuse('cp src/app.py build/app.py', inner, innerCtx), null);
+  assert.match(refuse('cp src/app.py ~/app.py', inner, innerCtx) ?? '', SKIPPED_RULE);
+  assert.ok(payload);
 });
 
 test(`answers "run it yourself" to ${HARMLESS.length} harmless dev commands: nothing parked, nothing skipped`, () => {

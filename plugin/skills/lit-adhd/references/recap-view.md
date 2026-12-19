@@ -6,11 +6,26 @@ The recap view answers the question a returning user asks about one conversation
 
 | Typed | What runs |
 | --- | --- |
-| `lit adhd recap` | `rewind.mjs --brief --recap --session <this conversation>` |
-| `lit adhd recap 3f9c2a1b` (an id or its first eight characters) | the same with `--of 3f9c2a1b` |
+| `lit adhd recap` | `rewind.mjs --brief --recap --format md --session <this conversation>`: the journey map |
+| `lit adhd recap 3f9c2a1b` (an id or its first eight characters) | `rewind.mjs --brief --recap --of 3f9c2a1b`: that conversation's card |
 | `lit recap`, `lit status`, `litrecap`, `/litgravity:lit-recap` | the same view; the activation note adds the moved line, and the reply opens with `lit-recap moved into lit-adhd: this is its recap view.` |
 
-The collector prints a `## 🧾 Recap` heading and that conversation's card: what it was asked, what it wrote and committed, its gauge or the known facts, and what is next for it. When it finds no record of the conversation it says so and points at `lit adhd`. Print it as drawn, exactly like the verdict card.
+## The journey map
+
+`lit adhd recap` with no conversation named draws one map of the folder, in five sections. Code reads the records and draws the text, so the reply only prints it. `--format md` (what the activation note passes) gives GitHub markdown for the chat; the terminal form is the same map in boxes.
+
+1. **Header and one line.** The `# ` title of `HANDOFF.md` (date stripped), then counts of finished plans, plans only `IMPOSSIBLE:` rows keep open (◐) and what waits on the user.
+2. **① The route.** `✓━●┄○┄★`: plans with every row ticked, oldest first (eight at most), then what runs now, then the open plan changed most recently, ending at the north star. A dated list under it gives each plan's ticked rows and a bar. A plan's name is its `# ` title (without ` — Work Plan` and a leading date); with `--lang ko` a `Summary-ko:` line in its first 40 lines names it. A plan whose `Status:` line says dropped, abandoned, superseded or cancelled is not open work: it appears in one `dropped` line only.
+3. **② Running now.** This conversation's route and stage, other active conversations, start-work runs, the lanes of the HANDOFF table (`Report` column: only whether the file exists) and a cancelled run.
+4. **③ Waiting on the user.** Unpushed commits of this folder's worktrees and of the `.worktrees/<dir>` folders HANDOFF names (a count from `git rev-list`, never `git status`), steps a run parked, conversations that asked a question, HANDOFF "Ask" steps, and a cancelled run that nothing ended after. A push, publish or release is only ever a question here.
+5. **④ To the north star.** The plan a HANDOFF `north-star: plans/<file>.md` line names, else the newest plan with a north-star heading: its first table gives each measure and bar, `row N` names the plan row that measures it, and a ticked row is a pass. A bar with no named or found row makes the count unknown, so no gauge is drawn. The roadmap bar sums the rows of the open plans.
+6. **⑤ One next step.** The collector's own ladder first (`lit continue`, `go`, `lit start`), then the first open HANDOFF "Next" item, skipping one whose lane reports all exist.
+
+The footer names every source that could not be read. Width: 100 columns or more draws the full map, anything narrower a vertical route; display width counts Hangul and emoji-presentation glyphs such as ⏳ as two columns. Colour only on a terminal with `NO_COLOR` unset (truecolor when the terminal says so, else 256 colours); `--glyphs ascii`, or a locale that is not UTF-8, draws boxes and marks in ASCII at the same widths.
+
+## One conversation's card
+
+With `--of`, the collector prints a `## 🧾 Recap` heading and that conversation's card: what it was asked, what it wrote and committed, its gauge or the known facts, and what is next for it. When it finds no record of the conversation it says so and points at `lit adhd`. Print it as drawn, exactly like the verdict card.
 
 ## A fuller recap, read-only
 

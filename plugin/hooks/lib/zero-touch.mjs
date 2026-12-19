@@ -360,8 +360,12 @@ export function refusedRule(command, cwd, ctx, charter, { workspaces = [ctx.work
   const roots = [...new Set(workspaces.flatMap((w) => [resolve(w), realOf(w)]))];
   const temp = [...new Set(['/tmp', '/private/tmp', tmpdir(), realOf(tmpdir())])];
   // The temp folders are writable, except the siblings of a workspace that itself sits in one.
+  // The home folder is never scratch, even when it sits inside a temp folder (HOME=/tmp/x in a sandbox or container):
+  // a copy, move or install into it from outside the workspace is refused. A home that is a temp folder itself, or holds
+  // one, cannot be told from scratch and keeps the temp rule.
+  const homes = [...new Set([resolve(home), realOf(home)])].filter((h) => !temp.some((t) => withinRoot(h, t)));
   const writableAt = (path) => roots.some((root) => withinRoot(root, path))
-    || (temp.some((root) => withinRoot(root, path)) && !roots.some((root) => withinRoot(dirname(root), path)));
+    || (!homes.some((h) => withinRoot(h, path)) && temp.some((root) => withinRoot(root, path)) && !roots.some((root) => withinRoot(dirname(root), path)));
   const reasonOf = (path) => protectedReason(path, ctx, { writing: true });
   const stateTop = roots.map((r) => join(r, '.litgravity'));
   const stores = roots.map((r) => join(r, SNAPSHOT_STORE));

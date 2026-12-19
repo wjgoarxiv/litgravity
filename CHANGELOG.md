@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.4 — 2026-12-19
+
+- `lit adhd recap` now draws a journey map of the folder. Finished plans sit on one route in date order, then what runs now, then the next plan, ending at the north star. Under the route: what runs now, what waits on you (unpushed commits, parked steps, HANDOFF asks, a cancelled run), how far the north star is (read from a plan's own table, and left unknown when a bar names no measuring row), and one next step. It reads plans, `HANDOFF.md` and the start-work run files, names what it could not read, and invents nothing. English or Korean, 100 columns degrading to a vertical route at 60, colour only on a terminal, ASCII with `--glyphs ascii`, and markdown for chat with `--format md`. A plan with a `Summary-ko:` line is named by it in Korean, and a plan marked `Status: dropped` no longer counts as open. `lit adhd recap <session>` still shows one conversation.
+- The status card pill shows the plugin version on a card 80 columns wide or more. The one-row mark and the fallback mark leave the version out, instead of printing `vunknown`, when the manifest does not read as a version.
+- A copy, move or install into the home folder is refused during a zero-touch run even when that home sits inside a temp folder.
+- Emoji such as ⏳ and ✅ count as two columns when lit adhd lays out a line.
+
 ## 1.1.3 — 2026-12-19
 
 - Extensions now install from one y/N answer. When a prompt needs a moved skill, the agent asks once and installs it on a yes. In a terminal, `extensions install`, `update` and `remove` ask `Install now? [y/N]` (or the matching question) instead of needing a flag. At the end of `install`, LitGravity offers the extension pack once and remembers a No, so it does not ask again.

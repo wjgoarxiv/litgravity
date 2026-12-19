@@ -39,7 +39,7 @@ export const SKILL_ROUTES = [
   { id: 'autoresearch', when: 'a budgeted experiment loop against a metric' },
   { id: 'structural-search', when: 'find or rewrite code by syntax shape' },
   { id: 'browser-drive', when: 'the answer only exists inside a running web page' },
-  { id: 'lit-adhd', when: 'what to do now across sessions, as a short verdict card; `detail` shows the board, `recap` one conversation' },
+  { id: 'lit-adhd', when: 'what to do now across sessions, as a short verdict card; `detail` shows the board, `recap` the journey map' },
   { id: 'lit-team', when: 'two or more child agents behind one durable team packet' },
   { id: 'autoconference', when: 'a budgeted research conference: parallel researchers, review, synthesis' },
   { id: 'rules', when: 'which rules, AGENTS.md files and skills agy loads, and in what order' },

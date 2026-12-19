@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PLUGIN, ROOT, collect, sandbox } from './helpers.mjs';
-import { stateRoot } from '../plugin/hooks/lib/common.mjs';
+import { pluginVersion, stateRoot } from '../plugin/hooks/lib/common.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { STATES, scene } from './hud-states.mjs';
 import { doctor } from '../lib/doctor.mjs';
@@ -106,14 +106,16 @@ test('D-HUD3 the LIT badge appears once per row, and once per card, in every dep
   }
 });
 
-test('the one row keeps the version while a route runs wherever there is room for it; the card shows none', () => {
+test('the one row keeps the version while a route runs wherever there is room for it; the card pill shows it too', () => {
   for (const name of ['working', 'ignited', 'plan', 'review', 'team', 'turn', 'lanes']) {
     const s = scene(name);
     for (const depth of ['truecolor', '256']) {
       const row = strip(s.draw(200, { rows: 12, env: DEPTHS[depth] }));
       assert.match(row, /LIT v\d+\.\d+\.\d+/, `${name} ${depth}: ${row}`);
     }
-    assert.doesNotMatch(strip(s.draw(130, { rows: 40, env: C256 })), /\bv\d+\.\d+\.\d+/, `${name}: the card shows no version`);
+    const card = strip(s.draw(160, { rows: 40, env: C256 })).split('\n');
+    assert.ok(card[0].includes(`LIT v${pluginVersion()}`), `${name}: the card pill shows the version: ${card[0]}`);
+    assert.doesNotMatch(strip(s.draw(60, { rows: 40, env: C256 })).split('\n')[0], /\bv\d+\.\d+/, `${name}: the narrowest card keeps only the mark`);
   }
 });
 

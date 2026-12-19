@@ -126,7 +126,8 @@ export function activation(hit, conversationId, kind = 'ignite', { loopGoal } = 
   if (MOVED_SKILLS[hit.route]) lines.push(movedNote(hit.route));
   // `go` reads the step the brief offered for this conversation, so the collector needs its id.
   if (hit.route === 'lit-adhd' && id) {
-    const mode = hit.recap ? ` --recap${hit.recapOf ? ` --of ${hit.recapOf}` : ''}${hit.recapMoved ? ' --moved' : ''}` : hit.detail ? ' --detail' : '';
+    // A recap with no conversation named is the journey map; as chat text it is markdown the reply prints exactly.
+    const mode = hit.recap ? ` --recap${hit.recapOf ? ` --of ${hit.recapOf}` : ''}${hit.recapMoved ? ' --moved' : ''}${hit.recapOf ? '' : ' --format md'}` : hit.detail ? ' --detail' : '';
     lines.push(`Run the collector for this conversation: node ${dirname(skillPath('lit-adhd'))}/scripts/rewind.mjs --brief --lang ${hit.lang === 'en' ? 'en' : 'ko'} --session ${id}${mode}`);
   }
   if (hit.route === 'lit-adhd' && hit.recapMoved) lines.push('lit-recap moved into lit-adhd: this is its recap view (`lit adhd recap [conversation]`). The collector prints that note as the first line of the recap view; put its output right after the ignition line, unchanged, with nothing before the note.');

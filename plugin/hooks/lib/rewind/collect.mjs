@@ -6,12 +6,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
 import { planRows } from '../continuation.mjs';
 import { sessionPath, stateRoot } from '../common.mjs';
+import { colorDepth } from '../../../hud/render.mjs';
 import { aggregateProgress, clipToWidth, progressOf } from './gauge.mjs';
 import { renderBrief } from './brief.mjs';
+import { buildJourney, droppedStatusOf, parseHandoffJourney, parseNorthStar, parseTaskRows, renderJourney, renderJourneyMarkdown, summaryKoOf } from './journey.mjs';
 import { buildBoard, renderBoard } from './board.mjs';
 import { chooseNextStep, writeNextStep } from './next-step.mjs';
 import { makeRedactor } from './redact.mjs';
@@ -78,7 +80,8 @@ const worktreesOf = (cwd, exec) => {
 };
 
 // A plan scaffold nobody filled in: a row still holding a `<placeholder>`, or every row the same.
-const isTemplate = (rows) => rows.some((r) => /<[^<>]{1,40}>/u.test(r.title)) || (rows.length > 1 && new Set(rows.map((r) => r.title.trim())).size === 1);
+// A `<version>` inside inline code is the plan's own text, not a placeholder.
+const isTemplate = (rows) => rows.some((r) => /<[^<>]{1,40}>/u.test(r.title.replace(/`[^`]*`/gu, ''))) || (rows.length > 1 && new Set(rows.map((r) => r.title.trim())).size === 1);
 
 // `skipped.count` grows by one per Markdown file under plans/ that is no plan: unreadable, without task rows, an
 // unfilled scaffold, or a name with a control character.
@@ -101,8 +104,19 @@ const plansIn = (root, budget, redact, local, skipped) => {
     let mtime = null;
     try { mtime = statSync(join(root, 'plans', e.name)).mtimeMs; } catch { /* skip */ }
     const heading = /^# +(.+)$/mu.exec(text)?.[1]?.trim();
+    const taskRows = parseTaskRows(text);
+    // Only rows marked `IMPOSSIBLE:` left open: nothing the user can answer moves this plan.
+    const impossibleOnly = open.length > 0 && open.every((r) => taskRows.find((t) => t.id === r.id)?.impossible);
+    const impossible = impossibleOnly ? taskRows.find((t) => t.id === open[0].id).impossible : null;
+    const summaryKo = summaryKoOf(text);
+    const dropped = droppedStatusOf(text);
+    const northStar = parseNorthStar(text, taskRows);
     return [{
       worktree: redact(root), plan: `plans/${e.name}`, local,
+      summaryKo: summaryKo ? clipToWidth(redact(summaryKo), NAME_MAX) : null,
+      ...(dropped ? { dropped } : {}),
+      ...(impossibleOnly ? { impossibleOnly, impossible: clipToWidth(redact(impossible), NAME_MAX) } : {}),
+      ...(northStar ? { northStar: redactNorthStar(northStar, redact) } : {}),
       title: heading ? clipToWidth(redact(heading), NAME_MAX) : null,
       rows: rows.map((r) => ({ checked: r.done, title: clipToWidth(redact(r.title), NAME_MAX) })),
       current: open.length ? clipToWidth(redact(open[0].title), NAME_MAX) : null,
@@ -112,6 +126,12 @@ const plansIn = (root, budget, redact, local, skipped) => {
     }];
   });
 };
+
+const redactNorthStar = (star, redact) => ({
+  heading: clipToWidth(redact(star.heading), NAME_MAX),
+  measures: star.measures.map((m) => ({ ...m, name: clipToWidth(redact(m.name), 40), bar: clipToWidth(redact(m.bar), 40) })),
+  notes: star.notes.map((n) => ({ ...n, text: clipToWidth(redact(n.text), 60) })),
+});
 
 const litgoalOf = (root, budget, redact) => {
   const goals = readJson(join(root, '.litgravity', 'goals', 'active.json'), budget);
@@ -274,6 +294,71 @@ const stacksOf = (stateDir, budget, redact) => {
   });
 };
 
+// The start-work run files of one state folder (`<conversation>.run.json`): which plan, whether it still runs, how many
+// steps it parked, and when it ended (the cancel's own time, else the file's, for a run that finished).
+const runsOf = (stateDir, budget) => (entries(stateDir) ?? []).filter((e) => e.isFile() && e.name.endsWith('.run.json')).flatMap((e) => {
+  const run = readJson(join(stateDir, e.name), budget);
+  if (!run || typeof run.plan !== 'string' || /[\p{Cc}\p{Cf}]/u.test(run.plan)) return [];
+  let changed = null;
+  try { changed = statSync(join(stateDir, e.name)).mtimeMs; } catch { /* unreadable: no end time */ }
+  const cancelledAt = Date.parse(run.cancelled?.at);
+  return [{
+    plan: `plans/${basename(run.plan)}`,
+    running: run.completed !== true,
+    parked: Array.isArray(run.parked) ? run.parked.length : 0,
+    cancelledAt: Number.isFinite(cancelledAt) ? cancelledAt : null,
+    endedAt: Number.isFinite(cancelledAt) ? cancelledAt : run.completed === true ? changed : null,
+  }];
+});
+
+// Commits a worktree holds that its upstream does not, read without taking git's index lock.
+const aheadOf = (tree, exec) => {
+  try {
+    const n = Number.parseInt(exec('git', ['rev-list', '--count', '@{upstream}..HEAD'], { cwd: tree, timeout: GIT_TIMEOUT_MS }).trim(), 10);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+};
+
+// Unpushed commits: every git worktree read above, plus each worktree folder the HANDOFF names (`.worktrees/<dir>` holding
+// its own `.git`), so a folder that is no repository itself still sees its lanes' commits.
+const WORKTREE_MENTION = /(?<![A-Za-z0-9_/-])(\.?worktrees\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,79})/gu;
+const PUSH_MENTIONS_MAX = 24;
+const pushesOf = (start, repo, handoffText, exec, redact) => {
+  const seen = new Set();
+  const out = [];
+  for (const item of repo) {
+    const name = basename(String(item.worktree));
+    seen.add(name);
+    if (item.unpushed > 0) out.push({ name, ahead: item.unpushed });
+  }
+  const mentions = handoffText ? [...new Set([...handoffText.matchAll(WORKTREE_MENTION)].map((m) => m[1].replace(/\.+$/u, '')))].slice(0, PUSH_MENTIONS_MAX) : [];
+  for (const mention of mentions) {
+    const tree = join(start, mention);
+    const name = clipToWidth(redact(basename(tree)), 40);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    try { lstatSync(join(tree, '.git')); } catch { continue; }
+    const ahead = aheadOf(tree, exec);
+    if (ahead > 0) out.push({ name, ahead });
+  }
+  return out;
+};
+
+// The HANDOFF parts the journey reads, redacted; a lane's report is only checked for existence.
+const reportExists = (path) => {
+  try { return lstatSync(path).isFile(); } catch { return false; }
+};
+const redactHandoff = (handoff, redact, start, home) => ({
+  title: handoff.title ? clipToWidth(redact(handoff.title), 160) : null,
+  steps: handoff.steps.map((step) => ({ ...step, text: clipToWidth(redact(step.text), 160) })),
+  lanes: handoff.lanes.map((lane) => {
+    const path = lane.report ? (lane.report.startsWith('~/') ? join(home, lane.report.slice(2)) : isAbsolute(lane.report) ? lane.report : join(start, lane.report)) : null;
+    return { id: clipToWidth(redact(lane.id), 8), work: clipToWidth(redact(lane.work), 40), report: path ? reportExists(path) : null };
+  }),
+});
+
 const known = (list) => (list === null ? 'unknown' : 'ok');
 const statusRank = { 'waiting-on-user': 0, active: 1, idle: 2, done: 3, ended: 4, unknown: 5 };
 
@@ -372,10 +457,10 @@ export const collectRewind = ({
   // Plans changed inside the window, this folder's first, newest first; a plan nobody touched lately is history,
   // and so is a finished plan of another folder. This folder's finished plans count as done.
   const recent = (p) => p.mtime !== null && now - p.mtime <= sinceMs && (p.local || !p.finished);
-  const orderedPlans = (plans ?? []).filter(recent).sort((a, b) => Number(b.local) - Number(a.local) || (b.mtime ?? 0) - (a.mtime ?? 0));
+  const orderedPlans = (plans ?? []).filter((p) => recent(p) && !p.dropped).sort((a, b) => Number(b.local) - Number(a.local) || (b.mtime ?? 0) - (a.mtime ?? 0));
   const shownPlans = orderedPlans.slice(0, PLAN_LIMIT);
   // Open plans nobody touched for a week, the longest-forgotten first: a reminder to resume or drop each.
-  const stale = (plans ?? []).filter((p) => !p.finished && p.mtime !== null && now - p.mtime >= STALE_MS)
+  const stale = (plans ?? []).filter((p) => !p.finished && !p.dropped && p.mtime !== null && now - p.mtime >= STALE_MS)
     .sort((a, b) => a.mtime - b.mtime).slice(0, STALE_LIMIT)
     .map((p) => ({ worktree: p.worktree, plan: p.plan, title: p.title, local: p.local, days: Math.floor((now - p.mtime) / 86_400_000) }));
   const localGoals = (litgoal ?? []).filter((g) => g.local);
@@ -439,6 +524,33 @@ export const collectRewind = ({
   for (const f of data.workflows) delete f.sessionId;
   for (const w of data.startWork) delete w.sessionId;
   data.board = buildBoard(data);
+
+  // The journey (`lit adhd recap`): this folder's plans changed inside the window, its start-work run files, its HANDOFF
+  // and the north star a plan's own table or a HANDOFF `north-star:` line names.
+  const local = (plans ?? []).filter((p) => p.local && p.mtime !== null && now - p.mtime <= sinceMs);
+  const handoffText = readSmallFile(join(start, 'HANDOFF.md'), budget);
+  const handoffJourney = handoffText === null ? null : parseHandoffJourney(handoffText);
+  const starPlans = (plans ?? []).filter((p) => p.local && p.northStar);
+  const pointed = handoffJourney?.northStarPointer ? starPlans.find((p) => p.plan === handoffJourney.northStarPointer) : null;
+  const starPlan = pointed ?? [...starPlans].sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))[0] ?? null;
+  const runs = stateDirs.filter(({ root }) => resolve(root) === start).flatMap(({ dir }) => runsOf(dir, budget));
+  // A run that ended after a cancel means the user moved on: only the last run to end can ask to start again.
+  const lastEnd = Math.max(0, ...runs.map((r) => r.endedAt ?? 0));
+  const parked = new Map();
+  for (const r of runs.filter((x) => x.running && x.parked)) parked.set(r.plan, (parked.get(r.plan) ?? 0) + r.parked);
+  data.journey = buildJourney(data, {
+    folder: redact(basename(start)),
+    now,
+    sinceMs,
+    plans: local,
+    handoff: handoffJourney ? redactHandoff(handoffJourney, redact, start, home) : null,
+    handoffChangedMs: (() => { try { return statSync(join(start, 'HANDOFF.md')).mtimeMs; } catch { return null; } })(),
+    northStar: starPlan ? { plan: starPlan.plan, title: starPlan.title, ...starPlan.northStar } : null,
+    cancelled: runs.filter((r) => r.cancelledAt !== null && r.cancelledAt === lastEnd && now - r.cancelledAt <= sinceMs).map((r) => ({ plan: r.plan, atMs: r.cancelledAt })),
+    parked,
+    pushes: pushesOf(start, repo, handoffText, exec, redact),
+  });
+  for (const p of plans ?? []) delete p.northStar;
   return data;
 };
 
@@ -480,8 +592,8 @@ const writeCursor = (path, value) => {
   } catch { /* a card without a cursor shows "first look" next time */ }
 };
 
-// The recap view (`lit adhd recap [conversation]`, and the old `lit recap`): one conversation's own card, this one by
-// default, with the plan and goal it touched. Read-only, and the cursor is left alone.
+// The conversation recap (`lit adhd recap <conversation>`, `--of`): that conversation's own card with the plan and goal
+// it touched. With no conversation named the recap is the journey map (journey.mjs). Read-only, and the cursor is left alone.
 export const RECAP_MOVED_NOTE = 'lit-recap moved into lit-adhd: this is its recap view.';
 const isOpen = (p) => p.progress?.total !== null && p.progress?.total !== undefined && p.progress.done < p.progress.total;
 const runFinished = (plan, plans) => {
@@ -510,8 +622,10 @@ export const runRewindCli = (args, cwd = process.cwd(), { env = process.env, std
   let recapOf = null;
   let moved = false;
   let lang = 'ko';
-  let width = Math.min(Number(stdout.columns) || 72, 72);
-  const usage = 'Usage: rewind.mjs [--brief|--json] [--detail] [--recap [--of <conversation>] [--moved]] [--lang ko|en] [--en] [--here] [--since 7d] [--max 12] [--session <id>] [--width N]';
+  let format = 'text';
+  let glyphs = null;
+  let asked = null;
+  const usage = 'Usage: rewind.mjs [--brief|--json] [--detail] [--recap [--of <conversation>] [--moved] [--format md|text] [--glyphs ascii|unicode]] [--lang ko|en] [--en] [--here] [--since 7d] [--max 12] [--session <id>] [--width N]';
   if (args.some((a) => a === '--help' || a === '-h')) {
     stdout.write(`${usage}\n`);
     return 0;
@@ -530,12 +644,16 @@ export const runRewindCli = (args, cwd = process.cwd(), { env = process.env, std
     else if (arg === '--since' && parseSince(args[i + 1])) options.since = args[++i];
     else if (arg === '--max' && /^\d{1,2}$/u.test(args[i + 1] ?? '')) options.max = Number(args[++i]);
     else if (arg === '--session' && /^[A-Za-z0-9._:-]{1,160}$/u.test(args[i + 1] ?? '')) options.sessionId = args[++i];
-    else if (arg === '--width' && /^\d{2,3}$/u.test(args[i + 1] ?? '')) width = Number(args[++i]);
+    else if (arg === '--width' && /^\d{2,3}$/u.test(args[i + 1] ?? '')) asked = Number(args[++i]);
+    else if (arg === '--format' && ['md', 'text'].includes(args[i + 1])) format = args[++i];
+    else if (arg === '--glyphs' && ['ascii', 'unicode'].includes(args[i + 1])) glyphs = args[++i];
     else {
       stderr.write(`rewind: unknown argument ${JSON.stringify(basename(String(arg)))}. ${usage}\n`);
       return 64;
     }
   }
+  // The old views stay at 72 columns or less; the journey map reads the terminal's width, then COLUMNS, and draws 100.
+  const width = asked ?? Math.min(Number(stdout.columns) || 72, 72);
   const data = collectRewind(options);
   const cursorFile = cursorPath(cwd, env);
   const cursor = readCursor(cursorFile);
@@ -545,8 +663,28 @@ export const runRewindCli = (args, cwd = process.cwd(), { env = process.env, std
     stdout.write(`${JSON.stringify(data, null, 2)}\n`);
     return 0;
   }
-  if (recap) {
+  if (recap && recapOf) {
     stdout.write(renderRecap(data, { lang, width, of: recapOf, moved }));
+    return 0;
+  }
+  if (recap) {
+    // `lit adhd recap`: the journey map, as markdown for a chat reply (`--format md`) or as text. Text gets the LIT colours
+    // only on a terminal that allows them (NO_COLOR, TERM=dumb, a locale that is not UTF-8 draw none), truecolor when the
+    // terminal says so, and ASCII glyphs with `--glyphs ascii` or a locale that is not UTF-8.
+    stdout.write(moved ? `${RECAP_MOVED_NOTE}\n` : '');
+    if (format === 'md') {
+      stdout.write(renderJourneyMarkdown(data.journey, { lang }));
+      return 0;
+    }
+    const depth = colorDepth(env);
+    const locale = env.LC_ALL || env.LC_CTYPE || env.LANG || '';
+    stdout.write(renderJourney(data.journey, {
+      lang,
+      width: asked ?? (Number(stdout.columns) || Number.parseInt(env.COLUMNS ?? '', 10) || 100),
+      color: Boolean(stdout.isTTY) && depth !== 'plain',
+      depth: depth === 'truecolor' ? 'truecolor' : '256',
+      glyphs: glyphs ?? (locale && !/utf-?8/iu.test(locale) ? 'ascii' : 'unicode'),
+    }));
     return 0;
   }
   if (detail) {

@@ -1340,7 +1340,8 @@ function pathWords(command, cwd, home) {
       const at = segment.findIndex((word, index) => index > 0 && !word.startsWith('-'));
       if (at !== -1) given = segment.filter((_, index) => index !== at);
     }
-    const tokens = given.flatMap((word) => word.split(/[\s'"=,:<>{}[\]@]+/u)).filter(Boolean);
+    // `${HOME}` is spelled `$HOME` first, so the brace split below does not cut the home folder out of the path.
+    const tokens = given.flatMap((word) => word.replace(/\$\{HOME\}/gu, '$HOME').split(/[\s'"=,:<>{}[\]@]+/u)).filter(Boolean);
     // A glob keeps its brackets whole, so a class that spells a dot still names the secret files it can match.
     for (const word of given.slice(1)) if (/[*?[]/u.test(word) && !word.startsWith('-')) reads.push(resolveWord(word));
     if (tokens[0] === 'cd') here = resolve(here, expandHome(tokens[1] ?? '~', home));

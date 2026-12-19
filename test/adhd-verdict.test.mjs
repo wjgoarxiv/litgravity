@@ -76,12 +76,15 @@ test('the CLI draws the card by default and moves the per-user cursor; detail an
   runRewindCli(['--brief', '--here', '--en'], cwd, io);
   assert.match(out, /^Since \d{2}:\d{2}: nothing changed/);
   out = '';
-  runRewindCli(['--brief', '--here', '--recap'], cwd, io);
+  runRewindCli(['--brief', '--here', '--recap', '--of', 'ffffffff'], cwd, io);
   assert.match(out, /^## 🧾 리캡\n기록 없음/);
   out = '';
-  runRewindCli(['--brief', '--here', '--recap', '--moved'], cwd, io);
+  runRewindCli(['--brief', '--here', '--recap', '--of', 'ffffffff', '--moved'], cwd, io);
   assert.equal(out.split('\n')[0], 'lit-recap moved into lit-adhd: this is its recap view.', 'the moved note is the first line of the recap view');
   assert.match(out, /^[^\n]+\n## 🧾 리캡\n/);
+  out = '';
+  runRewindCli(['--brief', '--here', '--recap', '--moved', '--format', 'md'], cwd, io);
+  assert.match(out, /^lit-recap moved into lit-adhd: this is its recap view\.\n## 🔥 LIT · lit adhd/, 'a recap with no conversation named is the journey map');
 });
 
 test('lit-recap is gone as a skill; its names open the recap view of lit-adhd with the moved note', () => {
@@ -101,7 +104,7 @@ test('lit-recap is gone as a skill; its names open the recap view of lit-adhd wi
   const ws = workspace();
   const text = injected(turn(ws, env, 'lit recap', 0));
   assert.match(text, /LIT IGNITED · lit-adhd/);
-  assert.match(text, /rewind\.mjs --brief --lang ko --session conv-test-0001 --recap --moved$/m);
+  assert.match(text, /rewind\.mjs --brief --lang ko --session conv-test-0001 --recap --moved --format md$/m);
   assert.match(text, /lit-recap moved into lit-adhd: this is its recap view/);
   const skill = readFileSync(join(PLUGIN, 'skills', 'lit-adhd', 'SKILL.md'), 'utf8');
   assert.match(skill, /lit-recap moved into lit-adhd: this is its recap view\./);

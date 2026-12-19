@@ -167,6 +167,12 @@ function cellWidth(cp) {
   return 1;
 }
 
+/** The manifest version when it reads as one, else null: 'unknown' and other odd strings never print as `vunknown`. */
+function shownVersion() {
+  const loaded = pluginVersion();
+  return /^\d[\w.+-]{0,23}$/.test(loaded) ? loaded : null;
+}
+
 export function visibleWidth(text) {
   let w = 0;
   for (const ch of String(text).replace(ANSI, '')) w += cellWidth(ch.codePointAt(0));
@@ -747,8 +753,9 @@ function segments(input, ctx) {
   const { g, now, env } = ctx;
   const segs = [];
   const sp = (t, role = 'accent', extra = {}) => ({ t, role, ...extra });
-  const version = pluginVersion();
-  segs.push({ id: 'brand', prio: 0, keep: true, forms: [[{ brand: `[${g.fire}LIT v${version}]` }], [{ brand: `[${g.fire}LIT]` }]] });
+  const version = shownVersion();
+  const bare = [{ brand: `[${g.fire}LIT]` }];
+  segs.push({ id: 'brand', prio: 0, keep: true, forms: version ? [[{ brand: `[${g.fire}LIT v${version}]` }], bare] : [bare] });
 
   const model = modelOf(input);
   if (model) {
@@ -1433,9 +1440,10 @@ function cardModel(input, ctx) {
 
   const club = Boolean(readInvite(env)) && readSetting('club', env) !== 'off';
   const restartVersion = installedNewerVersion(env, wsDir);
+  const version = shownVersion(); // 'unknown' or anything odd: the pill keeps the mark alone
 
   return {
-    look, route: r, word, map, task, threads, lanes, lanesWord, notes, edge, club, restartVersion,
+    look, route: r, word, map, task, threads, lanes, lanesWord, notes, edge, club, restartVersion, version,
     accentRgb: accentRgbOf(env),
     crumb: r ? tame(r).slice(0, 32) : 'ready',
     crumbTail: [
@@ -1492,7 +1500,8 @@ export function renderStatus(input, opts = {}) {
 export function fallbackLine(env = process.env) {
   let version = '';
   try {
-    version = ` v${pluginVersion()}`;
+    const shown = shownVersion();
+    version = shown ? ` v${shown}` : '';
   } catch {
     // keep the bare mark
   }

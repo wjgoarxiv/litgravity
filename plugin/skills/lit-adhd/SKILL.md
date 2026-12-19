@@ -1,6 +1,6 @@
 ---
 name: lit-adhd
-description: "What to do now across recent agy sessions, as a verdict card. `detail` shows the board, `recap` one conversation (was lit-recap). Alias: lit-rewind."
+description: "What to do now across recent agy sessions, as a verdict card. `detail` shows the board, `recap` the journey map (was lit-recap). Alias: lit-rewind."
 ---
 
 ## #contract.activation
@@ -24,7 +24,7 @@ verdicts: [PASS, FAIL, BLOCKED]
 ## #contract.inputs
 
 - The prompt and its options: `--here` (this folder only), `--since <7d|12h|30m>`, `--max <n>`, `--en`, the detail words (`detail`, `details`, `자세히`, `상세`) and the recap words (`recap`, `리캡`, an optional conversation id or its first eight characters).
-- `node <skill-root>/scripts/rewind.mjs --brief --lang <ko|en> --session <id> [--detail | --recap [--of <conversation>]] [--here] [--since …] [--max …]`, run once (`--json` instead of `--brief` for the raw records, with `verdict`, the structured `board` and the ready `boardText`). The activation note already appends `--detail` or `--recap` when the prompt asked for it. The collector reads agy transcripts, plan checkbox rows, litgoal goals, handoff headings, git state and workflow-stack files under a byte budget with links refused and secrets redacted.
+- `node <skill-root>/scripts/rewind.mjs --brief --lang <ko|en> --session <id> [--detail | --recap [--of <conversation>] [--format md] [--glyphs ascii]] [--here] [--since …] [--max …]`, run once (`--json` instead of `--brief` for the raw records, with `verdict`, the structured `board` and the ready `boardText`). The activation note already appends `--detail` or `--recap` when the prompt asked for it. The collector reads agy transcripts, plan checkbox rows, litgoal goals, handoff headings, git state and workflow-stack files under a byte budget with links refused and secrets redacted.
 - Nothing else for the card and the board. Do not open transcripts, `~/.gemini`, `goals/active.json` or workflow-stack files yourself. The recap view may go one step further, read-only, as `references/recap-view.md` describes.
 
 ## #contract.mode_matrix
@@ -35,7 +35,7 @@ verdicts: [PASS, FAIL, BLOCKED]
 | skill-load | You chose this skill on your own and read this file | The PostToolUse hook starts the lit-adhd route when you read this file or run the collector, so the status line turns to the rainbow; same procedure. A work route already running keeps its route. |
 | here | `--here`, `여기만`, `this folder only` | Pass `--here`; the card format stays the same. |
 | detail | `lit adhd detail`, `lit adhd 자세히`, `details`, `상세` | Pass `--detail` (the activation note does): the KPI board, then the per-session brief under it (`references/board-and-detail.md`). |
-| recap | `lit adhd recap [conversation]`, `lit recap`, `lit status`, `litrecap`, `/litgravity:lit-recap` | Pass `--recap` (and `--of <id>` when one was named). When the prompt used an old lit-recap name, the note adds `--moved` and the collector's first line is `lit-recap moved into lit-adhd: this is its recap view.`; print it right after the ignition line. |
+| recap | `lit adhd recap [conversation]`, `lit recap`, `lit status`, `litrecap`, `/litgravity:lit-recap` | Pass `--recap` and, with no conversation named, `--format md` (the activation note does): the journey map as markdown, printed exactly. `--of <id>` instead prints that one conversation's card. When the prompt used an old lit-recap name, the note adds `--moved` and the collector's first line is `lit-recap moved into lit-adhd: this is its recap view.`; print it right after the ignition line. |
 | degraded | The collector exits non-zero or is not found | Say `BLOCKED: lit-adhd collector unavailable (<reason>)` and stop. Never rebuild a card from memory. |
 
 ## #contract.procedure
@@ -69,7 +69,7 @@ The default is the **verdict card** (`plugin/hooks/lib/rewind/verdict.mjs`): abo
 
 The one action comes from a versioned rule table (`adhd-verdict.v1`), top rule first, never from the model's judgement: a conversation of this folder that asked the user something; this conversation's paused frame (`lit continue`); this conversation's running start-work (`go`); other conversations at work (wait); the single open plan with nothing running (`go`); uncommitted changes (`git status`); the next unticked plan row (`lit start <plan>`). Inputs are evidence-gated: a plan of this folder with every row ticked and a commit count as finished; a conversation that only says it is done never does. With nothing to do and every source read, the card says `지금 할 일 없음 — 확인한 기록 N개`; when something was not read, it says `판단 보류 — 못 읽은 기록이 있음` instead, never "nothing to do".
 
-The **detail view** (`--detail`) prints the KPI board (do this now, at a glance, milestones, done lately, still to do, don't forget) and the per-session brief under it, as before; `references/board-and-detail.md` describes both. The **recap view** (`--recap`) prints one conversation's card, this one by default; `references/recap-view.md` describes it and the read-only checks behind a fuller recap.
+The **detail view** (`--detail`) prints the KPI board (do this now, at a glance, milestones, done lately, still to do, don't forget) and the per-session brief under it, as before; `references/board-and-detail.md` describes both. The **recap view** (`--recap`) draws the journey map of this folder (finished plans on one route, what runs, what waits on the user, the north star, one next step; `references/recap-view.md`), and with `--of <conversation>` that one conversation's card; `references/recap-view.md` describes it and the read-only checks behind a fuller recap.
 
 Reader mode is the default conversational projection: the card is the result, so give it and nothing more. Keep collector metadata such as byte budgets, source maps and file paths internal unless the user asks; technical or audit detail appears only when the current request asks for it. A material failure, risk or uncertainty stays visible: the coverage line names every source that was not read.
 
@@ -201,7 +201,7 @@ agy cannot gate through PreToolUse prompts (the interactive `allow` behavior is 
 
 ## Recap view (what lit-recap became)
 
-The separate lit-recap skill is gone; its job is lit-adhd's recap view. `lit adhd recap` prints this conversation's card; `lit adhd recap <conversation>` prints another one's, by id or its first eight characters. `lit recap`, `lit status`, `litrecap` and `/litgravity:lit-recap` still work: they open the same view, and the reply's first line says `lit-recap moved into lit-adhd: this is its recap view.` For a fuller status answer (goal criteria, ledger blockers, evidence that went missing), `references/recap-view.md` lists the read-only reads and cross-checks, and the report's three opening lines.
+The separate lit-recap skill is gone; its job is lit-adhd's recap view. `lit adhd recap` prints the journey map of this folder as markdown (`--format md`): five sections, `① 지나온 길` to `⑤ 다음 한 걸음`, from plans, `HANDOFF.md`, the start-work run files and the north-star table of a plan, with a footer naming what could not be read. Print it exactly; it invents nothing, and a gauge it could not compute reads unknown. `lit adhd recap <conversation>` prints that conversation's card, by id or its first eight characters. `lit recap`, `lit status`, `litrecap` and `/litgravity:lit-recap` still work: they open the same view, and the reply's first line says `lit-recap moved into lit-adhd: this is its recap view.` For a fuller status answer (goal criteria, ledger blockers, evidence that went missing), `references/recap-view.md` lists the read-only reads and cross-checks, and the report's three opening lines.
 
 ## Stack behavior
 

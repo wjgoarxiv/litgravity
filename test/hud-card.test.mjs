@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { paths } from '../lib/paths.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN } from './helpers.mjs';
+import { pluginVersion } from '../plugin/hooks/lib/common.mjs';
 import { STATES, scene } from './hud-states.mjs';
 import { PILL_INK, PILL_STOPS, STAGE_STOPS, brandText, visibleWidth } from '../plugin/hud/render.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, contrast, gaugeCells } from '../plugin/hud/card.mjs';
@@ -15,19 +17,22 @@ import { SCENE_STEP_MS, paintScene } from '../plugin/hud/sunset.mjs';
 // square everywhere, the sunset in free cells only, and the one row everywhere the card does not belong.
 
 const NAMES = Object.keys(STATES);
+const VERSION = pluginVersion().replace(/\./g, '\\.');
 const strip = (s) => s.replace(/\u001b\[[0-9;]*m/g, '');
 const rowsOf = (out) => out.split('\n');
 const ART = /[▁▂▃▄▅▆▇█~]/;
 const noTmux = process.platform === 'win32' || spawnSync('tmux', ['-V']).status !== 0;
 
-test('every state is one card: a rounded frame, the mark, the state word, context on the bottom edge, and no version', () => {
+test('every state is one card: a rounded frame, the mark, the state word, context on the bottom edge, and the version in the pill where there is room', () => {
   const words = { ready: 'READY', idle: 'READY', signin: 'READY', ignited: 'GREEN', working: 'GREEN', lanes: 'GREEN', turn: 'YOUR TURN', done: 'DONE', plan: 'WORK', side: 'INTERVIEW', review: 'REVIEW', team: 'ACTIVE', rewind: 'REWIND', warning: 'GREEN', error: 'ERROR' };
   for (const name of NAMES) {
     for (const width of [60, 80, 100, 160]) {
       const rows = rowsOf(strip(scene(name).draw(width)));
-      assert.match(rows[0], new RegExp(`^╭─ .🔥 LIT. · .* ${words[name]} [●✦«] ─╮$`), `${name} ${width}: ${rows[0]}`);
+      assert.match(rows[0], new RegExp(`^╭─ .🔥 LIT( v${VERSION})?. · .* ${words[name]} [●✦«] ─╮$`), `${name} ${width}: ${rows[0]}`);
       assert.match(rows.at(-1), /^╰─ .*ctx \d+%.*─╯$/, `${name} ${width}`);
-      assert.doesNotMatch(rows.join('\n'), /\bv\d+\.\d+\.\d+/, `${name} ${width}: a card shows no version`);
+      if (width === 160) assert.ok(rows[0].includes(` v${pluginVersion()}`), `${name} ${width}: ${rows[0]}`);
+      if (width === 60) assert.ok(!/\bv\d+\.\d+/.test(rows[0]), `${name} ${width}: the narrowest card keeps only the mark`);
+      assert.doesNotMatch(rows.slice(1).join('\n'), /\bv\d+\.\d+\.\d+/, `${name} ${width}: the version is on the top edge only`);
       for (const row of rows.slice(1, -1)) assert.match(row, /^│ .* │$/, `${name} ${width}`);
     }
   }
@@ -351,4 +356,57 @@ test("the script draws the card from agy's terminal_width, prints nothing but th
   assert.equal(card.stderr, '');
   assert.ok(visibleWidth(rowsOf(card.stdout)[0]) === 100);
   for (const name of NAMES) assert.ok(Buffer.byteLength(scene(name).draw(200)) < 14_000, `${name}: ${Buffer.byteLength(scene(name).draw(200))}`);
+});
+
+test('the pill carries the manifest version on the top edge, beside the restart chip, and loses it first', () => {
+  const version = pluginVersion();
+  const s = scene('working');
+  const top = (width) => rowsOf(strip(s.draw(width, { rows: 40 })))[0];
+  assert.match(top(160), new RegExp(`^╭─ .🔥 LIT v${VERSION}. · `));
+  assert.ok(!top(60).includes(version), top(60));
+  // a newer install on disk adds the amber chip on the same edge: the version stays, both fit wide, the version goes first
+  const p = paths(s.env, s.ws);
+  mkdirSync(p.userPlugin, { recursive: true });
+  writeFileSync(join(p.userPlugin, 'plugin.json'), JSON.stringify({ name: 'litgravity', version: '9.9.9' }));
+  assert.match(top(160), new RegExp(`LIT v${VERSION}.*restart to 9\\.9\\.9`));
+  assert.ok(!top(100).includes(version) || top(100).includes('restart to 9.9.9'), top(100));
+  for (const width of [60, 80, 100, 160]) assert.equal(visibleWidth(top(width)), width, `${width}`);
+});
+
+test('a plugin whose manifest cannot be read draws the pill without a version, never "vunknown", and the status line exits 0', () => {
+  const copy = mkdtempSync(join(tmpdir(), 'litgravity-noversion-'));
+  try {
+    cpSync(PLUGIN, copy, { recursive: true });
+    unlinkSync(join(copy, 'plugin.json'));
+    const s = scene('working');
+    const run = spawnSync(process.execPath, [join(copy, 'hud', 'statusline.mjs')], { input: JSON.stringify({ ...s.payload, terminal_width: 160 }), env: s.env, encoding: 'utf8', detached: true });
+    assert.equal(run.status, 0);
+    assert.equal(run.stderr, '');
+    assert.match(strip(run.stdout), /🔥 LIT/);
+    assert.doesNotMatch(strip(run.stdout), /unknown/);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+});
+
+test('a plugin whose manifest cannot be read keeps the one-row mark and the fallback mark without a version, never "vunknown"', () => {
+  const copy = mkdtempSync(join(tmpdir(), 'litgravity-noversion-row-'));
+  try {
+    cpSync(PLUGIN, copy, { recursive: true });
+    unlinkSync(join(copy, 'plugin.json'));
+    const s = scene('working');
+    const code = `import { renderStatus, fallbackLine } from ${JSON.stringify(join(copy, 'hud', 'render.mjs'))};
+      const row = renderStatus(${JSON.stringify({ ...s.payload, terminal_width: 160 })}, { env: process.env, width: 160, rows: 12 });
+      process.stdout.write(JSON.stringify({ row, fallback: fallbackLine(process.env) }));`;
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: s.env, encoding: 'utf8', detached: true });
+    assert.equal(run.status, 0, run.stderr);
+    const out = JSON.parse(run.stdout);
+    assert.ok(!out.row.includes('\n'), 'a one-row draw, not the card');
+    for (const [name, text] of Object.entries(out)) {
+      assert.match(strip(text), /LIT/, name);
+      assert.doesNotMatch(strip(text), /unknown/, `${name}: ${strip(text)}`);
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
 });

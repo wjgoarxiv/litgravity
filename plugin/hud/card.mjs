@@ -8,6 +8,7 @@ import { SUN_W, along, mix, paintScene } from './sunset.mjs';
 
 export const CARD_MIN_WIDTH = 60;
 export const CARD_MIN_HEIGHT = 20;
+const VERSION_MIN_WIDTH = 80;
 const TALL_BODY = 6; // the body rows of a window of 24 rows
 const C = {
   text: [230, 237, 243], dim: [125, 133, 144], faint: [72, 79, 88], track: [42, 35, 64], ink: [11, 14, 20],
@@ -333,14 +334,20 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
     return cells;
   };
 
-  const title = [...(amber ? pill('🔥 LIT', [C.amber], round) : club ? pill('🔥 LIT', [C.gold], round) : pill('🔥 LIT', BRAND, round, toneInk)), s(' · ', C.dim), bold(model.crumb, model.route ? accent : C.text)];
-  for (const c of model.crumbTail) title.push(s(` ${c.t}`, c.tone === 'pink' ? C.pink : c.tone === 'gold' ? C.gold : C.dim, { b: c.tone === 'pink' || c.tone === 'gold' }));
   const restart = model.restartVersion ? [bold(`restart to ${model.restartVersion}`, C.amber), s(' · ', C.dim)] : [];
   const word = [...restart, bold(model.word.text, tone), s(' '), s(model.word.mark, tone)];
+  // The version rides in the pill on the top edge, which it shares with the restart chip. It is the first thing to go: below
+  // VERSION_MIN_WIDTH, and whenever it would take room from the crumb, the clock or the state word.
+  const titleWith = (mark) => {
+    const parts = [...(amber ? pill(mark, [C.amber], round) : club ? pill(mark, [C.gold], round) : pill(mark, BRAND, round, toneInk)), s(' · ', C.dim), bold(model.crumb, model.route ? accent : C.text)];
+    for (const c of model.crumbTail) parts.push(s(` ${c.t}`, c.tone === 'pink' ? C.pink : c.tone === 'gold' ? C.gold : C.dim, { b: c.tone === 'pink' || c.tone === 'gold' }));
+    return parts;
+  };
+  const withVersion = model.version && width >= VERSION_MIN_WIDTH ? titleWith(`🔥 LIT v${model.version}`) : null;
+  const title = withVersion && size(withVersion) + size(word) + 10 <= width ? withVersion : titleWith('🔥 LIT');
   const top = edge('╭', '╮', title, word, null);
 
-  // The bottom edge drops its parts from the end until they fit; context stays to the last. The card shows no version;
-  // the one-row status line keeps it in its pill.
+  // The bottom edge drops its parts from the end until they fit; context stays to the last.
   const parts = model.edge.map((p) => [s(`${p.label}${p.label ? ' ' : ''}`, C.dim), ...(p.pct === undefined ? [s(p.text, p.tone === 'dim' ? C.dim : p.tone === 'amber' ? C.amber : C.text, p.tone === 'amber' ? { b: true } : {})] : [bold(p.text, band(p.pct, accent, p.limit)), ...(p.gauge ? [s(' '), ...gaugeCells(p.pct / 100, p.gauge, band(p.pct, accent, p.limit), round)] : [])]), ...(p.after ? [s(` ${p.after}`, p.afterTone === 'amber' ? C.amber : C.dim)] : [])]);
   const keep = parts.map((_, i) => i);
   const joined = () => keep.flatMap((i, k) => [...(k ? [s(' · ', C.dim)] : []), ...parts[i]]);
