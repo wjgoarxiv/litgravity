@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { collectRewind, runRewindCli } from '../plugin/hooks/lib/rewind/collect.mjs';
+import { collectRewind, renderRewind, runRewindCli } from '../plugin/hooks/lib/rewind/collect.mjs';
 import { displayWidth } from '../plugin/hooks/lib/rewind/gauge.mjs';
 import { parseHandoffJourney, renderJourney, renderJourneyMarkdown } from '../plugin/hooks/lib/rewind/journey.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
@@ -376,4 +376,79 @@ test('journey: plan rows are counted as LitClaude counts them, every column-zero
   assert.equal(station('rest').impossible, 'no tab');
   assert.deepEqual([station('mixed').done, station('mixed').total, station('mixed').mark], [5, 7, 'next']);
   assert.deepEqual(data.journey.roadmap, { done: 8, total: 11 }, 'the roadmap sums the open plans: mixed 5/7 and rest 3/4');
+});
+
+test('journey: a closed plan supplies no north star, whether it is the newest or the one HANDOFF points at', () => {
+  const ws = workspace();
+  const path = join(ws.repo, 'plans', '2026-12-14-north.md');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('# North work\n', '# North work\n\nStatus: superseded by plans/other.md\n'));
+  utimesSync(path, at(ws.now - 4 * DAY), at(ws.now - 4 * DAY));
+  assert.equal(collect(ws).journey.northStar, null);
+  const handoff = join(ws.repo, 'HANDOFF.md');
+  writeFileSync(handoff, `${readFileSync(handoff, 'utf8')}\nnorth-star: plans/2026-12-14-north.md\n`);
+  const data = collect(ws);
+  assert.equal(data.journey.northStar, null);
+  assert.match(renderJourney(data.journey, { lang: 'ko', width: 100 }), /북극성 기록 없음/u);
+});
+
+test('journey: a finished litgoal is not an open roadmap row of the brief; an open one still is, and the journey map keeps no goal in its roadmap', () => {
+  const ws = workspace();
+  const before = collect(ws);
+  const dir = join(ws.repo, '.litgravity', 'goals');
+  mkdirSync(dir, { recursive: true });
+  const goal = (status) => writeFileSync(join(dir, 'active.json'), JSON.stringify({ status, objective: 'Old goal', criteria: [{ id: 'c1', text: 'Evidence', status: 'open' }] }));
+  goal('done');
+  const closed = collect(ws);
+  assert.equal(closed.sources.litgoal, 'ok');
+  assert.deepEqual([closed.roadmap.progress.done, closed.roadmap.progress.total], [before.roadmap.progress.done, before.roadmap.progress.total]);
+  goal('dropped');
+  assert.deepEqual(collect(ws).roadmap.progress, closed.roadmap.progress, 'a dropped goal is closed too');
+  goal('active');
+  const open = collect(ws);
+  assert.deepEqual([open.roadmap.progress.done, open.roadmap.progress.total], [before.roadmap.progress.done, before.roadmap.progress.total + 1]);
+  assert.deepEqual(open.journey.roadmap, before.journey.roadmap);
+});
+
+test('journey: section 2 names every herdr agent that step 5 waits for, and never this pane or an idle one', () => {
+  const ws = workspace();
+  const agent = (pane_id, name, agent_status, title) => ({ pane_id, agent: name, agent_status, cwd: ws.repo, terminal_title_stripped: title });
+  const agents = [agent('w1:p1', 'agy', 'working', 'me'), agent('w1:p2', 'muse', 'working', 'fix the port'), agent('w1:p3', 'codex', 'idle', 'resting')];
+  const exec = (file, args, options) => (file === 'herdr' ? JSON.stringify({ result: { agents } }) : ws.exec(file, args, options));
+  const data = collect(ws, { env: { ...ws.env, HERDR_ENV: '1', HERDR_PANE_ID: 'w1:p1' }, exec });
+  assert.equal(data.lanes.count, 1);
+  assert.deepEqual(data.journey.running.sessions, ['muse · fix the port']);
+  for (const text of [renderJourney(data.journey, { lang: 'ko', width: 100 }), renderJourney(data.journey, { lang: 'ko', width: 60 }), renderJourneyMarkdown(data.journey, { lang: 'ko' })]) {
+    assert.match(text, /다른 세션\**: muse · fix the port/u);
+    assert.doesNotMatch(text, /resting/u);
+  }
+});
+
+test('journey: the Korean next step to start a plan carries no particle that depends on the last letter, in the recap and the brief', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'adhd-particle-')));
+  cleanups.push(home);
+  const now = Date.now();
+  mkdirSync(join(home, 'plans'), { recursive: true });
+  writeFileSync(join(home, 'plans', 'prep.md'), '# 준비\n\n- [ ] 1. One\n- [ ] 2. Two\n');
+  utimesSync(join(home, 'plans', 'prep.md'), at(now - HOUR), at(now - HOUR));
+  const data = collectRewind({ cwd: home, here: true, env: { HOME: home, XDG_STATE_HOME: join(home, 'state') }, now, exec: () => { throw new Error('no git'); }, record: false });
+  assert.equal(data.next.kind, 'start-plan');
+  const recap = renderJourney(data.journey, { lang: 'ko', width: 100 });
+  assert.match(recap, /start-work로 "[^"\n]*준비[^"\n]*" 시작/u);
+  assert.doesNotMatch(recap, /준비을/u);
+  const brief = renderRewind(data, { lang: 'ko', detail: true });
+  assert.match(brief, /start-work로 "plans\/prep\.md" 시작/u);
+  assert.doesNotMatch(brief, /\.md을 start-work/u);
+});
+
+test('journey: herdr is named as unread only when HERDR_ENV=1 and herdr fails', () => {
+  const ws = workspace();
+  const off = collect(ws);
+  assert.equal(off.sources.herdr, undefined);
+  assert.equal(off.journey.unread.includes('herdr'), false);
+  assert.doesNotMatch(renderJourney(off.journey, { lang: 'en', width: 100 }), /herdr/u);
+  const exec = (file, args, options) => { if (file === 'herdr') throw new Error('herdr failed'); return ws.exec(file, args, options); };
+  const failed = collect(ws, { env: { ...ws.env, HERDR_ENV: '1' }, exec });
+  assert.equal(failed.sources.herdr, 'unknown');
+  assert.equal(failed.journey.unread.includes('herdr'), true);
+  assert.match(renderJourney(failed.journey, { lang: 'en', width: 100 }), /Not read: .*herdr/u);
 });

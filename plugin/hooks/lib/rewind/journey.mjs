@@ -272,7 +272,11 @@ export const buildJourney = (data, { folder = 'unknown', now = Date.parse(data.g
   const frame = (data.workflows ?? []).filter((item) => item.self).at(-1) ?? null;
   const running = {
     self: self ? { title: flat(self.title ?? 'unknown'), skill: frame?.skill ?? null, stage: frame && frame.stage !== 'unknown' ? frame.stage : null } : null,
-    sessions: (data.sessions ?? []).filter((session) => !session.self && session.status === 'active').slice(0, 3).map((session) => flat(session.title ?? 'unknown')),
+    // Other active sessions, then the herdr agents the wait step counts (data.lanes.agents).
+    sessions: [
+      ...(data.sessions ?? []).filter((session) => !session.self && session.status === 'active').map((session) => flat(session.title ?? 'unknown')),
+      ...(data.lanes?.agents ?? []).map((agent) => flat([agent.agent, agent.title].filter(Boolean).join(' · ') || 'unknown')),
+    ].slice(0, 3),
     runs: nowStations.filter((station) => station.kind === 'run').map(({ plan, title, summaryKo, done, total }) => ({ plan, title, summaryKo, done, total })),
     lanes: lanes.length ? { total: lanes.length, reports, unknown: lanes.filter((lane) => lane.report === null).length, names: lanes.map((lane) => lane.work || lane.id) } : null,
     cancelled: restartable,
@@ -424,7 +428,7 @@ const WORDS = {
     kinds: {
       'resume-frame': ({ skill, stage }) => `멈춘 ${skill}(${stage}) 이어가기`,
       'continue-work': ({ title }) => `${title} 계속 실행`,
-      'start-plan': ({ title }) => `${title}을 start-work로 시작`,
+      'start-plan': ({ title }) => `start-work로 "${title}" 시작`,
     },
     unread: (list) => `못 읽음: ${list}`,
     allRead: '모든 기록 읽음',

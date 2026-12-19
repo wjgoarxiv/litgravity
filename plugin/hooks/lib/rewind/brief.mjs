@@ -120,7 +120,7 @@ const WORDS = {
     step: {
       'resume-frame': ({ skill, stage }) => `${skill}(${stage}) 이어가기`,
       'continue-work': ({ plan }) => `${plan} 계속 진행`,
-      'start-plan': ({ plan }) => `${plan}을 start-work로 시작`,
+      'start-plan': ({ plan }) => `start-work로 "${plan}" 시작`,
     },
     suggest: {
       answer: ({ id8, where, question }) => `${where}의 ${id8}에 답하기${question ? `: “${question}”` : ''}`,

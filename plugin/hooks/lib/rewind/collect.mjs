@@ -187,10 +187,13 @@ const insideAny = (path, roots) => {
   return roots.some((r) => [...forms].some((p) => p === r || p.startsWith(r.endsWith(sep) ? r : `${r}${sep}`)));
 };
 
+// A goal ledger closes as `done` or `dropped`.
+const closedGoal = (goal) => ['done', 'dropped'].includes(goal.status);
+
 // herdr's agents that work on this repo, read only under HERDR_ENV=1: working or blocked (blocked waits on its user),
 // with a cwd inside one of the roots, never this pane. Sharing the herdr workspace is not enough: herdr lists every
 // agent on the machine. Any failure reads `unknown`.
-const herdrLanes = (env, roots, sessionId, exec) => {
+const herdrLanes = (env, roots, sessionId, exec, redact) => {
   if (env.HERDR_ENV !== '1') return null;
   let agents;
   try {
@@ -210,6 +213,8 @@ const herdrLanes = (env, roots, sessionId, exec) => {
       pane: typeof a.pane_id === 'string' && PANE.test(a.pane_id) ? a.pane_id : null,
       session: typeof a.agent_session?.value === 'string' ? a.agent_session.value : null,
       waiting: a.agent_status === 'blocked',
+      agent: typeof a.agent === 'string' ? clipToWidth(redact(a.agent), 40) : null,
+      title: typeof a.terminal_title_stripped === 'string' ? clipToWidth(redact(a.terminal_title_stripped), NAME_MAX) : null,
     }));
   return { status: 'ok', agents: list };
 };
@@ -230,13 +235,15 @@ const lanesOf = (sessions, liveRecords, herdr, sessionId) => {
   }
   const panes = new Set([...lanes.values()].map((l) => l.pane).filter(Boolean));
   let waitingPane = null;
+  const agents = [];
   for (const a of herdr?.agents ?? []) {
     if ((a.session && lanes.has(a.session)) || (a.pane && panes.has(a.pane))) continue;
     lanes.set(`herdr:${a.pane ?? lanes.size}`, { pane: a.pane, waiting: a.waiting });
+    agents.push({ agent: a.agent, title: a.title });
     if (a.waiting && a.pane && !waitingPane) waitingPane = a.pane;
   }
   const all = [...lanes.values()];
-  return { count: all.length, waiting: all.filter((l) => l.waiting).length, waitingPane };
+  return { count: all.length, waiting: all.filter((l) => l.waiting).length, waitingPane, agents };
 };
 
 const branchOf = (root, exec) => {
@@ -463,9 +470,9 @@ export const collectRewind = ({
     .sort((a, b) => a.mtime - b.mtime).slice(0, STALE_LIMIT)
     .map((p) => ({ worktree: p.worktree, plan: p.plan, title: p.title, local: p.local, days: Math.floor((now - p.mtime) / 86_400_000) }));
   const localGoals = (litgoal ?? []).filter((g) => g.local);
-  const herdr = herdrLanes(env, roots, sessionId, exec);
+  const herdr = herdrLanes(env, roots, sessionId, exec, redact);
   const lanes = lanesOf(sessions, liveRecords, herdr, sessionId);
-  const roadmapItems = [...orderedPlans.filter((p) => p.local).map((p) => p.progress), ...localGoals.map((g) => g.progress)];
+  const roadmapItems = [...orderedPlans.filter((p) => p.local).map((p) => p.progress), ...localGoals.filter((g) => !closedGoal(g)).map((g) => g.progress)];
   const data = {
     version: 1,
     generatedAt: new Date(now).toISOString(),
@@ -493,7 +500,7 @@ export const collectRewind = ({
       plansOmitted: orderedPlans.length - shownPlans.length,
       plansSkipped: skipped.count,
       // Another folder's finished objective is history.
-      litgoal: (litgoal ?? []).filter((g) => g.local || g.status !== 'complete'),
+      litgoal: (litgoal ?? []).filter((g) => g.local || !closedGoal(g)),
       progress: roadmapItems.length ? aggregateProgress(roadmapItems) : progressOf(null, null),
       stale,
     },
@@ -529,7 +536,7 @@ export const collectRewind = ({
   const local = (plans ?? []).filter((p) => p.local && p.mtime !== null && now - p.mtime <= sinceMs);
   const handoffText = readSmallFile(join(start, 'HANDOFF.md'), budget);
   const handoffJourney = handoffText === null ? null : parseHandoffJourney(handoffText);
-  const starPlans = (plans ?? []).filter((p) => p.local && p.northStar);
+  const starPlans = (plans ?? []).filter((p) => p.local && !p.dropped && p.northStar);
   const pointed = handoffJourney?.northStarPointer ? starPlans.find((p) => p.plan === handoffJourney.northStarPointer) : null;
   const starPlan = pointed ?? [...starPlans].sort((a, b) => (b.mtime ?? 0) - (a.mtime ?? 0))[0] ?? null;
   const runs = stateDirs.filter(({ root }) => resolve(root) === start).flatMap(({ dir }) => runsOf(dir, budget));

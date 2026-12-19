@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.5 — 2026-12-19
+
+- `lit adhd recap` draws a truer map. A dropped or cancelled plan no longer supplies the north star, a finished goal no longer counts in the roadmap total, the herdr agents that the next step waits for are named under "Running now", and the Korean next step reads naturally.
+- The README is short now: install, first use, real screens, the limits that matter day to day, and extensions. Everything else moved to `docs/reference.md` and its Korean twin, with a contents list. The status card, installer and doctor pictures are drawn again from 1.1.4, and a picture of the recap map is new.
+- The reference says what the PreToolUse hook really sees: only the calls that start or define a child agent. The limits on `lit check-back`, `lit workflow`, an interface audit and a second conversation are instructions to the model for everything else.
+- Two conversations that start at the same moment in a new project no longer trip over the `.litgravity` folder that both create.
+
 ## 1.1.4 — 2026-12-19
 
 - `lit adhd recap` now draws a journey map of the folder. Finished plans sit on one route in date order, then what runs now, then the next plan, ending at the north star. Under the route: what runs now, what waits on you (unpushed commits, parked steps, HANDOFF asks, a cancelled run), how far the north star is (read from a plan's own table, and left unknown when a bar names no measuring row), and one next step. It reads plans, `HANDOFF.md` and the start-work run files, names what it could not read, and invents nothing. English or Korean, 100 columns degrading to a vertical route at 60, colour only on a terminal, ASCII with `--glyphs ascii`, and markdown for chat with `--format md`. A plan with a `Summary-ko:` line is named by it in Korean, and a plan marked `Status: dropped` no longer counts as open. `lit adhd recap <session>` still shows one conversation.

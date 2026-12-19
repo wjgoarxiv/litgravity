@@ -169,12 +169,13 @@ test('X41 postinstall prints the install line and writes nothing', () => {
 });
 
 test('X42 and D06 the installer is the only route and app surfaces stay untested', async () => {
-  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const readme = readFileSync(join(ROOT, 'docs', 'reference.md'), 'utf8'); // the install detail moved off the README
   assert.match(readme, /agy has no plugin marketplace/u);
   assert.match(readme, /installer is the only route/u);
   assert.match(readme, /hooks twice/u);
   assert.match(readme, /untested/u);
   assert.doesNotMatch(readme, /remote-control \(web or mobile\) and the Antigravity editor are supported/u);
+  assert.match(readFileSync(join(ROOT, 'README.md'), 'utf8'), /has not been tested in the Antigravity editor, on the web or on a phone/u);
   const { env } = sandbox();
   const out = collect();
   await doctor({ env, print: out.print });

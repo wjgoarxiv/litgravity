@@ -92,23 +92,36 @@ test('READMEs: both languages, the seven-member cover, install line, no "X, not 
     assert.match(text, /npx @litfamily\/litgravity@latest install/, `${f}: install line`);
     assert.doesNotMatch(text, /\b\w+, not \w+/, `${f}: X, not Y pair`);
   }
+  // Most of the README's older text lives on the reference pages now; the same wording rules hold there.
+  for (const f of ['docs/reference.md', 'docs/reference_ko-KR.md']) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    assert.doesNotMatch(text, /\b(five|다섯) (LitFamily|armored|products|robots|machines)|(다섯 제품|로봇 다섯|기계 다섯)/i, `${f}: five-member family wording`);
+    assert.doesNotMatch(text, /\b\w+, not \w+/, `${f}: X, not Y pair`);
+  }
   for (const f of ['AGENTS.md', 'CHANGELOG.md', 'RELEASE_CHECKLIST.md', 'LICENSE']) assert.ok(statSync(join(ROOT, f)).size > 100, f);
 });
 
+// The README shows the first few pictures and the extension pack; the reference page shows the rest.
 test('READMEs: the showcase shows LitGravity own output, each image present, described and small, none orphaned', () => {
-  const own = ['card-work', 'card-lanes', 'card-states', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
+  const front = ['card-lanes', 'card-states', 'run-end-report'];
+  const back = ['card-work', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
   const moved = ['deck-themes', 'pid-dosing-skid', 'schematics', 'motion-film'];
-  for (const [f, anchor] of [['README.md', '#what-you-can-see'], ['README_ko-KR.md', '#볼-수-있는-것']]) {
+  const pages = [['README.md', 'docs/reference.md', '#what-you-can-see', 'recap-en'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것', 'recap-ko']];
+  for (const [f, ref, anchor, recap] of pages) {
     const text = readFileSync(join(ROOT, f), 'utf8');
+    const detail = readFileSync(join(ROOT, ref), 'utf8');
+    const own = [...front, recap];
     assert.ok(text.includes(`href="${anchor}"`), `${f}: nav link to the showcase`);
-    for (const name of [...own, ...moved]) {
+    for (const name of [...own, ...moved, ...back]) {
       const rel = `docs/assets/litgravity/showcase/${name}.webp`;
-      assert.match(text, new RegExp(`src="\\./${rel.replace(/[./]/g, '\\$&')}" width="\\d+" alt="[^"]{60,}"`), `${f}: ${name} with alt text`);
+      const [page, body, src] = back.includes(name) ? [ref, detail, rel.slice('docs/'.length)] : [f, text, rel];
+      assert.match(body, new RegExp(`src="\\./${src.replace(/[./]/g, '\\$&')}" width="\\d+" alt="[^"]{60,}"`), `${page}: ${name} with alt text`);
       assert.ok(statSync(join(ROOT, rel)).size < 100_000, `${rel} stays under 100 KB`);
     }
     assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
     for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
-      assert.ok(text.includes(`showcase/${file}`), `${f}: showcase/${file} is shown`);
+      const shown = /^recap-(en|ko)\.webp$/.test(file) ? `${recap}.webp` : file; // each language shows its own map
+      assert.ok(text.includes(`showcase/${shown}`) || detail.includes(`showcase/${shown}`), `${f} or ${ref}: showcase/${shown} is shown`);
     }
   }
 });

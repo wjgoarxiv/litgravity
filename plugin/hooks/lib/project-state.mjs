@@ -26,7 +26,12 @@ export function ensureStateIgnore(cwd) {
     if (!st.isDirectory()) return { status: 'refused-not-dir', root };
   } catch (err) {
     if (err.code !== 'ENOENT') return { status: 'refused', root };
-    mkdirSync(state);
+    try {
+      mkdirSync(state);
+    } catch (mkdirErr) {
+      if (mkdirErr.code !== 'EEXIST') throw mkdirErr;
+      if (!lstatSync(state).isDirectory()) return { status: 'refused-not-dir', root };
+    }
   }
   const gi = join(state, '.gitignore');
   let status = 'ready';
