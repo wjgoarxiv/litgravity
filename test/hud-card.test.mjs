@@ -291,9 +291,12 @@ test('R10 one step changes a few cells and never a word, the sun never moves, an
   }
 });
 
+const PINNED_NOW = 1_797_000_000_000; // a whole second, a multiple of the scene step
 test('R10 the card passes its clock to the scene: within one second only the scene rows change, in the amber look too', () => {
   for (const name of ['working', 'turn']) {
-    const s = scene(name);
+    // The scene's clock is pinned to a whole second and the frames step the injected clock, so nothing here depends on the
+    // wall-clock phase the test runs in (a CI box that is slow, or lands mid-second, cannot change which steps are drawn).
+    const s = scene(name, { at: PINNED_NOW });
     // The clocks on the card count whole seconds from the scene's own `now`, so they hold for the next 999 ms.
     const frames = [0, 200, 400, 600, 800].map((ms) => s.draw(120, { rows: 24, now: s.now + ms }));
     assert.ok(new Set(frames).size > 1, `${name}: the scene moves within a second`);

@@ -29,12 +29,13 @@ export const STATES = {
   error: (s) => { s.loop(); s.payload.agent_state = 'error'; },
 };
 
-/** The state `name`, ready to draw: `draw(width, {rows, env, now})`. `hostile` puts HOSTILE into every host string. */
-export function scene(name, { hostile = false, glyphs = 'round' } = {}) {
+/** The state `name`, ready to draw: `draw(width, {rows, env, now})`. `hostile` puts HOSTILE into every host string; `at` pins its clock (ms). */
+export function scene(name, { hostile = false, glyphs = 'round', at = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'litgravity-state-'));
   const ws = join(root, 'ws');
   mkdirSync(ws);
-  const now = Date.now();
+  // `at` pins the scene's clock, so a test that steps the injected clock does not depend on the wall-clock phase it runs in.
+  const now = at ?? Date.now();
   const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: glyphs };
   const s = {
     ws, env, now,
