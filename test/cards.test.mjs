@@ -286,11 +286,12 @@ test('an install asks the released questions in order, and each answer does what
   const yes = sandbox();
   const a = answering(true, true);
   assert.equal(await run(yes, a), 0);
-  assert.deepEqual(a.asked.map((q) => [q.tag, q.title]), [['LIT 1/2', 'Install'], ['LIT 2/2', 'Global rule']]);
+  assert.deepEqual(a.asked.map((q) => [q.tag, q.title]), [['LIT 1/2', 'Install'], ['LIT 2/2', 'Global rule'], ['LIT EXT', 'Extensions']], 'the extensions offer is the last question, and Enter (no answer here) is No');
   assert.match(a.asked[0].plain, /^Install LitGravity [\d.]+ at user scope\? \[y\/N\] $/);
   assert.ok(existsSync(join(yes.home, '.gemini/config/rules/litgravity.md')));
   const screen = a.d.text();
-  for (const part of [/Installs into ~\/\.gemini\/config\/plugins\/litgravity, only after/, /install plan/, /Approvals +none: agy loads/, /✓ Install steps +5 of 5 checked/, /✓ Agent file +created ~\//, /is installed/, /Installed[^]*Settings[^]*Next/, /run agy in a project/, /^ {4}git clone https/m]) assert.match(screen, part);
+  for (const part of [/Installs into ~\/\.gemini\/config\/plugins\/litgravity, only after/, /install plan/, /Approvals +none: agy loads/, /✓ Install steps +5 of 5 checked/, /✓ Agent file +created ~\//, /is installed/, /Installed[^]*Settings[^]*Next/, /run agy in a project/, /Skipped\. Add them any time with: npx @litfamily\/litgravity extensions install --all/]) assert.match(screen, part);
+  assert.doesNotMatch(screen, /git clone https/, 'the command list is not the first thing the install shows');
 
   const again = answering(true);
   await run(yes, again);
@@ -330,7 +331,7 @@ test('the first card carries the agent pointer in an empty row: no card grows an
   const box = sandbox();
   const a = answering(true, true);
   await run(box, a);
-  assert.deepEqual(a.asked.map((q) => [q.tag, q.hint]), [['LIT 1/2', AGENT_POINTER], ['LIT 2/2', undefined]]);
+  assert.deepEqual(a.asked.map((q) => [q.tag, q.hint]), [['LIT 1/2', AGENT_POINTER], ['LIT 2/2', undefined], ['LIT EXT', undefined]]);
 });
 
 test('with cards, --round shows its plan, its step and its row, and ROUND_ENDS is the last line', async () => {
@@ -343,7 +344,7 @@ test('with cards, --round shows its plan, its step and its row, and ROUND_ENDS i
   const screen = a.d.text();
   for (const part of [/Icon font +add SymbolsNerdFontMono-Regular\.ttf/, /Glyphs +save round/, /✓ Install steps +7 of 7 checked/, /! Icon font +not added: .*none\.zip/, /Glyphs +round \(change/]) assert.match(screen, part);
   assert.equal(screen.trimEnd().split('\n').at(-1), ' ROUND_ENDS: shown');
-  assert.deepEqual(a.asked.map((q) => q.tag), ['LIT 1/2', 'LIT 2/2']);
+  assert.deepEqual(a.asked.map((q) => q.tag), ['LIT 1/2', 'LIT 2/2', 'LIT EXT']);
 });
 
 test('warnings and failures stay in full view, and a remedy prints below the card as plain text', async () => {
@@ -410,6 +411,8 @@ test('the real installer reads keys in a real terminal and ends', { skip: noTmux
     tmux('send-keys', 'Enter');
     await see((s) => /LIT 2\/2/.test(s), 'the second card');
     tmux('send-keys', 'n');
+    await see((s) => /LIT EXT[^]*Enter = No/.test(s), 'the extensions card, after the install card');
+    tmux('send-keys', 'Enter');
     await see(() => existsSync(code) && readFileSync(code, 'utf8') !== '', 'the end');
     assert.equal(readFileSync(code, 'utf8').trim(), '0');
     assert.ok(existsSync(join(home, '.gemini/config/plugins/litgravity/plugin.json')));

@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
-import { MOVED_SKILLS, EXTENSION_BACKUPS, EXTENSIONS_CLI, extensionLines } from './routes.mjs';
+import { MOVED_SKILLS, EXTENSIONS_CLI } from './routes.mjs';
 
-// The file-making skills are LitFamily extensions on the wjgoarxiv-skills shelf. The installer prints this notice
-// after a successful install or update and leaves a flag; the next real SessionStart hands it to the model once and
-// clears the flag. Both read the same lines, so the two places never drift apart.
+// The file-making skills are LitFamily extensions on the wjgoarxiv-skills shelf. At the end of an interactive install
+// or update the terminal asks one y/N (lib/extension-offer.mjs). When nobody was asked there (no terminal, or --yes
+// in a script), the installer leaves a flag; the next real SessionStart hands the model this notice once and clears the
+// flag, and the model asks the same one y/N.
 export const EXTENSION_SHELF = 'https://github.com/wjgoarxiv/wjgoarxiv-skills';
 
 export function litgravityData(env = process.env) {
@@ -20,14 +21,8 @@ const flagFile = (data) => join(data, 'extensions-notice.json');
 function noticeParts(data, { findings = 0 } = {}) {
   const head = [
     'LitGravity is the LitFamily core for agy. It is complete and works on its own.',
-    `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, sheets, figures, design, video covers) are LitFamily extensions now, kept on the extension shelf at ${EXTENSION_SHELF}.`,
-    `Install the ones you use alongside LitGravity to get the full LitFamily experience. The short route is one command in a terminal: \`${EXTENSIONS_CLI} install <id>\` shows what it would do and adds the skill with --yes (--project for one workspace); \`${EXTENSIONS_CLI} list\`, \`update\`, \`remove\` and \`check\` manage them after that.`,
-  ];
-  const byHand = [
-    'By hand it is the same steps: clone the shelf once, then paste these four lines per skill, with its id. They list any same-name skill agy could load, move an existing copy into a dated folder under ' + EXTENSION_BACKUPS + ', copy the skill in and write a receipt. Run them again to update.',
-    `  git clone ${EXTENSION_SHELF}`,
-    ...extensionLines('<id>').map((line) => `  ${line}`),
-    '`npx @litfamily/litgravity list` names the ids. A new conversation, or /skills reload, picks a copy up.',
+    `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, sheets, figures, design, video covers) are optional LitFamily extensions, kept on the extension shelf at ${EXTENSION_SHELF} and not installed yet.`,
+    `Once, in your first reply and after answering the user, ask one short y/N question in the user's language (the ask_question tool, or a plain typed y/N if it is missing): add the extensions now? Say what they add, that they are copied from the shelf into ~/.gemini/config/skills, and that a same-name skill of theirs is moved aside, never deleted. On an explicit yes run \`${EXTENSIONS_CLI} install --all --yes\` yourself (one skill: \`${EXTENSIONS_CLI} install <id> --yes\`; never add --allow-shadow without asking) and show its real output; on a failure say so and never call it installed. On no, or any answer that is not a clear yes, install nothing and do not ask again.`,
   ];
   const tail = [];
   if (findings > 0) {
@@ -37,16 +32,15 @@ function noticeParts(data, { findings = 0 } = {}) {
   if (existsSync(runtime)) {
     tail.push(`Earlier releases left their engines in ${runtime}. Nothing reads that folder now and the extensions keep their own, so you can delete it: rm -rf "${runtime}"`);
   }
-  return { head, byHand, tail };
+  return { head, tail };
 }
 
-/** The whole notice: the installer prints it, and `docs/reference.md` and the stub skills carry the by-hand lines. */
-export function extensionNotice(data, options) {
-  const { head, byHand, tail } = noticeParts(data, options);
-  return [...head, ...byHand, ...tail];
+/** What the installer prints besides the offer: only the findings and leftovers. The by-hand lines live in docs/reference.md and the stubs. */
+export function extensionNoticeTail(data, options) {
+  return noticeParts(data, options).tail;
 }
 
-/** What SessionStart gives the model to repeat in a reply: the three summary lines and the one-line pointer, never the by-hand block. */
+/** What SessionStart gives the model: the three summary lines (the last one is the y/N it asks) and the pointers. */
 export function extensionNoticeForModel(data, options) {
   const { head, tail } = noticeParts(data, options);
   return [...head, ...tail];

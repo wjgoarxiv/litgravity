@@ -89,7 +89,7 @@ test('fenced, inline-code and quoted text routes nothing', () => {
 test('a moved companion that is not installed names its install command once; an installed copy is offered by path', () => {
   const { env, home } = sandbox();
   const missing = plan('lit build a landing page and plot the latency chart', { env });
-  assert.match(skillPlanLine(missing), /lit-scientific-visualization \(not installed: npx @litfamily\/litgravity extensions install lit-scientific-visualization --yes\)/);
+  assert.match(skillPlanLine(missing), /lit-scientific-visualization \(not installed: ask the user y\/N once; on a yes run npx @litfamily\/litgravity extensions install lit-scientific-visualization --yes yourself\)/);
   assert.match(skillPlanLine(missing), /^Skill plan: 1 lit-loop \(primary\) → 2 frontend-ui-ux \(not installed/);
   mkdirSync(join(home, '.gemini', 'config', 'skills', 'lit-scientific-visualization'), { recursive: true });
   writeFileSync(join(home, '.gemini', 'config', 'skills', 'lit-scientific-visualization', 'SKILL.md'), '---\nname: lit-scientific-visualization\n---\n');

@@ -17,10 +17,10 @@ const norm = (s) => s.replace(/\s+/g, ' ').trim();
 const bytes = (s) => Buffer.byteLength(s);
 const placeholders = (s, ws) => s.split(PLUGIN).join('<plugin>').split(ws).join('<ws>');
 
-// Measured after row 9b, with the plugin folder and the workspace as placeholders (before → after: rules 3,361 → 1,468,
+// Measured after row 9b, with the plugin folder and the workspace as placeholders (before → after: rules 3,361 → 1,468 (+298 for the one-paragraph extensions rule, 2026-12-19),
 // SessionStart 3,381 → 970, first `lit` 2,039 → 1,408, skill descriptions 7,163 → 4,497, agent descriptions
 // 1,740 → 1,195, total 17,684 → 9,538); each budget is that value + ~5%.
-const BUDGET = { rules: 1540, sessionStart: 1020, firstLit: 1480, skillDescriptions: 4720, agentDescriptions: 1255, total: 10010 };
+const BUDGET = { rules: 1860, sessionStart: 1020, firstLit: 1480, skillDescriptions: 4720, agentDescriptions: 1255, total: 10330 };
 
 function description(file) {
   const m = /^---\nname: (.*)\ndescription: (.*)\n/m.exec(readFileSync(file, 'utf8'));

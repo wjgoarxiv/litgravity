@@ -77,7 +77,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-adhd": {
       "minSkillBytes": 23000,
@@ -149,7 +149,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-docx": {
       "minSkillBytes": 4800,
@@ -157,7 +157,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-handoff": {
       "minSkillBytes": 19800,
@@ -213,7 +213,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-schematic": {
       "minSkillBytes": 4800,
@@ -221,7 +221,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-scientific-visualization": {
       "minSkillBytes": 4800,
@@ -229,7 +229,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-team": {
       "minSkillBytes": 15500,
@@ -245,7 +245,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "lit-xlsx": {
       "minSkillBytes": 4800,
@@ -253,7 +253,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "litgoal": {
       "minSkillBytes": 22900,
@@ -301,7 +301,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "refactor": {
       "minSkillBytes": 23300,
@@ -357,7 +357,7 @@
       "minFiles": 1,
       "minTotalBytes": 4800,
       "maxFiles": 1,
-      "maxTotalBytes": 7000
+      "maxTotalBytes": 8300
     },
     "wikify": {
       "minSkillBytes": 23000,
@@ -431,13 +431,13 @@
     },
     "frontend-ui-ux": {
       "skillMd": {
-        "bytes": 6000,
-        "bodyBytes": 5873,
-        "sha256": "b10d543b0801279636341902ce963bf39607a526b5cc729886725c5e8a11f7cf"
+        "bytes": 7365,
+        "bodyBytes": 7238,
+        "sha256": "f155bdb9424a38fb751a8bbe4268a6942c1adcf02c723f8098253d1b9356c15e"
       },
       "files": 1,
-      "bytes": 6000,
-      "sha256": "67e01c42cd8c16490c10b9dbe56ce3495d1a61b97e41bf1fb8f818434e1432a0"
+      "bytes": 7365,
+      "sha256": "6be00b1446dd4879340816659df189af063ca068ec295abdec214a555c605711"
     },
     "lit-adhd": {
       "skillMd": {
@@ -521,23 +521,23 @@
     },
     "lit-diagram-drawer": {
       "skillMd": {
-        "bytes": 6145,
-        "bodyBytes": 5996,
-        "sha256": "37919fd98964dd31897acddd5e5fc763dc2f2341501f44b9b88ffec08dd5d9c8"
+        "bytes": 7495,
+        "bodyBytes": 7346,
+        "sha256": "0ab9edc69f84ef529c8c6355c4eaa8565871526e9737557f93435a62a076640b"
       },
       "files": 1,
-      "bytes": 6145,
-      "sha256": "f55a2d5a513f45df24cb7bd34588c44e5798298e4122ade50bbcd672920aeade"
+      "bytes": 7495,
+      "sha256": "3416a6cf31f7e264d69520eda5f034527a73bc74ed0d1f85c24bafddac799987"
     },
     "lit-docx": {
       "skillMd": {
-        "bytes": 5721,
-        "bodyBytes": 5591,
-        "sha256": "6b56f69aed0fd048b225248c7869643fa9cb375c78573e10a413c7ec1cf094f7"
+        "bytes": 7044,
+        "bodyBytes": 6914,
+        "sha256": "76375fb91a3f590daf2eb61326f1414777fdebd039779b50ee5384b05e39427a"
       },
       "files": 1,
-      "bytes": 5721,
-      "sha256": "cfb8a1eb507aa88b7a44beee3e94868ac1e46e903376061087adc268dacd79d0"
+      "bytes": 7044,
+      "sha256": "3d2f8dbd4087cb6ec661f1968c3ba439242eaa8e3a21da20b8d55add40306124"
     },
     "lit-handoff": {
       "skillMd": {
@@ -601,33 +601,33 @@
     },
     "lit-pptx": {
       "skillMd": {
-        "bytes": 5738,
-        "bodyBytes": 5636,
-        "sha256": "1b5e25205e5277f4e81245c226b9fa97d812df2dac1d623f7e13405178ee3623"
+        "bytes": 7033,
+        "bodyBytes": 6931,
+        "sha256": "4de287156596d011431f70e9a44fe57b604dabfc9b049a98b41889aac58cfafc"
       },
       "files": 1,
-      "bytes": 5738,
-      "sha256": "b2b82bf326354aa44b5b88614300e2a4693e658c6b5a0579bb4c186b132e5bca"
+      "bytes": 7033,
+      "sha256": "f7d0a79366c5dfdf5d195a160722e48b42536d6fd210525a1eab9f6aafab31f6"
     },
     "lit-schematic": {
       "skillMd": {
-        "bytes": 6157,
-        "bodyBytes": 5993,
-        "sha256": "ce97eafdb3678dcb2e925e86b18c7de7b8f4c666a50e668a893aea883719e2a2"
+        "bytes": 7457,
+        "bodyBytes": 7293,
+        "sha256": "5fd722057065dd0ad2cb03799e56074a587bb38733153e4f555c2b0096cfb35c"
       },
       "files": 1,
-      "bytes": 6157,
-      "sha256": "9a31394badd33ac29e32c72f2c7d62644fb5ce3621d2f0f1983517653fa9f8fc"
+      "bytes": 7457,
+      "sha256": "07aa5d416664320731c2834fd11c5c40ba1b037e4878af35ed4096bd27bf69f5"
     },
     "lit-scientific-visualization": {
       "skillMd": {
-        "bytes": 6489,
-        "bodyBytes": 6342,
-        "sha256": "d05828cbdf615cd94e56e6a1e34ec36f869a3a2fcd38d99f60bbf6b93acf2a54"
+        "bytes": 7874,
+        "bodyBytes": 7727,
+        "sha256": "89b11c2f1b4e6310b2294e06d7e44cd51ea0822944df318322a95d74efc3814c"
       },
       "files": 1,
-      "bytes": 6489,
-      "sha256": "f04dd0b5fc10eec9e12380d6c3799aa92c4de9672fee1d9a53f70e5a10ecc772"
+      "bytes": 7874,
+      "sha256": "8f4b875eb4014cf4bcd09f80ccb509e81530cbd3c9f819fe46c5ef3ba53fce6b"
     },
     "lit-team": {
       "skillMd": {
@@ -641,23 +641,23 @@
     },
     "lit-typographic-motion": {
       "skillMd": {
-        "bytes": 6768,
-        "bodyBytes": 6600,
-        "sha256": "1ed4b3a8d3dfa482bf32328c9a5fc835b78ab4111089f15250890ab96310d581"
+        "bytes": 8136,
+        "bodyBytes": 7968,
+        "sha256": "5bb6bcb1ca555913f0124f8c3d2f1f964dccb85fc1918078bc00dc0c6ac3278b"
       },
       "files": 1,
-      "bytes": 6768,
-      "sha256": "ece22310b06da4ef17185d85d2ace59ef289238eca1434da00e6c9a1cbeaa0ca"
+      "bytes": 8136,
+      "sha256": "14df243767e2ba3ce79e3657d5a4898db662569e1f4529fb320d38c28bae778e"
     },
     "lit-xlsx": {
       "skillMd": {
-        "bytes": 5877,
-        "bodyBytes": 5632,
-        "sha256": "7128cdb83d9fae4f30e2cb9059da70d6745b44451eb4eedd4ae126f983b44704"
+        "bytes": 7181,
+        "bodyBytes": 6936,
+        "sha256": "6f78cf74a660d7633e9e78c21e8987914a7423d83a8953e8889f343214bb6a10"
       },
       "files": 1,
-      "bytes": 5877,
-      "sha256": "9201280c93e3f4870c5474af781e33e5f6ca7cac12bb149a4868dadb8ea28d60"
+      "bytes": 7181,
+      "sha256": "ce2cc62c2ab852800fcb66110b5599596ed593090f001dec8d1f36778ee36b28"
     },
     "litgoal": {
       "skillMd": {
@@ -711,13 +711,13 @@
     },
     "readme-studio": {
       "skillMd": {
-        "bytes": 6014,
-        "bodyBytes": 5874,
-        "sha256": "704763008ce20be7b7160075cecf41464ab38d0509fd3203f3a091e6ae5d46bf"
+        "bytes": 7349,
+        "bodyBytes": 7209,
+        "sha256": "e969af1e16d8598b92a24bad9d0315e5bd43479c818497d21573da44a49144ab"
       },
       "files": 1,
-      "bytes": 6014,
-      "sha256": "acebbbe52e253f67bd0e1977746fd754b41010b7974fd41be9a59387fa28dbcd"
+      "bytes": 7349,
+      "sha256": "aaaccb7ea236526c68c07eefe151df37fa4cc6f5ddd287fbbf2377b077fad421"
     },
     "refactor": {
       "skillMd": {
@@ -781,13 +781,13 @@
     },
     "visual-qa": {
       "skillMd": {
-        "bytes": 5793,
-        "bodyBytes": 5647,
-        "sha256": "b317c733d87ba6f51eea8e8a7d097deeeff5a993c4e1b173d3436b83078db15d"
+        "bytes": 7141,
+        "bodyBytes": 6995,
+        "sha256": "722697adca9de73274ca5743d8bbf3323c3569e626881bbd12632c231b9384cc"
       },
       "files": 1,
-      "bytes": 5793,
-      "sha256": "b69f288ce76b3fde97e36f57c655a920be87784e26dd585992e71d49d3cfa4c3"
+      "bytes": 7141,
+      "sha256": "5f9000fed657596e9e156ff3272bd0469560af406f364645386fe52ebb8d0c34"
     },
     "wikify": {
       "skillMd": {
@@ -816,6 +816,7 @@
     "lib/commands.mjs",
     "lib/doctor.mjs",
     "lib/extension-manager.mjs",
+    "lib/extension-offer.mjs",
     "lib/guard.mjs",
     "lib/host-run.mjs",
     "lib/host-tools.mjs",

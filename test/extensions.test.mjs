@@ -15,7 +15,7 @@ import { activation } from '../plugin/hooks/lib/reentry.mjs';
 // The nine file-making skills are LitFamily extensions now. A user hears it twice: in the install or update output,
 // and once in the first agy conversation after it. Machine-readable output never carries it.
 const SHELF = 'https://github.com/wjgoarxiv/wjgoarxiv-skills';
-const HEAD = /^LitFamily extensions$/m;
+const HEAD = /^LitFamily extensions \(/m;
 const cwdOf = () => mkdtempSync(join(tmpdir(), 'litgravity-proj-'));
 async function run(env, flags, cwd) {
   const out = collect();
@@ -29,22 +29,16 @@ async function check(env, cwd, flags = {}) {
 }
 const startText = (env) => injected(runHook('session-start', basePayload(workspace()), env));
 
-test('install prints the extensions notice after it succeeds: core complete, the shelf and the install line', async () => {
+test('an install without a terminal ends with one extensions line: the command and no paste block', async () => {
   const { env } = sandbox();
   const r = await run(env, { yes: true, scope: 'user' }, cwdOf());
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, HEAD);
-  const notice = r.text.slice(r.text.search(HEAD));
-  assert.match(notice, /complete and works on its own/);
-  assert.match(notice, /LitFamily extensions/);
-  assert.ok(notice.includes(SHELF), 'names the extension shelf');
-  assert.ok(notice.includes(`git clone ${SHELF}`), 'gives the clone line');
-  for (const line of extensionLines('<id>')) assert.ok(notice.includes(line), 'gives the same install lines the stubs print');
-  assert.match(notice, /full LitFamily experience/);
-  assert.doesNotMatch(notice, /runtime/, 'a fresh install has nothing left behind to mention');
-  const lines = notice.split('\n').filter(Boolean);
-  assert.ok(notice.includes('npx @litfamily/litgravity extensions install <id>'), 'names the command route first');
-  assert.ok(lines.length >= 5 && lines.length <= 12, `${lines.length} lines`);
+  const lines = r.text.split('\n').filter((l) => /^LitFamily extensions/.test(l));
+  assert.equal(lines.length, 1, 'one line');
+  assert.ok(lines[0].includes('npx @litfamily/litgravity extensions install --all'), lines[0]);
+  assert.doesNotMatch(r.text, /git clone https|cp -R|printf '\{"id"/, 'the four lines are not the first thing a user sees');
+  assert.doesNotMatch(r.text, /runtime/, 'a fresh install has nothing left behind to mention');
 });
 
 test('an update over an old release also names the engine cache it left behind, with its exact path', async () => {
@@ -54,7 +48,7 @@ test('an update over an old release also names the engine cache it left behind, 
   mkdirSync(join(runtime, 'office'), { recursive: true });
   const r = await run(env, { yes: true, scope: 'user' }, cwd);
   assert.equal(r.code, 0, r.text);
-  const notice = r.text.slice(r.text.search(HEAD));
+  const notice = r.text.slice(r.text.search(/^Earlier releases left their engines/m));
   assert.ok(notice.includes(runtime), notice);
   assert.match(notice, /delete/);
   assert.ok(existsSync(join(runtime, 'office')), 'the installer itself deletes nothing');

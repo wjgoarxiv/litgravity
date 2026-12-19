@@ -68,7 +68,7 @@ for (const [id, family] of MOVED) {
     assert.match(md, /read_file/);
     assert.match(md, /headless/i);
     assert.doesNotMatch(md, /\/Users\/|\/home\/[a-z]|[A-Z]:\\\\Users/, 'no private path');
-    assert.ok(Buffer.byteLength(md) < 7000, `${Buffer.byteLength(md)} B`);
+    assert.ok(Buffer.byteLength(md) < 8200, `${Buffer.byteLength(md)} B`); // the stub carries the whole y/N flow (2026-12-19)
   });
 }
 
@@ -87,13 +87,14 @@ test('every route word and `lit <id>` still activates the stub, and the activati
   ]) {
     const text = injected(turn(workspace(), env, prompt, 0));
     assert.match(text, /LIT IGNITED · lit-loop/, prompt);
-    assert.ok(text.includes(`${id} (not installed: ${extensionCommand(id)})`), `${prompt}: the plan names the install command`);
+    assert.ok(text.includes(`${id} (not installed: ask the user y/N once; on a yes run ${extensionCommand(id)} yourself)`), `${prompt}: the plan names the question and the install command`);
   }
   for (const [id, prompt] of prompts) {
     const ws = workspace();
     const text = injected(turn(ws, env, prompt, 0));
     assert.ok(text.includes(join(PLUGIN, 'skills', id, 'SKILL.md')), `${prompt}: reads the stub`);
-    for (const line of extensionLines(id)) assert.ok(text.includes(line), `${prompt}: install line ${line}`);
+    assert.ok(text.includes(extensionCommand(id)), `${prompt}: the install command, run by the agent after a yes`);
+    assert.ok(!text.includes('cp -R'), `${prompt}: no paste block in the route note`);
     assert.ok(text.includes(`variants/litgravity/${id}/`), `${prompt}: names the folder`);
     assert.ok(Buffer.byteLength(text) <= 4096, `${prompt}: ${Buffer.byteLength(text)} B`);
   }

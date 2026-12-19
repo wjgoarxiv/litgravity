@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, collect, walk, PLUGIN } from './helpers.mjs';
 import { MOVED_SKILLS, extensionSteps, extensionLines, EXTENSION_BACKUPS, AGY_SKILL_FOLDERS } from '../plugin/hooks/lib/routes.mjs';
-import { extensionNotice } from '../plugin/hooks/lib/extensions.mjs';
+import { extensionNoticeForModel } from '../plugin/hooks/lib/extensions.mjs';
 import { activation } from '../plugin/hooks/lib/reentry.mjs';
 import { install } from '../lib/install.mjs';
 import { list } from '../lib/list.mjs';
@@ -163,15 +163,15 @@ for (const id of Object.keys(MOVED_SKILLS)) {
     assert.match(md, /remove it, run the second line alone/i);
     assert.doesNotMatch(md, /rm -r|delete the copied folder/);
     assert.ok(md.includes('.litfamily-extension.json'));
-    assert.ok(Buffer.byteLength(md) < 7000, `${Buffer.byteLength(md)} B`);
+    assert.ok(Buffer.byteLength(md) < 8200, `${Buffer.byteLength(md)} B`); // the stub carries the whole y/N flow (2026-12-19)
   });
 }
 
-test('the extensions notice, the router note and list carry the same lines', () => {
-  const notice = extensionNotice(mkdtempSync(join(tmpdir(), 'litgravity-data-'))).join('\n');
-  for (const line of extensionLines('<id>')) assert.ok(notice.includes(`  ${line}`), line);
+test('the by-hand lines stay in list and the stubs as the fallback; the notice and the router note carry the command instead', () => {
+  const notice = extensionNoticeForModel(mkdtempSync(join(tmpdir(), 'litgravity-data-'))).join('\n');
+  for (const line of extensionLines('<id>')) assert.ok(!notice.includes(line), `the model notice carries no paste block: ${line}`);
   const note = activation({ route: 'lit-docx' }, 'conv-1');
-  for (const line of extensionLines('lit-docx')) assert.ok(note.includes(line), line);
+  assert.ok(note.includes('extensions install lit-docx --yes'));
   assert.ok(Buffer.byteLength(note) <= 4096, `${Buffer.byteLength(note)} B`);
   const out = collect();
   list({ flags: {}, print: out.print });

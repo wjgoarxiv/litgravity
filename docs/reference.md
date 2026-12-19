@@ -118,6 +118,7 @@ Use only the official npm package @litfamily/litgravity; add no other source, an
    - Add the short rule file to agy's rules folder? Default: yes. For no: add --no-agent-file to every install and update command below. For good, I can choose it later with: npx --yes @litfamily/litgravity@latest config agentFile off
    - Show the status line under agy's prompt? It is the part I see, round ends show there, and it is on only with --status-line. Default: yes. If agy already shows another status line, I choose between leaving out --status-line and adding --replace-status-line (the old one is saved and uninstall puts it back).
    - Add an icon font for round ends? --round adds SymbolsNerdFontMono-Regular.ttf and its licence file to ~/Library/Fonts on macOS or ~/.local/share/fonts on Linux ($XDG_DATA_HOME/fonts when that is set), only when no icon font is here, from the official Nerd Fonts release with its SHA-256 checked. Nothing on Windows. For no: leave out --round.
+   - Add the 10 LitFamily extensions, the skills that make files (decks, documents, sheets, figures, design, video covers), from wjgoarxiv-skills? Default: no. For yes: once step 5 has finished, run npx --yes @litfamily/litgravity@latest extensions install --all --yes
    - I can choose round or square ends later with: npx --yes @litfamily/litgravity@latest update --yes --glyphs auto|round|square
 4. Wait for my yes.
 5. Install: npx --yes @litfamily/litgravity@latest install --yes --round --status-line

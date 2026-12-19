@@ -180,7 +180,7 @@ const label = (entry, index) => {
   const lead = index === 0 ? ' (primary)' : '';
   if (!entry.moved) return `${entry.id}${lead}`;
   if (entry.installed) return `${entry.id}${lead} (${entry.family} extension)`;
-  return `${entry.id}${lead} (not installed: ${extensionCommand(entry.id)})`;
+  return `${entry.id}${lead} (not installed: ask the user y/N once; on a yes run ${extensionCommand(entry.id)} yourself)`;
 };
 
 /** `Skill plan: 1 lit-loop (primary) → 2 lit-scientific-visualization (figures extension) → 3 …` */

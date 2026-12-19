@@ -11,9 +11,16 @@ This file keeps the id. `lit visual-qa …`, `/litgravity:visual-qa`, review-wor
 
 ## Install it in agy
 
-The short route is LitGravity's own command, run in a terminal: `npx @litfamily/litgravity extensions install visual-qa` prints what it would do, and the same with `--yes` does it (`--project` for one workspace). It fetches the skill, stops if another skill named visual-qa sits where agy loads skills, moves an old copy aside and writes the receipt; `extensions update`, `remove` and `check` do the rest. The lines below are the same steps by hand.
+The user never types a command. With no installed copy, ask one question and do the rest yourself.
 
-wjgoarxiv-skills is public at https://github.com/wjgoarxiv/wjgoarxiv-skills. Clone it (`git clone https://github.com/wjgoarxiv/wjgoarxiv-skills`), then paste these four lines one at a time (zsh or bash) in the workspace you use agy in. They put the skill in agy's user skills, which every workspace sees:
+1. Ask once, in the user's language, with `ask_question` (a typed y/N if it is missing): what `visual-qa` adds (a real-browser visual check at several widths), that it is copied from wjgoarxiv-skills (https://github.com/wjgoarxiv/wjgoarxiv-skills) into `~/.gemini/config/skills/visual-qa`, and `[y/N]`, No by default. Several missing extensions: ask once for all of them. Run `npx @litfamily/litgravity extensions install visual-qa --dry-run` first (it writes nothing and never waits): a `move` line means an old copy goes whole into `~/.gemini/extension-backups/` (nothing is deleted), so say so; a `STOP` line goes to the user as printed. Never add `--allow-shadow` without asking.
+2. Only an explicit yes counts: run `npx @litfamily/litgravity extensions install visual-qa --yes` yourself (`--project` for one workspace) and show its output. On a failure show the error with one way forward, and never call it installed.
+3. Then carry on: `read_file` the installed `SKILL.md` (`~/.gemini/config/skills/visual-qa/SKILL.md` with the home folder written out, `.agents/skills/visual-qa/SKILL.md` for `--project`) and follow it. If that read is refused, say in one line that a new conversation or `/skills reload` is needed.
+4. On no, or an answer that is not a clear yes: install nothing, do not ask again in this conversation, and keep the rules below (no stand-in).
+
+### By hand (fallback)
+
+The same steps by hand, if a terminal is the better route. wjgoarxiv-skills is public at https://github.com/wjgoarxiv/wjgoarxiv-skills. Clone it (`git clone https://github.com/wjgoarxiv/wjgoarxiv-skills`), then paste these four lines one at a time (zsh or bash) in the workspace you use agy in. They put the skill in agy's user skills, which every workspace sees:
 
 ```bash
 find .agents/skills _agents/skills ~/.gemini/config/skills ~/.gemini/skills -maxdepth 2 -name SKILL.md -exec grep -l -E '^name: *"?visual-qa"? *$' {} + 2>/dev/null
@@ -38,11 +45,11 @@ The folder is the whole skill, with its own scripts, references and engine locks
 
 1. Look for the installed copy with `read_file`: first `.agents/skills/visual-qa/SKILL.md` in the workspace, then `~/.gemini/config/skills/visual-qa/SKILL.md`, the order agy loads them.
 2. **Found.** Read it and follow it for this task; its folder is the root for every relative path it names. It was written for agy and needs no LitGravity hook: every check it names is a command it tells you to run.
-3. **Not found, asked directly.** Reply in a few lines: what visual-qa did, that it is a LitFamily extension now, kept in wjgoarxiv-skills (`variants/litgravity/visual-qa/`), the `extensions install` command and the install lines above, and that you made nothing yet. Do not describe the page from its source and call that a visual check.
-4. **Not found, inside a workflow.** Inside review-work or litwork, record `visual-qa not installed` in the lane and give no visual verdict: the surface stays unchecked, not passed.
+3. **Not found, asked directly.** Ask the one y/N from "Install it in agy"; on a yes, install it and go on from its step 3. On no, or an unclear answer, reply in a few lines: what visual-qa did, that it is a LitFamily extension now, kept in wjgoarxiv-skills (`variants/litgravity/visual-qa/`), the `extensions install` command (the by-hand lines above are the fallback), and that you made nothing yet. Do not describe the page from its source and call that a visual check.
+4. **Not found, inside a workflow.** Inside review-work or litwork, record `visual-qa not installed` in the lane and give no visual verdict: the surface stays unchecked, not passed. Ask the one y/N above once for it; on a yes, install and use it, otherwise go on as written here.
 
 ## Hard stops
 
-- Give the install lines with the placeholder; never a path from this machine.
+- Give the by-hand lines with the placeholder; never a path from this machine.
 - Never say a visual check exists unless the installed copy made it and you looked at the result.
-- A headless run (`agy -p`) never copies the skill in itself: give the install lines and stop.
+- A headless run (`agy -p`) has nobody to answer: ask nothing, install nothing, give the one command and stop.

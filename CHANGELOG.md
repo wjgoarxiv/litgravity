@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3 — 2026-12-19
+
+- Extensions now install from one y/N answer. When a prompt needs a moved skill, the agent asks once and installs it on a yes. In a terminal, `extensions install`, `update` and `remove` ask `Install now? [y/N]` (or the matching question) instead of needing a flag. At the end of `install`, LitGravity offers the extension pack once and remembers a No, so it does not ask again.
+- The ten moved-skill stubs, the next-session notice and the skill plan carry the same one-answer wording, and the repo guide records it.
+
 ## 1.1.2 — 2026-12-18
 
 - A start-work run no longer treats a tracked script whose exact text git already held before the run as written by the run. A worktree checked out during a run no longer blocks its own scripts.

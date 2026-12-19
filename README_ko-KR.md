@@ -268,13 +268,13 @@ LitGravity는 agy용 LitFamily 코어이고, 그 자체로 완결되어 있습�
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |
 
-LitGravity는 확장마다 옛 이름으로 짧은 스텁을 남겨 두므로, `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` 같은 요청은 여전히 쓸모 있는 곳에 닿습니다. 스텁은 설치된 사본이 있으면 턴을 그 사본에 넘기고, 아직 설치하지 않았으면 설치 명령을 알려 줄 뿐 아무것도 만들지 않습니다. 설치기도 설치나 업데이트가 끝날 때마다 같은 안내를 보여 주고, 그 뒤 첫 agy 대화에서 한 번 더 알려 줍니다.
+LitGravity는 확장마다 옛 이름으로 짧은 스텁을 남겨 두므로, `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` 같은 요청은 여전히 쓸모 있는 곳에 닿습니다. 스텁은 설치된 사본이 있으면 턴을 그 사본에 넘깁니다. 아직 설치하지 않았으면 에이전트가 y/N을 한 번 묻고(기본값은 아니요), 분명한 yes가 오면 설치 명령을 직접 실행한 뒤 하던 요청을 이어 갑니다. no이면 아무것도 설치하지 않고 그 대화에서 다시 묻지 않습니다. 대화형 `install`이나 `update`의 끝에서도 같은 제안이 묶음 전체에 한 번 나오고, 거절은 기억되어 다음 업데이트는 조용하며, 터미널이 없으면 한 줄만 출력하고 묻지 않습니다.
 
-가장 쉬운 길은 LitGravity의 `extensions` 명령입니다. 무언가를 바꾸는 동사는 먼저 계획을 출력하고 `--yes`를 기다리므로, 어떤 폴더가 어디로 옮겨지는지 미리 읽어 볼 수 있습니다.
+가장 쉬운 길은 LitGravity의 `extensions` 명령입니다. 무언가를 바꾸는 동사는 먼저 계획을 출력합니다. 터미널에서는 `install`, `update`, `remove`가 그다음 `Install now? [y/N]`을 묻고(Enter는 아니요), 터미널이 없거나 `--dry-run`, `--json`이면 계획만 출력하고 멈추며, `--yes`는 묻지 않고 실행합니다. 어느 쪽이든 어떤 폴더가 어디로 옮겨지는지 미리 읽어 볼 수 있습니다.
 
 ```bash
-npx @litfamily/litgravity extensions install lit-pptx          # 계획만 출력
-npx @litfamily/litgravity extensions install lit-pptx --yes    # 실행 (--project: 이 워크스페이스에만)
+npx @litfamily/litgravity extensions install lit-pptx          # 계획 출력, 터미널이면 Install now? [y/N]
+npx @litfamily/litgravity extensions install lit-pptx --yes    # 묻지 않고 실행 (--project: 이 워크스페이스에만)
 ```
 
 | 동사 | 하는 일 |
@@ -438,7 +438,7 @@ agy는 받은편지함을 모델에게만 보여 줍니다. 그래서 당신이 
 
 - 설치기는 자기 플러그인 폴더, 데이터 디렉터리(`$XDG_DATA_HOME/litgravity`), agy 전역 규칙 폴더의 전용 규칙 파일, 그리고 요청했을 때 agy 사용자 설정의 상태 표시줄 키와 글꼴 폴더의 아이콘 글꼴 파일 두 개(`--round`)만 씁니다. 설정 파일은 먼저 백업합니다. agy 자격 증명 파일은 읽지 않습니다. 설치기가 쓰지 않은 규칙 파일은 합치지 않고 첫 쓰기 전에 설치를 멈춥니다.
 - 심볼릭 링크이거나, 남의 파일이거나, 설치 뒤 수정된 대상은 첫 쓰기 전에 설치를 멈춥니다. 수정한 사본을 남기고 싶으면 설치기가 알려 주는 명령으로 `~/.local/share/litgravity/saved/<범위>-<날짜>`에 옮깁니다. 이 폴더를 agy 플러그인 폴더 밖에 둔 데는 이유가 있습니다. agy는 플러그인 폴더에 있는 폴더를 모두 불러오므로, 플러그인 옆에 둔 사본은 두 번째 LitGravity로 돌아갑니다. `doctor`는 그런 사본이 남아 있으면 경고합니다. `--dry-run`은 아무것도 바꾸지 않습니다.
-- `extensions`는 범위에 맞는 agy 스킬 폴더(`~/.gemini/config/skills/<id>` 또는 `.agents/skills/<id>`), `~/.gemini/extension-backups/`, 자기 원본 클론 `~/.cache/litgravity/extensions-src`에만 씁니다. `--yes`가 없으면 계획만 출력합니다. 다른 곳에 둔 같은 이름의 스킬은 옮기지 않고, 영수증 없는 폴더는 제거하지 않으며, 지우는 일은 `prune-backups --yes`로 `~/.gemini/extension-backups/` 안에서만 합니다.
+- `extensions`는 범위에 맞는 agy 스킬 폴더(`~/.gemini/config/skills/<id>` 또는 `.agents/skills/<id>`), `~/.gemini/extension-backups/`, 자기 원본 클론 `~/.cache/litgravity/extensions-src`에만 씁니다. 터미널이 없고 `--yes`도 없으면 계획만 출력하고, 터미널에서는 계획 뒤에 y/N을 묻습니다. 다른 곳에 둔 같은 이름의 스킬은 옮기지 않고, 영수증 없는 폴더는 제거하지 않으며, 지우는 일은 `prune-backups --yes`로 `~/.gemini/extension-backups/` 안에서만 합니다.
 - 0.1.8까지의 릴리스는 엔진 캐시를 `~/.local/share/litgravity/runtime/`(`$XDG_DATA_HOME/litgravity/runtime/`)에 두었고, 150 MB가 넘기도 합니다. 이제 확장을 포함해 그곳을 읽거나 쓰는 것은 없고 `uninstall`도 남겨 두므로, 공간이 필요하면 그 폴더를 지우세요. 폴더가 남아 있는 동안은 `doctor`가 알려 줍니다.
 - `lit team`은 팀 기록을 `.litgravity/team/<id>/`에 두고, 바꿀 때마다 잠깐 `.lock` 폴더를 잡습니다. 죽은 프로세스가 남긴 잠금은 저절로 풀립니다. 주인 기록이 없거나 주인 프로세스가 사라진 채 30초가 지나면, 또는 그 pid를 다른 프로그램이 물려받았더라도 10분이 넘으면 다시 가져옵니다. 그래도 팀 명령이 `team state lock timed out`으로 멈추면, 메시지에 잠금 폴더와 그 주인(pid와 잡은 시간, 또는 주인 기록 없음)이 나옵니다. 그 팀을 쓰는 대화를 닫은 뒤 메시지가 가리킨 폴더를 지우면 됩니다.
 - agy를 시작하기 전에 `LITGRAVITY_HOOK_TRACE=<파일>`을 지정하면 훅 호출마다 한 줄씩 기록합니다. 지정하지 않으면 꺼져 있습니다.

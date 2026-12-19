@@ -377,7 +377,7 @@ test('help, list, doctor, the stubs and the extensions notice all name the verbs
   for (const verb of ['list', 'check', 'install', 'update', 'remove', 'prune-backups']) assert.match(sub, new RegExp(`^  ${verb}\\b`, 'm'), verb);
   for (const id of IDS) {
     const md = readFileSync(join(PLUGIN, 'skills', id, 'SKILL.md'), 'utf8');
-    assert.ok(md.includes(`\`npx @litfamily/litgravity extensions install ${id}\``), `${id} stub names the command`);
+    assert.ok(md.includes(`\`npx @litfamily/litgravity extensions install ${id} --yes\``), `${id} stub names the command`);
     assert.ok(md.includes('find .agents/skills'), `${id} stub keeps the hand lines`);
   }
 });

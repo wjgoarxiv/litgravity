@@ -37,7 +37,8 @@ Commands
   why          why "<prompt>": the route the prompt hook would take, the rule that chose it and the runner-up
   inbox        Show, from the hooks' own state, what each start-work run here has parked and what an approval would run
   extensions   extensions list|check|install|update|remove|prune-backups|prune-versions: manage the LitFamily extensions in agy's
-               skill folders (check first, move an old copy aside, copy, write a receipt); a dry run until --yes.
+               skill folders (check first, move an old copy aside, copy, write a receipt). In a terminal install, update and remove
+               show their plan and ask y/N; without a terminal they are a dry run until --yes.
                litgravity extensions help explains each verb
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
                motion, accent, appearance, glyphs, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, permissionMode; notice and attribution are host-no)
@@ -143,7 +144,7 @@ async function main() {
     case 'inbox':
       return inbox({ env, cwd, flags, print });
     case 'extensions':
-      return extensions({ env, args, flags, cwd, print });
+      return extensions({ env, args, flags, cwd, print, interactive, ask });
     case 'config':
       return runConfig({ env, args, cwd, print });
     case 'prune':

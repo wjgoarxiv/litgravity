@@ -274,13 +274,13 @@ Everything on the left ships in the npm package, and the core needs nothing on t
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |
 
-LitGravity keeps a short stub under each extension's old name, so `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` and the rest still land somewhere useful. The stub hands the turn to your installed copy, or, when the extension is not installed yet, gives you the lines that install it and makes nothing. The installer says the same after every install or update, and the first agy conversation after it mentions it once.
+LitGravity keeps a short stub under each extension's old name, so `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` and the rest still land somewhere useful. The stub hands the turn to your installed copy. When the extension is not installed yet, the agent asks you one y/N question (No is the default), runs the install command itself on a clear yes and carries on with your request; on a no it installs nothing and does not ask again in that conversation. At the end of an interactive `install` or `update` the same offer comes once for the whole pack, a No is remembered so the next update stays quiet, and a run without a terminal prints one line and asks nothing.
 
-The easiest way in is LitGravity's own `extensions` command. Every verb that changes anything prints its plan first and waits for `--yes`, so you can read exactly which folder moves where before it happens:
+The easiest way in is LitGravity's own `extensions` command. Every verb that changes anything prints its plan first. In a terminal, `install`, `update` and `remove` then ask `Install now? [y/N]` (Enter is No); without a terminal, or with `--dry-run` or `--json`, they stop after the plan, and `--yes` does it without asking. Either way you read exactly which folder moves where before it happens:
 
 ```bash
-npx @litfamily/litgravity extensions install lit-pptx          # the plan only
-npx @litfamily/litgravity extensions install lit-pptx --yes    # do it (--project: this workspace only)
+npx @litfamily/litgravity extensions install lit-pptx          # the plan, then Install now? [y/N] in a terminal
+npx @litfamily/litgravity extensions install lit-pptx --yes    # do it without asking (--project: this workspace only)
 ```
 
 | Verb | What it does |
@@ -444,7 +444,7 @@ A few more commands only read, or write nothing outside LitGravity's own folders
 
 - The installer writes only its own plugin folder, its data directory (`$XDG_DATA_HOME/litgravity`), the owned rule file in agy's global rules folder, and, when you ask, the status line key in agy's user settings, after a backup, and the two icon font files of `--round` in your font folder. It never reads agy's credential files. A rule file it did not write stops the install before the first write instead of being merged into.
 - A symlinked, foreign or edited destination stops the install before the first write. To keep an edited copy, the installer gives a command that moves it to `~/.local/share/litgravity/saved/<scope>-<date>`. That folder is outside agy's plugins folder on purpose: agy loads every folder it finds there, so a copy saved beside the plugin would run as a second LitGravity. `doctor` warns about any such leftover. `--dry-run` never mutates.
-- `extensions` writes only into agy's skill folder for the scope (`~/.gemini/config/skills/<id>` or `.agents/skills/<id>`), `~/.gemini/extension-backups/` and its own source clone in `~/.cache/litgravity/extensions-src`. Without `--yes` it only prints its plan. It never moves a same-name skill you keep elsewhere, never removes a folder without its receipt, and deletes only inside `~/.gemini/extension-backups/`, only with `prune-backups --yes`.
+- `extensions` writes only into agy's skill folder for the scope (`~/.gemini/config/skills/<id>` or `.agents/skills/<id>`), `~/.gemini/extension-backups/` and its own source clone in `~/.cache/litgravity/extensions-src`. Without a terminal and without `--yes` it only prints its plan; in a terminal it asks y/N after the plan. It never moves a same-name skill you keep elsewhere, never removes a folder without its receipt, and deletes only inside `~/.gemini/extension-backups/`, only with `prune-backups --yes`.
 - Releases up to 0.1.8 cached engines under `~/.local/share/litgravity/runtime/` (`$XDG_DATA_HOME/litgravity/runtime/`), and the cache can take 150 MB or more. Nothing reads or writes there now, the extensions included, and `uninstall` leaves it, so delete that folder to free the space; `doctor` names it while it is there.
 - `lit team` keeps its packet under `.litgravity/team/<id>/` and takes a short lock folder, `.lock`, for each change. A lock that a crashed process left behind is taken back on its own: once it is 30 seconds old with no owner record or with its owner's process gone, or once it is older than 10 minutes even if that pid now belongs to another program. If a team command still stops with `team state lock timed out`, the message names the lock folder and its holder (pid and age, or no owner record). Close the conversations that use that team, then delete the folder it names.
 - Set `LITGRAVITY_HOOK_TRACE=<file>` before starting agy to log one line per hook call. It is off otherwise.

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PLUGIN_ROOT, sessionPath, safeId } from './common.mjs';
-import { MOVED_SKILLS, extensionLines, extensionCommand } from './routes.mjs';
+import { MOVED_SKILLS, extensionCommand } from './routes.mjs';
 import { answerGuide } from './goal-guide.mjs';
 
 // The route a `lit` prompt finds already active in this conversation. A damaged, journal-only or odd-shaped state
@@ -95,9 +95,9 @@ export function resumeNote(plan) {
   ].join('\n');
 }
 
-// A moved skill's route reads its pointer stub; the note says so up front, with the install line, so the turn gives
-// that line (or hands over to the installed copy) and builds nothing from memory.
-const movedNote = (id) => `\`${id}\` is a LitFamily extension now, kept in wjgoarxiv-skills (variants/litgravity/${id}/); the file above is its pointer stub. If the stub finds no installed copy, make nothing and give the user the one command that installs it from a terminal (it prints its plan without --yes), \`${extensionCommand(id)}\`, or these four lines pasted in order:\n${extensionLines(id).join('\n')}`;
+// A moved skill's route reads its pointer stub; the note says so up front. The stub carries the one y/N and the steps
+// after a yes, so the turn asks once, installs on a clear yes and builds nothing from memory.
+const movedNote = (id) => `\`${id}\` is a LitFamily extension now, kept in wjgoarxiv-skills (variants/litgravity/${id}/); the file above is its pointer stub. If the stub finds no installed copy, make nothing yet: follow the stub, ask the user one y/N, and on an explicit yes run \`${extensionCommand(id)}\` yourself and carry on with the installed skill. On no, or an unclear answer, install nothing and do not ask again.`;
 
 // The goal question of a run with no plan (lit-loop, litwork, lit-hijack). agy gives a prompt-time hook no way to show
 // the user text, so the question reaches them through the model: advisory, never typed or sent as /goal by the model.
