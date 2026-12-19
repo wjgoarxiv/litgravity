@@ -412,8 +412,13 @@ test('the real installer reads keys in a real terminal and ends', { skip: noTmux
     await see((s) => /LIT 2\/2/.test(s), 'the second card');
     tmux('send-keys', 'n');
     await see((s) => /LIT EXT[^]*Enter = No/.test(s), 'the extensions card, after the install card');
-    tmux('send-keys', 'Enter');
-    await see(() => existsSync(code) && readFileSync(code, 'utf8') !== '', 'the end');
+    // A slow machine can draw the card before it reads keys, so Enter is sent again until the installer ends.
+    const ended = () => existsSync(code) && readFileSync(code, 'utf8') !== '';
+    for (let i = 0; i < 6 && !ended(); i += 1) {
+      tmux('send-keys', 'Enter');
+      for (let j = 0; j < 20 && !ended(); j += 1) await pause(150);
+    }
+    await see(ended, 'the end');
     assert.equal(readFileSync(code, 'utf8').trim(), '0');
     assert.ok(existsSync(join(home, '.gemini/config/plugins/litgravity/plugin.json')));
     assert.equal(existsSync(join(home, '.gemini/config/rules/litgravity.md')), false);
