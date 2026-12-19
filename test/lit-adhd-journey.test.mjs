@@ -359,3 +359,21 @@ test('journey: the lit-adhd skill and the recap route name the journey view and 
   assert.match(reference, /Summary-ko/u);
   assert.match(reference, /--glyphs ascii/u);
 });
+
+test('journey: plan rows are counted as LitClaude counts them, every column-zero checkbox row outside fences, F and C rows included', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'adhd-rows-')));
+  cleanups.push(home);
+  const now = Date.now();
+  mkdirSync(join(home, 'plans'), { recursive: true });
+  const put = (name, text) => { writeFileSync(join(home, 'plans', name), text); utimesSync(join(home, 'plans', name), at(now - HOUR), at(now - HOUR)); };
+  put('mixed.md', '# Mixed\n\n## Todos\n\n- [x] 1. One\n- [x] 2. Two\n- [ ] 3. Three\n  IMPOSSIBLE: no tab\n- [x] F1. Final\n\n## Criteria\n\n- [x] C1 criterion one\n- [x] C2: criterion two\n- [ ] a row with no id\n\n```text\n- [ ] 9. a row in a fence\n```\n  - [ ] 10. an indented row\n');
+  put('rest.md', '# Rest\n\n- [x] 1. One\n- [x] 2. Two\n- [ ] 3. Three\n  IMPOSSIBLE: no tab\n- [x] C1 criterion one\n');
+  put('whole.md', '# Whole\n\n- [x] 1. One\n- [x] C1 criterion\n- [x] F1. Last\n');
+  const data = collectRewind({ cwd: home, here: true, env: { HOME: home, XDG_STATE_HOME: join(home, 'state') }, now, exec: () => { throw new Error('no git'); }, record: false });
+  const station = (name) => data.journey.stations.find((s) => s.plan === `plans/${name}.md`);
+  assert.deepEqual([station('whole').done, station('whole').total, station('whole').mark], [3, 3, 'done']);
+  assert.deepEqual([station('rest').done, station('rest').total, station('rest').mark], [3, 4, 'impossible']);
+  assert.equal(station('rest').impossible, 'no tab');
+  assert.deepEqual([station('mixed').done, station('mixed').total, station('mixed').mark], [5, 7, 'next']);
+  assert.deepEqual(data.journey.roadmap, { done: 8, total: 11 }, 'the roadmap sums the open plans: mixed 5/7 and rest 3/4');
+});

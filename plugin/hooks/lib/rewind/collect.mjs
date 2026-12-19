@@ -8,7 +8,6 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFi
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
-import { planRows } from '../continuation.mjs';
 import { sessionPath, stateRoot } from '../common.mjs';
 import { colorDepth } from '../../../hud/render.mjs';
 import { aggregateProgress, clipToWidth, progressOf } from './gauge.mjs';
@@ -94,7 +93,8 @@ const plansIn = (root, budget, redact, local, skipped) => {
   skipped.count += markdown.length - named.length;
   return named.sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => {
     const text = readSmallFile(join(root, 'plans', e.name), budget);
-    const rows = text === null ? [] : planRows(text);
+    // The rows are counted the way every LitFamily lit-adhd counts them: all column-zero checkbox rows outside fences.
+    const rows = text === null ? [] : parseTaskRows(text).map((r) => ({ ...r, done: r.checked }));
     if (!rows.length || isTemplate(rows)) {
       skipped.count += 1;
       return [];
@@ -104,13 +104,12 @@ const plansIn = (root, budget, redact, local, skipped) => {
     let mtime = null;
     try { mtime = statSync(join(root, 'plans', e.name)).mtimeMs; } catch { /* skip */ }
     const heading = /^# +(.+)$/mu.exec(text)?.[1]?.trim();
-    const taskRows = parseTaskRows(text);
     // Only rows marked `IMPOSSIBLE:` left open: nothing the user can answer moves this plan.
-    const impossibleOnly = open.length > 0 && open.every((r) => taskRows.find((t) => t.id === r.id)?.impossible);
-    const impossible = impossibleOnly ? taskRows.find((t) => t.id === open[0].id).impossible : null;
+    const impossibleOnly = open.length > 0 && open.every((r) => r.impossible !== null);
+    const impossible = impossibleOnly ? open[0].impossible : null;
     const summaryKo = summaryKoOf(text);
     const dropped = droppedStatusOf(text);
-    const northStar = parseNorthStar(text, taskRows);
+    const northStar = parseNorthStar(text, rows);
     return [{
       worktree: redact(root), plan: `plans/${e.name}`, local,
       summaryKo: summaryKo ? clipToWidth(redact(summaryKo), NAME_MAX) : null,

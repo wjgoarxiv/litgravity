@@ -25,35 +25,52 @@ const flat = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u
 // Readers (pure: text in, records out)
 // ---------------------------------------------------------------------------------------------------------------------
 
-// The lines outside code fences, each with its index in the file.
+// The lines outside code fences, each with its index in the file. A fence closes only with a marker of the same
+// character, at least as long, and nothing after it.
 const outsideFences = (text) => {
   const out = [];
   let fence = null;
   for (const [index, line] of String(text).split(/\r?\n/u).entries()) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (marker && !fence) fence = marker[0];
-    else if (marker && fence === marker[0]) fence = null;
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    if (!fence && marker) fence = { char: marker[1][0], length: marker[1].length };
+    else if (fence && marker && marker[1][0] === fence.char && marker[1].length >= fence.length && marker[2].trim() === '') fence = null;
     else if (!fence) out.push({ line, index });
   }
   return out;
 };
 
-/** A plan's task rows (`- [ ] N. title`, `F1.` rows too) with the `IMPOSSIBLE:` note under a row, outside code fences. */
+// A row waits for an answer no one can give when `IMPOSSIBLE:` stands on its line outside inline code, or opens an
+// indented body line under it, or follows a finished sentence there ("Done. IMPOSSIBLE: …"). A mention in a sentence,
+// after "e.g." or in backticks is not a marker.
+const impossibleOn = (line) => /\bIMPOSSIBLE:[ \t]*(.*)$/u.exec(line.replace(/`[^`]*`/gu, ''))?.[1]?.trim() ?? null;
+const impossibleBody = (line) => {
+  const visible = line.replace(/`[^`]*`/gu, '');
+  return /^[ \t]+(?:[-*][ \t]+)?IMPOSSIBLE:/u.test(visible) || /^[ \t]+\S.*?(?<!\b(?:e\.g|i\.e|etc|cf|vs))(?:[.;!?]|\.\))[ \t]+IMPOSSIBLE:/u.test(visible);
+};
+
+/**
+ * A plan's task rows: every column-zero `- [ ]` or `- [x]` row outside code fences, whatever its label (numbered, `F1.`,
+ * `C1` criteria or none), with its text, its position, an `id` when the text opens with a label such as `2.`, `F1.` or
+ * `C3`, and the `IMPOSSIBLE:` reason when the row or its indented body holds one (empty string when it names none).
+ */
 export const parseTaskRows = (text) => {
-  const rows = [];
-  let row = null;
-  for (const { line, index } of outsideFences(text)) {
-    const match = /^- \[( |x|X)\] (\d+|F\d+)\. ?(.*)$/u.exec(line);
-    if (match) {
-      row = { checked: match[1] !== ' ', id: match[2], title: match[3].trim(), index, impossible: null };
-      rows.push(row);
-    } else if (row && /^\S/u.test(line)) row = null;
-    else if (row) {
-      const note = /^\s+(?:[-*]\s+)?IMPOSSIBLE:\s*(.*)$/u.exec(line.replace(/`[^`]*`/gu, ''));
-      if (note) row.impossible = flat(note[1]) || 'no answer can unblock it';
+  const visible = outsideFences(text);
+  return visible.flatMap(({ line, index }, at) => {
+    const match = /^- \[([ xX])\]\s+(.+?)\s*$/u.exec(line);
+    if (!match) return [];
+    let impossible = impossibleOn(match[2]);
+    for (let next = at + 1; impossible === null && next < visible.length && /^(?:[ \t]|$)/u.test(visible[next].line); next += 1) {
+      if (impossibleBody(visible[next].line)) impossible = impossibleOn(visible[next].line);
     }
-  }
-  return rows;
+    return [{
+      checked: match[1].toLowerCase() === 'x',
+      id: /^\**([A-Z]?\d+[a-z]?)(?:[.):]|\*\*|\s|$)/u.exec(match[2])?.[1] ?? null,
+      // The `2.` or `F1.` label is the row's number, not part of its sentence.
+      title: match[2].replace(/^(?:\d+|F\d+)\. ?/u, '') || match[2],
+      index,
+      impossible: impossible === null ? null : flat(impossible) || 'no answer can unblock it',
+    }];
+  });
 };
 
 /** `dropped` (abandoned, superseded, cancelled) when a plan's first 40 lines hold such a `Status:` line, else null. */
