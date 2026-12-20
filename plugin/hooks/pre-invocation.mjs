@@ -3,9 +3,9 @@ import { join } from 'node:path';
 
 import { run, inject, readSession, writeSession, appendLedger, workspaceOf, safeId, stateRoot } from './lib/common.mjs';
 import { detectRoute, interfaceMode, INTERFACE_MODES, LOOP_GOAL_ROUTES } from './lib/routes.mjs';
-import { decide, planStarted, resumablePlan, activation, continueNote, resumeNote } from './lib/reentry.mjs';
+import { decide, liveRoute, planStarted, resumablePlan, activation, continueNote, resumeNote } from './lib/reentry.mjs';
 import { lastUserRequest } from './lib/transcript.mjs';
-import { asksToPause, activePlan, draftPlan, openGoal, openPlans, planRows, currentRun, runPlanPath } from './lib/continuation.mjs';
+import { asksToPause, activePlan, draftPlan, openGoal, openPlans, planRows, currentRun, runPlanPath, WORK_ROUTES } from './lib/continuation.mjs';
 import { answer, autonomyLine, beginRun, closeRun, codeSpan as codeSpanPath, endUnreadableRun, findOpenRun, ingestParks, parseAnswer, parseCharter, parseRows, readPlanText, readRun, runUnreadable, writeRun } from './lib/autopilot.mjs';
 import { offeredRules, suggestionNote } from './lib/suggest.mjs';
 import { saveSnapshot } from './lib/boundary.mjs';
@@ -16,7 +16,8 @@ import { isGoPrompt, takeNextStep } from './lib/rewind/next-step.mjs';
 import { buildSkillPlan, openIds, requiredIds, settlesByUse, skillPlanContext, skillPlanIds } from './lib/skill-plan.mjs';
 import { LADDER_ROUTES, routeLadderLine, routeRung } from './lib/route-ladder.mjs';
 import { makeBudget, readTranscriptLines } from './lib/rewind/transcripts.mjs';
-import { answerConsent, cancelOwnedGoal, consentAnswer, goAnswers, offerLoopGoal, readGoalRecord, readsOnly, STATUS } from './lib/goal.mjs';
+import { answerConsent, cancelOwnedGoal, consentAnswer, consentIsLive, goAnswers, offerLoopGoal, readGoalRecord, readsOnly, STATUS } from './lib/goal.mjs';
+import { crucibleMode, crucibleNote } from './lib/crucible-mode.mjs';
 import { OWNER_STALE_MS, claimStart, ownerActivity, watchOnly } from './lib/run-owner.mjs';
 import { finalizeLane } from './lib/lanes.mjs';
 import { pruneLines, pruneReport } from './lib/prune.mjs';
@@ -26,6 +27,9 @@ import { REREAD_NOTICE, autoHandoffWord, compactedSinceLastPrompt } from './lib/
 // agy has no UserPromptSubmit event. PreInvocation fires before every model call; invocationNum 0 is the first call of a
 // user turn, and its transcript already holds the prompt. The router reads that prompt, applies the D1 re-entry rule
 // and injects one ephemeral step, so a `lit` prompt is steered before the model has answered anything.
+
+// The route words a `lit crucible` prompt starts with, so what follows them is the task.
+const CRUCIBLE_WORDS = /^\s*(?:\/(?:litgravity:)?lit-crucible|lit-crucible|lit\s+crucible)\b(?:[\s:,!?]|\.(?=\s|$))*/iu;
 
 function textFor(decision, hit, payload, plan = null, extra = {}) {
   switch (decision.kind) {
@@ -336,6 +340,28 @@ function withNote(out, note) {
   return { ...out, injectSteps: [{ ...out.injectSteps[0], ephemeralMessage: `${first}\n\n${note}` }, ...out.injectSteps.slice(1)] };
 }
 
+// `lit crucible` on a plan that exists (lib/crucible-mode.mjs): a premortem, a mid-run check, or one question when
+// several plans are open. Null means the pre-planning packet. The task is what follows the route words in the typed
+// prompt itself (the router's `task` drops leading dots, so `../plans/a.md` would lose them).
+function crucibleJudgement(payload, workspace, request, hit, previous) {
+  try {
+    // A run's state file appears with its first turn end, so a run just started is read from the route state as Stop would.
+    const run = readRun(payload) ?? (previous && !previous.corrupt ? currentRun(payload, previous) : null);
+    const asked = readGoalRecord(workspace, 'consent');
+    const mine = asked && (typeof asked.conversationId !== 'string' || asked.conversationId === safeId(payload.conversationId));
+    const found = crucibleMode({
+      task: CRUCIBLE_WORDS.test(request.text) ? request.text.replace(CRUCIBLE_WORDS, '') : hit.task ?? '',
+      workspace,
+      runPlan: run && !run.completed && !run.ended && !run.cancelled ? run.plan : null,
+      askedPlan: mine && asked.kind !== 'loop' && consentIsLive(asked) && typeof asked.plan === 'string' ? asked.plan : null,
+      open: openPlans(workspace),
+    });
+    return found.mode === 'packet' ? null : found;
+  } catch {
+    return null;
+  }
+}
+
 function route(payload) {
   if (payload.invocationNum !== 0 || !safeId(payload.conversationId) || !workspaceOf(payload)) return {};
   const request = lastUserRequest(payload.transcriptPath);
@@ -488,10 +514,29 @@ function route(payload) {
     if (spine) {
       const { stack: next } = applyStackEvent(stack, { type: 'continue' });
       writeStack(workspace, payload.conversationId, next);
-      writeSession(payload, { route: spine.skill, turnId, activatedAt: previous?.activatedAt ?? Date.now(), stopHeldFor: null, pauseRequested, lastKind: 'continue', ...(previous?.planApproved ? { planApproved: previous.planApproved } : {}) });
+      writeSession(payload, { route: spine.skill, turnId, activatedAt: previous?.activatedAt ?? Date.now(), stopHeldFor: null, pauseRequested, lastKind: 'continue', ...(spine.skill === 'start-work' && runPlanPath(spine.ref?.plan) ? { planPath: spine.ref.plan } : {}), ...(previous?.planApproved ? { planApproved: previous.planApproved } : {}) });
       appendLedger(payload, { kind: 'route', route: spine.skill, how: 'continue' });
       return inject(continueNote(spine.skill));
     }
+  }
+
+  // A premortem or a mid-run check judges a plan and writes none, so it is no lit-plan turn and leaves no frame, route
+  // record or pause behind: the workflow stack is untouched, a run route (and its Stop hold, pause included) stays as
+  // it was, and any other route is cleared rather than replaced by one a later `lit continue` would trip over.
+  const judging = hit?.route === 'lit-crucible' && !hit.bare && !hit.resume && !hit.restart ? crucibleJudgement(payload, workspace, request, hit, previous) : null;
+  if (judging) {
+    // Every judging answer (also the question and the not-found note) clears an older route record, so an unfinished
+    // lit-plan turn cannot keep its plan-file gate over this turn's Stop.
+    if (liveRoute(previous) && WORK_ROUTES.has(previous.route)) {
+      writeSession(payload, { ...previous, turnId, pauseRequested: previous.pauseRequested === true || pauseRequested, lastKind: 'continue' });
+    } else if (judging.running) {
+      // A plain question in between dropped the run's route; CONTINUE goes on with the run, so Stop drives it again.
+      writeSession(payload, { ...(previous && !previous.corrupt ? previous : {}), route: 'start-work', planPath: judging.plan, turnId, activatedAt: previous?.activatedAt ?? Date.now(), pauseRequested: previous?.pauseRequested === true || pauseRequested, lastKind: 'continue' });
+    } else if (previous?.route) {
+      writeSession(payload, { ...previous, route: null, turnId, pauseRequested, lastKind: null });
+    }
+    if (judging.mode === 'premortem' || judging.mode === 'mid-run') appendLedger(payload, { kind: 'route', route: 'lit-crucible', how: judging.mode });
+    return inject(crucibleNote(judging));
   }
 
   if (!hit) {

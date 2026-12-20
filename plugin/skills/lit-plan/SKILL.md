@@ -177,7 +177,7 @@ The self-check prints `PLAN_STRUCTURE_PASS plans/tag-filter.md rows=1 final=4 st
 
 ## What the planning turn may do
 
-agy's PreToolUse hook cannot abstain (an empty answer is a denial), and approving every write and command could lift the user's own permission prompts. So this route refuses only a child agent that could write, up front, and checks the rest afterwards. A violation costs a forced turn, so keep to the list.
+agy's PreToolUse hook cannot abstain and approving every write could lift the user's own permission prompts, so this route refuses only a child agent that could write, up front, and checks the rest afterwards. A violation costs a forced turn: keep to the list.
 
 | Need | Tool | Limit |
 | --- | --- | --- |
@@ -203,7 +203,7 @@ Off limits on this route: `send_command_input`, `define_subagent`, `browser_suba
 
 Stop when the plan file is written and passes the checklist, or when a missing answer blocks every useful task (then the plan carries the question as row 1 and the reply says `BLOCKED: <question>`). After two failed attempts at one section, surface what you tried and ask.
 
-Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: `yes` or `yes goal` starts the run (and arms that goal; the hook does both), and typing `lit start plans/<slug>.md` starts it too, with no goal. Under it offer `review-plan plans/<slug>.md`, an optional read-only look before `yes`. Approval starts that run only; commit, push, versioning and publishing each need a go-ahead. Keep logs, verdicts and command lists in draft and ledger unless asked.
+Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumption the user should confirm, and, last, the question and guide `goal-propose` printed: `yes` or `yes goal` starts the run (and arms that goal; the hook does both), and typing `lit start plans/<slug>.md` starts it too, with no goal. Under it offer `review-plan plans/<slug>.md`, an optional read-only look before `yes`, and for eight or more rows or a push, publish, migration or delete row, `lit crucible plans/<slug>.md`. Approval starts that run only; commit, push, versioning and publishing each need a go-ahead. Keep logs, verdicts and command lists in draft and ledger unless asked.
 
 ## Pitfalls
 
@@ -216,5 +216,5 @@ Reply in reader form: the plan path, the TL;DR, the number of tasks, any assumpt
 - An invented MVP or "phase 1" that shrinks the plan.
 - Questions the repository already answers, or an interview that starts before the reading.
 - Arming a goal or starting the run yourself from inside planning. The user's `yes` or `yes goal` starts it through the hook, and a typed `lit start plans/<slug>.md` or `/litgravity:start-work plans/<slug>.md` is the user's own approval of that plan: start-work begins row 1 and asks nothing again.
-- Ending the turn before the file exists; the Stop hook holds it once and then lets it end with nothing written.
+- Ending the turn before the file exists.
 - Reading `Status: awaiting approval` as a go signal, or tidying the plan after approval without a fresh approval.

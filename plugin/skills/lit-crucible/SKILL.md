@@ -9,6 +9,18 @@ In one line: Pressure-test a brief before planning: independent risk lanes, rank
 
 A brief goes in. A ranked set of failure modes and the constraints that prevent them come out. Each lane looks at the brief alone, so one lane's framing cannot anchor the others. The skill is adversarial pre-planning: it shrinks the problem to the facts, decisions and constraints that survive pressure, then hands them to `lit-plan`. Nothing is built here, and the route is read-only apart from one findings file.
 
+## Three modes
+
+`lit crucible` does one of three jobs. The hook note can say which on a `Crucible mode:` line, and that line decides; when it is missing, look at what exists. Put the mode in the first line of the reply.
+
+| Situation | Mode | Where the steps are |
+| --- | --- | --- |
+| Nothing to judge yet, or the prompt carries a brief of its own | Pre-planning packet | The procedure further down |
+| A plan whose rows are all open | Plan premortem: the likely ways it fails, where the run waits for a person, when to stop | `references/premortem.md` |
+| This conversation's run, or a plan with any ticked row | Mid-run check: `CONTINUE`, `FIX` or `STOP`, decided by a fresh read-only child | `references/premortem.md` |
+
+A plan path typed in the prompt decides which plan. If several plans are open and no path is given, ask which one in a single question and stop. The two judging modes begin by reading that reference; the lanes, findings file and readiness verdict below are for the packet only, and these modes write no plan. A `BLOCKED:` or `Changed mid-run:` note goes in as an indented line under its row; a line at column zero is not read.
+
 ## When this applies
 
 - The user types `lit crucible …` or `/litgravity:lit-crucible`, or asks to stress-test, red-team or poke holes in a proposal before planning.
@@ -33,7 +45,7 @@ For low-risk work with a clear brief, such as a one-line fix whose tests and sco
 
 ### Hook behavior this route lives under
 
-- `lit crucible …` is routed here before the first model call and the activation note names this file. A repeated prompt in the same conversation gets a short "continues" note, and the lanes you already started keep running.
+- `lit crucible …` is routed here before the first model call and the activation note names this file. With a plan to judge, the note carries the `Crucible mode:` line and names `references/premortem.md` too, and the route state keeps a running start-work run's route and workflow frame. A repeated packet prompt gets a short "continues" note and the lanes you already started keep running; a repeated judging prompt names its plan again.
 - No Stop hold applies to this route. The write guard reports Markdown that gains stacked negations or hedges, so the findings file states constraints in positive form ("keep the diff to the listed files").
 - Route state is hook-owned and lives outside the workspace; tools cannot write it.
 

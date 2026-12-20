@@ -26,7 +26,7 @@ const CLI = join(ROOT, 'bin', 'litgravity.mjs');
 const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'basic' };
 const [UP, DOWN, LEFT, RIGHT, ENTER, CTRL_C] = ['\x1b[A', '\x1b[B', '\x1b[D', '\x1b[C', '\r', '\x03'];
 const bare = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replaceAll('\r', '');
-const CARD = { tag: 'LIT 1/3', title: 'Auto handoff', note: 'When the chat fills up, LIT writes a handoff note so nothing is lost. At how much context?', honest: 'agy cannot compact a chat from a plugin. At this point LIT writes the note and tells you to open a fresh conversation, which picks it up.', brief: { note: 'At how much context should LIT write a handoff note?', honest: 'agy cannot compact: you open a fresh chat.' }, good: 80, start: null };
+const CARD = { tag: 'LIT 1/3', title: 'Auto handoff', note: 'When the chat fills up, LIT writes a handoff note so nothing is lost. At how much context?', honest: 'agy cannot compact a chat from a plugin. At this point LIT writes the note and tells you to open a fresh conversation, which picks it up.', brief: { note: 'At how much context should LIT write a handoff note?', honest: 'agy cannot compact: you open a fresh chat.' }, good: 40, start: null };
 
 function desk({ columns = 90, rows = 40, env = COLOUR } = {}) {
   const stdin = new PassThrough();
@@ -94,11 +94,11 @@ test('Ctrl+C and Ctrl+D stop as the plain prompt does, and leave the terminal as
   }
 });
 
-test('the card shows its step, the track, the value, the host line, the keys and, from off, that 80 is a good start', async () => {
+test('the card shows its step, the track, the value, the host line, the keys and, from off, that 40 is a good start', async () => {
   const d = desk();
   await dial(d, [...Array(15).fill(RIGHT), ENTER]);
   const first = bare(d.out.filter((c) => c.includes('Enter keeps')).at(0)).split('\n').filter(Boolean).join('\n');
-  for (const part of ['LIT 1/3', 'Auto handoff', 'When the chat fills up', 'agy cannot compact a chat from a plugin', 'open a fresh conversation', '◂  off ', '95  ▸', 'off', '←/→ 5 points · ↑/↓ 1 point · type a number · o off · Enter keeps this', '80 is a good start']) assert.ok(first.includes(part), part);
+  for (const part of ['LIT 1/3', 'Auto handoff', 'When the chat fills up', 'agy cannot compact a chat from a plugin', 'open a fresh conversation', '◂  off ', '95  ▸', 'off', '←/→ 5 points · ↑/↓ 1 point · type a number · o off · Enter keeps this', '40 is a good start']) assert.ok(first.includes(part), part);
   assert.match(d.card().join('\n'), /80%/, 'the value sits under the knob');
   const kept = desk();
   await dial(kept, [ENTER], { ...CARD, start: 70 });
@@ -165,7 +165,7 @@ test('the plain question keeps its bracketed default on Enter, takes a number or
   const odd = await ask(['loud', '250', '40'], null);
   assert.equal(odd.value, 40);
   assert.match(odd.said, /\[off\]/);
-  assert.match(odd.said, /80 is a good start/);
+  assert.match(odd.said, /40 is a good start/);
   assert.equal((await ask(['x', 'y', 'z'], 70)).value, 70, 'three misses keep the value in force');
   assert.match((await ask([''], 70)).said, /\[70\]/);
   assert.doesNotMatch((await ask([''], 70)).said, /good start/);

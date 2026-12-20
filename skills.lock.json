@@ -333,7 +333,7 @@
       "minFiles": 8,
       "minTotalBytes": 57000,
       "maxFiles": 12,
-      "maxTotalBytes": 96000
+      "maxTotalBytes": 97000
     },
     "structural-search": {
       "minSkillBytes": 23000,
@@ -511,13 +511,13 @@
     },
     "lit-crucible": {
       "skillMd": {
-        "bytes": 17589,
-        "bodyBytes": 17462,
-        "sha256": "3a2a233bf508e72d2c6b41d505c899a28a86332ac5552de17a088fe5b3ecfc1e"
+        "bytes": 18956,
+        "bodyBytes": 18829,
+        "sha256": "f8c0c75d515601425b1df08d511b0e6b426083115b5e1370d562e2022e4f59f1"
       },
-      "files": 4,
-      "bytes": 30126,
-      "sha256": "95a3e274751d5cc76a8eca254be0a588a246bb4e4ec4add95f3b67f70414a405"
+      "files": 5,
+      "bytes": 38666,
+      "sha256": "b8a18a9ccb5060f5d75f6094cf7862e1a06328eedf65a88344667ee7576b6f70"
     },
     "lit-diagram-drawer": {
       "skillMd": {
@@ -591,13 +591,13 @@
     },
     "lit-plan": {
       "skillMd": {
-        "bytes": 24147,
-        "bodyBytes": 23998,
-        "sha256": "5702aeb7635299c731a2f85abedd00a956b32d54c65a0e9df814ee4e2286915b"
+        "bytes": 24134,
+        "bodyBytes": 23985,
+        "sha256": "f8a68777af31761c094d5229c8e468980c401064f4a411f91da05bece456df7d"
       },
       "files": 13,
-      "bytes": 104404,
-      "sha256": "d31a1906efd448ce8fb7a544e1f051f0802a67e1715780a3745cf22a4d3d663e"
+      "bytes": 104391,
+      "sha256": "b57f80a2de81d1e92593159e8fd4e9415a0477ddfbe2f02921a51a1535dda8af"
     },
     "lit-pptx": {
       "skillMd": {
@@ -751,13 +751,13 @@
     },
     "start-work": {
       "skillMd": {
-        "bytes": 23721,
-        "bodyBytes": 23541,
-        "sha256": "c92b18fa5c79745e50224d489c7a2df547f05ddb0b58b5a564c9fbe4a074ef95"
+        "bytes": 24155,
+        "bodyBytes": 23975,
+        "sha256": "9abfa4e5e541491d61678019097d6ae9305f108b140febd03cfaca74fd1f067d"
       },
       "files": 9,
-      "bytes": 95983,
-      "sha256": "b6cca42509457a7796b1653acb78bd9d9184f7f688fa1455c3ff32fe302e0801"
+      "bytes": 96417,
+      "sha256": "4ee146bdbb7b4e8221f806d6b9e432ede897004c1bdcfa3002e6664bca5438cf"
     },
     "structural-search": {
       "skillMd": {
@@ -858,6 +858,7 @@
     "plugin/hooks/lib/common.mjs",
     "plugin/hooks/lib/context-pressure.mjs",
     "plugin/hooks/lib/continuation.mjs",
+    "plugin/hooks/lib/crucible-mode.mjs",
     "plugin/hooks/lib/denylist.mjs",
     "plugin/hooks/lib/extensions.mjs",
     "plugin/hooks/lib/file-lock.mjs",
@@ -1136,6 +1137,7 @@
     "plugin/skills/lit-crucible/SKILL.md",
     "plugin/skills/lit-crucible/references/adversarial-workflow.md",
     "plugin/skills/lit-crucible/references/lane-briefs.md",
+    "plugin/skills/lit-crucible/references/premortem.md",
     "plugin/skills/lit-crucible/templates/crucible.md",
     "plugin/skills/lit-diagram-drawer/SKILL.md",
     "plugin/skills/lit-docx/SKILL.md",

@@ -638,6 +638,12 @@ function continuation(payload, run, rows, next, sameAsLast, notes) {
   } else {
     lines.push('Park steps outside the run\'s grants with the ledger-append command (start-work SKILL.md, "Setting a step aside"). A push, tag, publish or bump is parked, never only a `BLOCKED:` line.');
   }
+  // The second nudge for an unchanged row is the last the budget allows: it offers a mid-run check, once per row.
+  const offered = run.crucibleOffered ?? [];
+  if (run.blocks === 1 && sameAsLast && !offered.includes(String(next.id))) {
+    run.crucibleOffered = [...offered, String(next.id)].slice(-50);
+    lines.push(`This is the last nudge for this row: if it keeps failing, load the \`lit-crucible\` skill with read_file (${join(PLUGIN_ROOT, 'skills', 'lit-crucible', 'SKILL.md')}) and give its mid-run check (continue, fix or stop) before another try.`);
+  }
   return lines.join('\n');
 }
 

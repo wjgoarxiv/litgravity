@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.8 — 2026-12-20
+
+- The install dial and the agent guide now suggest 40% as the starting point for the automatic handoff, down from 80%. It stays off until you choose, Enter on an untouched dial still changes nothing, and a saved percent still wins.
+- `lit crucible` can now look at a plan that already exists. A plan nobody has started gets a premortem: why it would probably go wrong, with the row each cause sits in, where the run has to wait for you and what should make you stop. A plan under way gets one answer, `CONTINUE`, `FIX` or `STOP`, from a fresh read-only child that has not seen the session's own account. Without a plan it still writes the planning packet; with several plans open it asks which one, and `lit crucible plans/<name>.md` picks it. A start-work run that is being judged stays a start-work run, and `lit continue` after a packet turn finds it again. A plan path may be written in backticks, with `@`, as an absolute path or with a Korean particle; one that names no readable plan is reported as not found. `lit crucible.test.ts is failing` no longer starts the route.
+- During a start-work run the Stop hook mentions that check once for each row, in the second nudge for a row that has not moved. agy shows you no hook text, so the mention is addressed to the model. `lit-plan` points at the check for a plan of eight rows or more, or one that pushes, publishes, migrates or deletes.
+
 ## 1.1.7 — 2026-12-20
 
 - Proposing a plan goal runs nothing from your project any more. The check waits for your answer and runs at the turn-end check; a plan with no open row is offered only the start question.

@@ -330,7 +330,11 @@ const SEPARATORS = /^[\s:,.!?]+/;
 // `lit` as the object of a Korean "applied / switched on" modifier is talk about the product, not a request
 // ("lit 바른게 좋네", "lit 켠 쪽", "lit 적용한 버전"; 9.174). Only these verbs: "lit 수정한거 확인해줘" keeps its route.
 const PRODUCT_TALK = /^(?:바른|발린|켠|켜진|깐|깔린|입힌|붙인|적용한|적용된|설치한|설치된|넣은)\s?(?:게|거|것|건|쪽|버전|애)(?=$|[\s.,!?ㅋㅎ이가은는을를도])/u;
-const firstWord = (s) => (/^([^\s:,.!?]+)/.exec(s)?.[1] ?? '').toLowerCase();
+// A word followed straight by a file extension (`crucible.test.ts`, `plan.md`) is a file name, never a route word.
+const firstWord = (s) => {
+  const word = /^([^\s:,.!?]+)/.exec(s)?.[1] ?? '';
+  return (/^(?:\.[A-Za-z0-9_-]+)+(?=$|[\s:,;!?)])/.test(s.slice(word.length)) ? /^\S+/.exec(s)[0] : word).toLowerCase();
+};
 
 // Activation is case-sensitive on purpose: `lit` or `LIT` activates, a sentence-initial "Lit" stays prose.
 // The result also says how the prompt re-enters: `bare` (no task text), `resume` (continue word), `restart`
