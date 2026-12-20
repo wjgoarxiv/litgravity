@@ -35,6 +35,10 @@ npx @litfamily/litgravity@latest doctor
 
 설치기는 먼저 쓸 위치를 모두 보여 주고, 복사 전후에 `agy plugin validate`로 플러그인을 검증합니다. agy는 플러그인의 훅, 스킬, 에이전트를 신뢰 단계 없이 불러오므로 따로 승인할 것이 없습니다. 기본값은 플러그인을 `~/.gemini/config/plugins/litgravity`에 복사하는 것이라 모든 프로젝트에서 LitGravity를 쓸 수 있습니다.
 
+터미널에서는 설치기가 계획을 보여 주기 전에 질문을 하나 더 합니다. 대화창이 차오를 때 컨텍스트가 몇 퍼센트에서 LitGravity가 인계 문서를 쓰게 할지입니다. 질문 카드는 다이얼입니다. `←`와 `→`는 5포인트씩(끔, 그다음 10부터 95까지), `↑`와 `↓`는 1포인트씩 움직이고, 숫자를 치면 그 값이 되고, `o`는 끔이며, Enter는 다이얼이 보여 주는 값을 그대로 씁니다. 이전에 저장한 값, 없으면 끔에서 시작합니다. agy는 플러그인이 대화를 압축하게 두지 않으므로, 그 지점에서 다음 턴 끝을 한 번 멈춰 문서를 쓰게 하고, 새 대화를 여는 것은 사용자입니다. 새 대화가 그 문서로 이어서 시작합니다. 답은 `config.json`에 모든 프로젝트용으로 저장되고, 계획과 영수증에도 같은 줄이 나옵니다. `install`이나 `update`에 `--auto-handoff <1-99|off>`를 주면 카드 없이 답한 것이 됩니다. `--yes`, `--dry-run`, 터미널이 없는 셸, CI에서는 묻지도 않고 저장된 값도 바꾸지 않습니다. 저장된 값은 다른 저장된 선택처럼 uninstall 뒤에도 남습니다.
+
+어느 퍼센트가 적용되는지는 먼저 맞는 것이 이깁니다. `LITGRAVITY_AUTO_HANDOFF=0`(끔), 그 폴더에서 친 `lit-handoff auto on <퍼센트>` 또는 `lit-handoff auto off`(친 끔은 하나의 선택이라 저장된 퍼센트보다 앞섭니다), 설치 때 저장한 퍼센트, 그다음 끔입니다. 훅, 상태 표시줄과 카드의 색, `doctor`, `lit-handoff auto status`, `config`가 모두 같은 방식으로 읽고, `doctor`는 그 값이 어디서 왔는지 알려 줍니다. 깨졌거나 심볼릭 링크이거나 16 KB를 넘는 `config.json`은 무시하고 `doctor`가 경고합니다.
+
 agy에는 플러그인 마켓플레이스가 없습니다. 설치기가 유일한 경로입니다. 플러그인을 손으로 한 벌 더 복사하지 마세요. 두 벌이면 훅이 두 번 불러와지고, `doctor`가 그 사실을 알려 줍니다.
 
 `npm install -g @litfamily/litgravity`는 agy에 아무것도 쓰지 않습니다. 설정도, 플러그인 등록도, 상태 표시줄도 없습니다. 설치 스크립트는 `npx @litfamily/litgravity@latest install` 한 줄만 출력하고, 새 npm은 그 줄을 숨길 수 있으므로 설치 줄은 직접 실행하세요.
@@ -103,6 +107,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
    - agy 규칙 폴더에 짧은 규칙 파일을 더할까? 기본값은 예. 아니면 아래의 모든 install, update 명령에 --no-agent-file을 붙여. 아예 끄는 것은 나중에 내가 고를 수 있어: npx --yes @litfamily/litgravity@latest config agentFile off
    - agy 프롬프트 아래에 상태 표시줄을 보일까? 내가 보는 부분이고 둥근 끝도 여기에 나오며, --status-line을 줄 때만 켜져. 기본값은 예. agy에 이미 다른 상태 표시줄이 있으면 --status-line을 뺄지 --replace-status-line을 더할지 내가 골라(옛것은 저장되고 uninstall이 되돌려 놔).
    - 둥근 끝에 쓸 아이콘 글꼴을 더할까? --round는 아이콘 글꼴이 하나도 없을 때만 SymbolsNerdFontMono-Regular.ttf와 라이선스 파일을 macOS는 ~/Library/Fonts, Linux는 ~/.local/share/fonts($XDG_DATA_HOME이 있으면 $XDG_DATA_HOME/fonts)에 넣어. 공식 Nerd Fonts 릴리스에서 받아 SHA-256을 확인해. Windows에서는 아무것도 넣지 않아. 아니면 --round를 빼.
+   - 대화창이 차오르면 컨텍스트가 몇 퍼센트일 때 LitGravity가 인계 문서를 쓰게 할까? 기본값은 끔이고 80이 무난한 시작이야. agy는 플러그인이 대화를 압축하게 두지 않으니 기록을 쓴 뒤에는 내가 새 대화를 열어. 숫자를 주려면 아래의 모든 install, update 명령에 --auto-handoff <퍼센트>를 붙여. 모든 프로젝트에 저장되고, 나중에 내가 바꿀 수 있어: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
    - 파일을 만드는 LitFamily 확장 10개(문서, 슬라이드, 시트, 그림, 디자인, 영상 표지)를 wjgoarxiv-skills에서 더할까? 기본값은 아니요. 예라면 5번이 끝난 뒤 한 번 실행해: npx --yes @litfamily/litgravity@latest extensions install --all --yes
    - 둥근 끝과 네모난 끝은 나중에 고를 수 있어: npx --yes @litfamily/litgravity@latest update --yes --glyphs auto|round|square
 4. 내 승인을 기다려.
@@ -127,6 +132,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 | 설치 | `npx @litfamily/litgravity@latest install` |
 | 업데이트 | `npx @litfamily/litgravity@latest update` (레지스트리에 묻고, 검증하고 그 자리에서 교체하며 설정은 그대로) |
 | 모든 설정 | `npx @litfamily/litgravity config` (각 값과 고를 수 있는 값을 보여 주고 아무것도 쓰지 않음. `config <키> <값>`은 하나를 바꿈) |
+| 모든 프로젝트의 인계 퍼센트 | `npx @litfamily/litgravity config autoHandoffDefault 80` (또는 `off`. 폴더에서 친 `lit-handoff auto` 설정이 앞섭니다) |
 | 전역 규칙 끄기/켜기 | `npx @litfamily/litgravity config agentFile off` (또는 `on`) |
 | start-work 실행 방식: 묻지 않음, 또는 미뤄 두고 묻기 | `npx @litfamily/litgravity config autonomy zero-touch` (또는 `ask`, 값 없이 쓰면 지금 값을 보여 줌) |
 | 프로젝트 블록 | `npx @litfamily/litgravity agent-file project --dir <경로>` (저장소의 `AGENTS.md`에 표시된 블록만 씀) |
@@ -159,7 +165,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 
 `npx @litfamily/litgravity config`는 모든 설정을 지금 값, 고를 수 있는 값과 함께 보여 주며 아무것도 쓰지 않습니다.
 `config <키>`는 하나를 보여 주고, `config <키> <값>`은 그 값을 바꾼 뒤 `KEY: value`를 출력합니다. 고를 수 없는 값이면
-64로 끝나고 아무것도 바꾸지 않습니다. 값은 LitGravity 데이터 폴더의 `config.json`에 있습니다(`autoHandoff`만 폴더별).
+64로 끝나고 아무것도 바꾸지 않습니다. 값은 LitGravity 데이터 폴더의 `config.json`에 있습니다(`autoHandoff`는 폴더별이고, `autoHandoffDefault`는 설치가 모든 프로젝트용으로 저장하는 퍼센트입니다).
 
 | 키 | 값 (첫 값이 기본) | 하는 일 |
 |---|---|---|
@@ -178,7 +184,8 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 | `attribution` | host-no(확인 전) | agy가 공동 작성자 줄을 붙이는지 아직 모릅니다. lit-commit은 붙이지 않습니다 |
 | `receiptGate` | shadow, off, enforce | 통과한 검사 없이 코드를 고친 뒤: 기록만, 또는 턴 끝을 잡음(최대 두 번) |
 | `verifyNudge` | off, on | 코드를 고친 뒤 검사가 없으면 턴 끝을 한 번 잡음 |
-| `autoHandoff` | off, 1-99 | 이 폴더: 컨텍스트가 그 퍼센트 이상인 첫 턴 끝에서 한 번 멈추고 인계 문서를 씀 |
+| `autoHandoff` | off, 1-99 | 이 폴더: 컨텍스트가 그 퍼센트 이상인 첫 턴 끝에서 한 번 멈추고 인계 문서를 씀. `autoHandoffDefault`보다 앞섭니다 |
+| `autoHandoffDefault` | off, 1-99 | 모든 프로젝트: 같은 퍼센트, 설치가 묻는 값 |
 | `permissionMode` | safe, balanced, yolo | agy 권한에 대해 LitGravity가 알려 주는 내용. agy 권한 규칙은 쓰지 않습니다 |
 
 다른 명령:
@@ -212,7 +219,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 - `lit check-back`은 저장된 상태(계획, 끝난 행, 다음 행, 보류한 단계, 열린 목표)에서 보고합니다. 그 턴에는 쓰기, 셸, 워크플로를 쓰지 말라고 모델에게 알리고, 하위 에이전트는 시작 전에 거절합니다. 다음 프롬프트가 이를 풀어 줍니다. agy는 플러그인에 타이머를 주지 않으므로 돌아왔을 때 직접 입력합니다.
 - `lit workflow <작업>`과 `lit ultracode <작업>`은 기본 루프를 돌리면서 모델에게 `run_workflow` 팬아웃을 제안하고 `yes`를 기다리게 합니다. 기다리는 것은 모델에게 주는 지시이고, `run_workflow` 호출을 미리 보는 훅은 없습니다. "the CI workflow is broken, lit" 같은 문장은 평범한 수정 요청입니다.
 - `lit lane-finalize <이름>`은 결과를 잃은 이 대화의 해당 이름 레인 중 가장 오래된 활성 레인을 닫습니다. 레인이 30분 동안 조용하다는 메모가 이 말을 알려 줍니다.
-- `lit-handoff auto on <퍼센트>`, `lit-handoff auto off`, `lit-handoff auto status`(또는 `config autoHandoff <1-99|off>`): 컨텍스트가 그 퍼센트 이상인 첫 턴 끝에서 한 번 멈추고 모델이 인계 문서를 쓰게 합니다. agy는 플러그인이 대화를 압축하게 두지 않으므로, 새 대화로 가져가는 것은 이 인계 문서입니다. 카드는 기준보다 5포인트 낮은 곳부터 경고합니다.
+- `lit-handoff auto on <퍼센트>`, `lit-handoff auto off`, `lit-handoff auto status`(또는 `config autoHandoff <1-99|off>`): 컨텍스트가 그 퍼센트 이상인 첫 턴 끝에서 한 번 멈추고 모델이 인계 문서를 쓰게 합니다. agy는 플러그인이 대화를 압축하게 두지 않으므로, 새 대화로 가져가는 것은 이 인계 문서입니다. 카드는 기준보다 5포인트 낮은 곳부터 경고합니다. 폴더에 친 설정이 없으면 설치 때 저장한 퍼센트가 적용됩니다.
 - 계획 이름 없는 `lit start`는 열린 계획이 하나뿐이면 그 계획을 시작합니다. 여럿이면 최신 순으로 나열하고 아무것도 시작하지 않습니다.
 - `lit ui <작업>`은 말에서 모드(build, polish, audit, harden)를 읽습니다. audit 턴에서는 파일을 바꾸지 말고 고치기 전에 물어보라고 모델에게 알립니다. 쓰기를 미리 막는 훅은 없습니다.
 

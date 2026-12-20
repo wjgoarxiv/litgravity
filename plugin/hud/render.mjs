@@ -30,7 +30,7 @@ import { activePlan, openGoal, planRows } from '../hooks/lib/continuation.mjs';
 import { readStack } from '../hooks/lib/workflow-stack.mjs';
 import { readLanes } from '../hooks/lib/lanes.mjs';
 import { listLive } from '../hooks/lib/liveness.mjs';
-import { readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
+import { autoHandoffState, readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
 import { readSetting } from '../hooks/lib/settings.mjs';
 import { readInvite } from '../hooks/lib/invite.mjs';
 import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf } from './looks.mjs';
@@ -381,22 +381,11 @@ function installedNewerVersion(env, dir) {
   return bestRaw ? tame(bestRaw).slice(0, 40) : null;
 }
 
-// X31: raw auto-handoff status: 'on' (valid 1..99), 'invalid' (file exists with bad percent/JSON), or 'off'.
+// X31: the auto-handoff status the row and the card draw: 'on' (valid 1..99), 'invalid' (this folder's file is damaged
+// or holds a bad percent), or 'off'. The one reader is context-pressure.mjs, which also applies the install's user default.
 function autoHandoffStatus(dir, env) {
-  if (!dir) return { state: 'off' };
-  const probe = sessionPath(dir, 'probe', env);
-  if (!probe) return { state: 'off' };
-  const file = join(dirname(probe), 'auto-handoff.json');
-  if (!existsSync(file)) return { state: 'off' };
-  try {
-    const raw = JSON.parse(readFileSync(file, 'utf8'));
-    if (!obj(raw)) return { state: 'invalid' };
-    if (raw.percent === null || raw.percent === undefined) return { state: 'off' };
-    if (Number.isInteger(raw.percent) && raw.percent >= 1 && raw.percent <= 99) return { state: 'on', percent: raw.percent };
-    return { state: 'invalid' };
-  } catch {
-    return { state: 'invalid' };
-  }
+  const { state, percent } = autoHandoffState(dir, env);
+  return state === 'on' ? { state, percent } : { state };
 }
 
 // H08: read-only parked step count from <id>.run.json.

@@ -18,7 +18,7 @@ LitGravity를 쓰면 같은 요청 앞에 `lit`만 붙이면 됩니다. agy는 �
 
 <p align="center"><a href="#설치"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> 설치</a> &nbsp; <a href="#빠른-시작"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> 빠른 시작</a> &nbsp; <a href="#볼-수-있는-것">볼 수 있는 것</a> &nbsp; <a href="#지금-agy가-막아-두는-것">agy의 한계</a> &nbsp; <a href="#점검-업데이트-제거"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> 업데이트·제거</a> &nbsp; <a href="./docs/reference_ko-KR.md">참고 문서</a> &nbsp; <a href="./README.md">English</a></p>
 
-<!-- demo-gif --><p align="center"><img src="./docs/assets/litgravity/demo-ignition-ko.webp" width="960" alt="LitGravity를 쓰는 agy 세션의 무음 반복 영상입니다. 프롬프트 &quot;lit add a --shout flag that prints the greeting in capitals, with a test&quot;를 보내면 상태 카드가 lit-loop IGNITED를 말하고 PIN에서 RECORD까지의 지도를 그립니다. 에이전트가 질문하면 카드가 호박색 YOUR TURN으로 바뀌고, 루프가 증거 파일을 쓸 때마다 한 칸씩 PIN ✓에서 REVIEW ✓까지 체크되며 DONE 라벨이 20초 동안 뜹니다. agy는 이벤트에서만 다시 그리므로 카드와 노을은 그 사이에 멈춰 있습니다." /></p>
+<!-- demo-gif --><p align="center"><img src="./docs/assets/litgravity/demo-ignition-ko.webp" width="960" alt="LitGravity를 쓰는 agy 세션의 무음 반복 영상이며, 여덟 단계마다 자막이 붙습니다. 프롬프트 &quot;lit --shout 플래그가 대문자로 출력되게 고치고, 테스트도 같이 만들어 줘&quot;를 보내면 상태 카드가 lit-loop IGNITED를 말하고 PIN에서 RECORD까지의 지도를 그립니다. 목표가 기준 0/1로 정해지고, 에이전트가 질문하면 카드가 호박색 YOUR TURN으로 바뀝니다. 답한 뒤에는 증거 파일이 하나 생길 때마다 한 칸씩 체크됩니다. 새 테스트가 RED에서 실패하고 GREEN에서 통과하며, node greet.js --shout Ada가 HELLO, ADA!를 출력하고, lit-verifier가 기준을 확인합니다. 카드는 모든 칸이 체크된 채 DONE으로 끝납니다." /></p>
 
 위 영상은 agy에서 요청 하나가 지나가는 모습입니다. 상태 카드가 경로 이름과 지도를 보여 주고, agy가 무언가 물으면 호박색으로 바뀌며, 작업이 증거를 하나 남길 때마다 한 칸씩 체크합니다.
 
@@ -32,7 +32,7 @@ Node.js 20 이상과, 한 번 로그인해 둔 Antigravity CLI가 있으면 됩�
 npx @litfamily/litgravity@latest install
 ```
 
-설치기는 쓸 위치를 먼저 모두 보여 준 뒤 짧은 질문을 최대 세 개 합니다. 설치할지, agy가 읽을 짧은 LitGravity 규칙 파일을 넣을지, 확장 묶음을 더할지입니다. 기본값은 모두 아니요이므로 원하는 것에 `y`를 누르세요. 명령 끝에 `--status-line`을 붙이면 아래 그림에 나오는 상태 카드도 켜집니다. agy가 열려 있었다면 종료했다가 다시 시작하세요.
+설치기는 짧은 질문을 최대 네 개 하고, 복사하기 전에 쓸 위치를 모두 보여 줍니다. 질문은 컨텍스트가 몇 퍼센트일 때 인계 문서를 쓸지(다이얼, 기본은 끔), 설치할지, agy가 읽을 짧은 LitGravity 규칙 파일을 넣을지, 확장 묶음을 더할지입니다. 나머지 셋은 기본값이 아니요이므로 원하는 것에 `y`를 누르세요. 명령 끝에 `--status-line`을 붙이면 아래 그림에 나오는 상태 카드도 켜집니다. agy가 열려 있었다면 종료했다가 다시 시작하세요.
 
 먼저 보고 싶다면 `--dry-run`을 붙이세요. 같은 계획을 보여 주고 아무것도 쓰지 않습니다. 프로젝트 하나에만 설치하는 방법을 비롯한 [모든 설치 옵션](./docs/reference_ko-KR.md#설치-자세히)은 참고 문서에 있습니다.
 

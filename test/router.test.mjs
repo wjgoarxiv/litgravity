@@ -213,7 +213,7 @@ test('SessionStart injects a persistent system message with the version and ever
   const { env, ws } = fresh();
   const r = runHook('session-start', basePayload(ws), env);
   const msg = r.json.injectSteps[0].systemMessage.systemMessage;
-  assert.match(msg, /LitGravity 1\.1\.5 is active/);
+  assert.match(msg, /LitGravity 1\.1\.6 is active/);
   // Row 9b: the ids stay here; each purpose is in references/lit-route.md (test/thin-shell-budget.test.mjs).
   assert.match(msg, /LitGravity routes: .*\blit-plan, /);
   assert.match(msg, /\blit-brainstorm, /);

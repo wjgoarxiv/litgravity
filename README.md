@@ -21,7 +21,7 @@ When you stop, type `lit handoff`. agy saves a note, and the next conversation f
 
 <p align="center"><a href="#install"><img src="./docs/assets/readme/icon-book.svg" width="16" alt="" /> Install</a> &nbsp; <a href="#quick-start"><img src="./docs/assets/readme/icon-play.svg" width="16" alt="" /> Quick start</a> &nbsp; <a href="#what-you-can-see">What you can see</a> &nbsp; <a href="#what-agy-limits-today">agy limits</a> &nbsp; <a href="#check-update-remove"><img src="./docs/assets/readme/icon-shield.svg" width="16" alt="" /> Update &amp; remove</a> &nbsp; <a href="./docs/reference.md">Reference</a> &nbsp; <a href="./README_ko-KR.md">한국어</a></p>
 
-<!-- demo-gif --><p align="center"><img src="./docs/assets/litgravity/demo-ignition.webp" width="960" alt="A silent loop of an agy session with LitGravity. The prompt &quot;lit add a --shout flag that prints the greeting in capitals, with a test&quot; makes the status card say lit-loop IGNITED and draw the PIN to RECORD map. The agent asks a question and the card turns amber with YOUR TURN; then each evidence file the loop writes ticks one more stop, from PIN ✓ to REVIEW ✓, and a DONE label shows for 20 seconds. agy repaints the line on events only, so the card and its sunset hold still between them." /></p>
+<!-- demo-gif --><p align="center"><img src="./docs/assets/litgravity/demo-ignition.webp" width="960" alt="A silent loop of an agy session with LitGravity, in eight captioned steps. The prompt &quot;lit fix the --shout flag so it prints capitals, with a test&quot; makes the status card say lit-loop IGNITED and draw the PIN to RECORD map. The goal is set at criterion 0/1, then the agent asks a question and the card turns amber with YOUR TURN. After the answer, each evidence file ticks one more stop: the new test fails at RED and passes at GREEN, node greet.js --shout Ada prints HELLO, ADA!, and lit-verifier checks the criterion. The card ends with every stop ticked and DONE." /></p>
 
 The loop above is one request in agy. The status card names the route and draws its map, turns amber when agy asks you something, and ticks one stop for each piece of evidence the work leaves behind.
 
@@ -35,7 +35,7 @@ You need Node.js 20 or newer, and the Antigravity CLI signed in once. Run this f
 npx @litfamily/litgravity@latest install
 ```
 
-The installer prints every place it will write, then asks up to three short questions: whether to install, whether to add a short LitGravity rule file for agy, and whether to add the extension pack. No is the default each time, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
+The installer asks up to four short questions and shows every place it will write before it copies anything. They are: at what context percent to write a handoff note (a dial, off by default), whether to install, whether to add a short LitGravity rule file for agy, and whether to add the extension pack. The other three default to no, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
 
 Want to look first? Add `--dry-run`, and it shows the same plan and writes nothing. The reference has [every install option](./docs/reference.md#install-in-detail), including one that installs for a single project.
 

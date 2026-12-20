@@ -11,7 +11,7 @@ import { renderStatus, hudForm } from '../plugin/hud/render.mjs';
 
 const CLI = join(ROOT, 'bin', 'litgravity.mjs');
 const run = (env, cwd, ...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, NO_COLOR: '1' }, cwd, encoding: 'utf8' });
-const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'glyphs', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'permissionMode'];
+const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'glyphs', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'autoHandoffDefault', 'permissionMode'];
 
 test('C15 bare config lists every key with its default and choices, and writes nothing', () => {
   const { env, home } = sandbox();

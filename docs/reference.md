@@ -35,6 +35,10 @@ To update later, run `npx @litfamily/litgravity@latest update`: it asks the npm 
 
 The installer shows every destination first and validates the plugin with `agy plugin validate` before and after copying. agy loads a plugin's hooks, skills and agents without a trust step, so there is nothing to approve. By default the plugin goes to `~/.gemini/config/plugins/litgravity`, so LitGravity is available in every project.
 
+In a terminal, the installer asks one more question before it shows the plan: at what context percent LitGravity writes a handoff note when the chat fills up. The card is a dial. `←` and `→` move 5 points (off, then 10 to 95), `↑` and `↓` move 1 point, a typed number sets it, `o` turns it off, and Enter keeps what the dial shows. It starts at the value you saved earlier, or at off. agy lets no plugin compact a conversation, so at that point the next turn end is held once to write the note, and you open a fresh conversation, which picks it up. The answer is saved in `config.json` for every project, and the plan and the receipt show it. `--auto-handoff <1-99|off>` on `install` or `update` answers the question without the card. `--yes`, `--dry-run`, a shell with no terminal and CI never ask and never change the saved value. A saved value stays when you uninstall, like the other saved choices.
+
+Which percent is in force, first match wins: `LITGRAVITY_AUTO_HANDOFF=0` (off), then the `lit-handoff auto on <percent>` or `lit-handoff auto off` you typed in that folder (a typed off is a choice and beats the saved percent), then the percent saved at install, then off. The hooks, the status line and card colours, `doctor`, `lit-handoff auto status` and `config` all read it the same way, and `doctor` says where the value comes from. A `config.json` that is damaged, a symlink or over 16 KB is ignored, and `doctor` warns about it.
+
 agy has no plugin marketplace. The installer is the only route. Do not also copy the plugin in by hand: a second copy loads its hooks twice, and `doctor` says so.
 
 A global `npm install -g @litfamily/litgravity` writes nothing for agy: no settings, no plugin, no status line. Its install script only prints `npx @litfamily/litgravity@latest install`, and newer npm versions may hide that line, so run the install line yourself.
@@ -103,6 +107,7 @@ Use only the official npm package @litfamily/litgravity; add no other source, an
    - Add the short rule file to agy's rules folder? Default: yes. For no: add --no-agent-file to every install and update command below. For good, I can choose it later with: npx --yes @litfamily/litgravity@latest config agentFile off
    - Show the status line under agy's prompt? It is the part I see, round ends show there, and it is on only with --status-line. Default: yes. If agy already shows another status line, I choose between leaving out --status-line and adding --replace-status-line (the old one is saved and uninstall puts it back).
    - Add an icon font for round ends? --round adds SymbolsNerdFontMono-Regular.ttf and its licence file to ~/Library/Fonts on macOS or ~/.local/share/fonts on Linux ($XDG_DATA_HOME/fonts when that is set), only when no icon font is here, from the official Nerd Fonts release with its SHA-256 checked. Nothing on Windows. For no: leave out --round.
+   - At how much context should LitGravity write a handoff note when the chat fills up? Default: off; 80 is a good start. agy lets no plugin compact a chat, so I open a fresh conversation after the note. For a number: add --auto-handoff <percent> to every install and update command below. It is saved for every project, and I can change it later with: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
    - Add the 10 LitFamily extensions, the skills that make files (decks, documents, sheets, figures, design, video covers), from wjgoarxiv-skills? Default: no. For yes: once step 5 has finished, run npx --yes @litfamily/litgravity@latest extensions install --all --yes
    - I can choose round or square ends later with: npx --yes @litfamily/litgravity@latest update --yes --glyphs auto|round|square
 4. Wait for my yes.
@@ -127,6 +132,7 @@ Every lifecycle command previews with `--dry-run`, and hooks fail open: if one b
 | Install | `npx @litfamily/litgravity@latest install` |
 | Update | `npx @litfamily/litgravity@latest update` (asks the registry, validates, replaces in place, keeps your settings) |
 | Every setting | `npx @litfamily/litgravity config` (lists each value and its choices, writes nothing; `config <key> <value>` changes one) |
+| Handoff percent for every project | `npx @litfamily/litgravity config autoHandoffDefault 80` (or `off`; a folder's own `lit-handoff auto` setting wins) |
 | Global rule off or back on | `npx @litfamily/litgravity config agentFile off` (or `on`) |
 | How start-work runs: nobody asked, or park and ask | `npx @litfamily/litgravity config autonomy zero-touch` (or `ask`; no value shows it) |
 | Project block | `npx @litfamily/litgravity agent-file project --dir <path>` (writes only the marked block into the repo's `AGENTS.md`) |
@@ -159,7 +165,7 @@ A few more commands only read, or write nothing outside LitGravity's own folders
 
 `npx @litfamily/litgravity config` lists every setting with its value and choices, and writes nothing.
 `config <key>` shows one; `config <key> <value>` changes it and prints `KEY: value`. A value outside the choices exits
-64 and changes nothing. The values live in `config.json` in LitGravity's data folder (`autoHandoff` is per folder).
+64 and changes nothing. The values live in `config.json` in LitGravity's data folder (`autoHandoff` is per folder, and `autoHandoffDefault` holds the percent the install saves for every project).
 
 | Key | Choices (default first) | What it does |
 |---|---|---|
@@ -178,7 +184,8 @@ A few more commands only read, or write nothing outside LitGravity's own folders
 | `attribution` | host-no (unprobed) | whether agy adds a co-author line is not known yet; lit-commit writes none |
 | `receiptGate` | shadow, off, enforce | after a code edit with no passing check: log it, or hold the turn end (at most twice) |
 | `verifyNudge` | off, on | hold one turn end after a code edit with no check since |
-| `autoHandoff` | off, 1-99 | this folder: the first turn end at or above that context percent stops once to write the handoff |
+| `autoHandoff` | off, 1-99 | this folder: the first turn end at or above that context percent stops once to write the handoff; it wins over `autoHandoffDefault` |
+| `autoHandoffDefault` | off, 1-99 | every project: the same percent, as the install asks it |
 | `permissionMode` | safe, balanced, yolo | what LitGravity tells you about agy's permissions; it writes no agy permission rule |
 
 Other commands:
@@ -211,7 +218,7 @@ Prompt words that are not skills:
 - `lit check-back` reports from saved state (the plan, rows done, the next row, parked steps, an open goal). The model is told not to write, run a shell or start a workflow in that turn, and a child agent is refused before it starts. The next prompt clears it. agy gives a plugin no timer, so you type it when you come back.
 - `lit workflow <task>` and `lit ultracode <task>` run the base loop and ask the model to propose a `run_workflow` fan-out and wait for `yes`. Waiting is an instruction to the model: no hook sees a `run_workflow` call before it runs. A sentence such as "the CI workflow is broken, lit" is an ordinary fix.
 - `lit lane-finalize <name>` closes the oldest active lane of that name in this conversation when its result was lost. The note that says a lane has been quiet for 30 minutes names it.
-- `lit-handoff auto on <percent>`, `lit-handoff auto off` and `lit-handoff auto status` (or `config autoHandoff <1-99|off>`): the first turn end at or above that context percent stops once so the model writes the handoff. agy lets no plugin compact a conversation, so the handoff is what you carry into a new one. The card warns from 5 points under the threshold.
+- `lit-handoff auto on <percent>`, `lit-handoff auto off` and `lit-handoff auto status` (or `config autoHandoff <1-99|off>`): the first turn end at or above that context percent stops once so the model writes the handoff. agy lets no plugin compact a conversation, so the handoff is what you carry into a new one. The card warns from 5 points under the threshold. Without a typed setting in the folder, the percent saved at install applies.
 - `lit start` with no plan named starts the only open plan. With several it lists them, newest first, and starts nothing.
 - `lit ui <task>` reads a mode from the words (build, polish, audit, harden). An audit turn is told to change no file and to ask you before any fix; no hook stops a write first.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.6 — 2026-12-20
+
+- The installer asks one more question: at what context percent LitGravity writes a handoff note when the chat fills up. In a terminal it is a dial (`←`/`→` 5 points, `↑`/`↓` 1 point, a typed number, `o` for off). The answer is saved for every project, `--auto-handoff <1-99|off>` answers it for scripts and agents, and `config autoHandoffDefault` changes it later. A `lit-handoff auto` setting typed in a folder, including a typed off, wins over it. The hooks, the status line, `doctor` and `config` read the one value, and `doctor` says where it comes from.
+- The demo film in the README is new, in English and Korean: one real request from the first word to the finished card.
+
 ## 1.1.5 — 2026-12-19
 
 - `lit adhd recap` draws a truer map. A dropped or cancelled plan no longer supplies the north star, a finished goal no longer counts in the roadmap total, the herdr agents that the next step waits for are named under "Running now", and the Korean next step reads naturally.

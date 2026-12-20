@@ -405,11 +405,13 @@ test('the real installer reads keys in a real terminal and ends', { skip: noTmux
   };
   try {
     tmux('-f', '/dev/null', 'new-session', '-d', '-x', '90', '-y', '30', `sh ${quoted(script)}`);
-    await see((s) => /LIT 1\/2[^]*Enter = No/.test(s), 'the first card');
+    await see((s) => /LIT 1\/3[^]*Auto handoff[^]*Enter keeps this/.test(s), 'the dial, first');
+    tmux('send-keys', 'Enter');
+    await see((s) => /LIT 2\/3[^]*Enter = No/.test(s), 'the install card');
     tmux('send-keys', 'Left');
     await see((s) => /Enter = Yes/.test(s), 'the highlight');
     tmux('send-keys', 'Enter');
-    await see((s) => /LIT 2\/2/.test(s), 'the second card');
+    await see((s) => /LIT 3\/3/.test(s), 'the third card');
     tmux('send-keys', 'n');
     await see((s) => /LIT EXT[^]*Enter = No/.test(s), 'the extensions card, after the install card');
     // A slow machine can draw the card before it reads keys, so Enter is sent again until the installer ends.
