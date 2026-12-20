@@ -35,7 +35,7 @@ You need Node.js 20 or newer, and the Antigravity CLI signed in once. Run this f
 npx @litfamily/litgravity@latest install
 ```
 
-The installer asks up to four short questions and shows every place it will write before it copies anything. They are: at what context percent to write a handoff note (a dial, off by default), whether to install, whether to add a short LitGravity rule file for agy, and whether to add the extension pack. The other three default to no, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
+The installer asks up to four short questions and shows every place it will write before it copies anything. They are: at what context percent to write a handoff note (a dial that starts at off; 40 is a good place to begin), whether to install, whether to add a short LitGravity rule file for agy, and whether to add the extension pack. The other three default to no, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
 
 Want to look first? Add `--dry-run`, and it shows the same plan and writes nothing. The reference has [every install option](./docs/reference.md#install-in-detail), including one that installs for a single project.
 
@@ -51,7 +51,7 @@ lit fix the date parsing bug in src/dates.js, with a test
 
 The reply opens with `🔥 LIT IGNITED · lit-loop`. agy writes a test that fails, fixes the bug, runs the test again, and ends by telling you what it checked and what it could not. If your project has a test command, the first reply also offers a goal; answer `yes` and you get a `/goal` line to paste, or leave it and the work goes on.
 
-To pause a run, type `stop here`. When you are done for the day, type `lit handoff`, and agy saves what was decided and what comes next. The next conversation in that folder opens with the note. To see where you were, type `lit adhd recap in English`; without the last two words it answers in Korean.
+To pause a run, type `stop here`. When you are done for the day, type `lit handoff`, and agy saves what was decided and what comes next. The next conversation in that folder opens with the note. To see where you were, type `lit adhd recap en`; without `en` it answers in Korean.
 
 A prompt without `lit` runs as plain agy.
 
@@ -64,11 +64,12 @@ Most days `lit <task>` is all you need. For a bigger job, go step by step; each 
 | Get a task done and checked | `lit <task>` | A failing test, the fix, the check, and a short report |
 | Think before building | `lit plan <task>` | A written plan in `plans/`, then a question asking for your approval |
 | Let a plan run on its own | `yes` to that question | The whole plan worked through, then one report |
+| Check a plan before or during a run | `lit crucible plans/<name>.md` | Before the run, the likely ways it fails and the row each sits in; during it, one answer: `CONTINUE`, `FIX` or `STOP` |
 | Clear up a vague idea | `lit interview <idea>` | Questions until the goal is clear, then a saved spec |
 | Have work reviewed | `lit review` | A review from five angles, problems first |
 | Research a question | `lit research <question>` | An answer with its sources |
 | Stop for now | `lit handoff` | Decisions and the next step, saved to a file |
-| Come back | `lit adhd en`, `lit adhd recap in English` | The one thing to do now, or the whole map |
+| Come back | `lit adhd en`, `lit adhd recap en` | The one thing to do now, or the whole map |
 
 [Every way to type `lit`](./docs/reference.md#every-way-to-type-lit) · [every setting](./docs/reference.md#settings-and-small-commands)
 
@@ -89,7 +90,7 @@ Every terminal picture here is drawn by LitGravity's own code, from made-up proj
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end-report.webp" width="860" alt="The zero-touch end report: the plan has 3 of 4 rows done and row 4 left BLOCKED, two skipped steps listed with their refusal rule (git push and npm publish, neither ran), the restore point line with its restore.mjs command, and the closing line that nothing here waits for an answer." /><br /><b>start-work</b> · the report at the end of a run</td></tr>
 </table>
 
-**When you come back,** `lit adhd recap in English` draws the road so far: the plans you finished, what is running, what waits for you, how far the goal still is, and one next step. The picture shows the terminal form. In the chat, agy prints the same map as text.
+**When you come back,** `lit adhd recap en` draws the road so far: the plans you finished, what is running, what waits for you, how far the goal still is, and one next step. The picture shows the terminal form. In the chat, agy prints the same map as text.
 
 <p align="center"><img src="./docs/assets/litgravity/showcase/recap-en.webp" width="860" alt="lit adhd recap for a made-up csv-tools project: a one-line summary, a route with three finished plans and the next one before the north star, nothing running, one question waiting for you, two gauges (2 of 3 bars on record, 4 of 7 roadmap rows) and the next step, start Get ready for 1.0 with start-work by typing go." /></p>
 
