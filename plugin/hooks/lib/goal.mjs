@@ -2,8 +2,8 @@
 // a plan that also carries `goal: native` gets it compiled into `Every row in plans/<f>.md is ticked and \`<cmd>\`
 // exits 0 [lit:<id>], or the latest reply starts with WAITING-ON-USER:, or after 30 turns` (a plan without that line is
 // asked only to start, with the same goal on offer as the second answer `yes goal`; the start-work driver closes it on
-// the same check), lints it, proves it is false today (the falsifier dry run) and keeps the three small records under
-// `.litgravity/goal/`:
+// the same check), lints it and keeps the three small records under
+// `.litgravity/goal/`. Nothing from the project runs until the user answers:
 //
 //   consent.json  goal-propose asked the user, with the condition (or the offer), its hash and the plan (asked)
 //   owner.json    the user typed exactly `yes` (or `yes goal` to an offer); LitGravity owns this goal (armed)
@@ -49,7 +49,7 @@ const JUDGMENT_WORDS = [
 ];
 // A success that is only an outward action proves nothing about the work and cannot be undone.
 const OUTWARD_ONLY = /^\s*(?:git\s+push|npm\s+publish|pnpm\s+publish|yarn\s+publish|gh\s+(?:release|pr\s+merge)|git\s+tag)\b/iu;
-// The commands a falsifier may run: test runners and a script inside the project, nothing with a shell.
+// The commands a goal check may run: test runners and a script inside the project, nothing with a shell.
 const CHECK_ALLOWLIST = [
   /^npm (?:test|run [\w:.-]+)(?: --[\w-]+)*$/u,
   /^node --test(?: [\w./*-]+)*$/u,
@@ -198,21 +198,6 @@ const CHECK_NOT_RUN = (check) => `\`${check}\` is not a check the run would run 
 const runCheck = (cwd, check, timeoutMs, run) => {
   const [cmd, ...args] = check.split(/\s+/u);
   return { cmd, args, result: run(cmd, args, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'ignore', 'ignore'], shell: false }) };
-};
-
-/**
- * The dry run: the condition must be false now, or the goal is met at its first check. Runs the allowlisted command
- * once, time-boxed, without a shell. A check script the plan itself creates is missing until the work runs: false
- * now, not broken.
- */
-export const falsify = ({ cwd, plan, planText, check, timeoutMs = FALSIFY_TIMEOUT_MS, run = spawnSync }) => {
-  const open = planRows(String(planText)).filter((row) => !row.done).length;
-  const { cmd, args, result } = runCheck(cwd, check, timeoutMs, run);
-  if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { ok: false, reason: `\`${check}\` did not finish within ${Math.round(timeoutMs / 1000)} s` };
-  const plannedScript = ['bash', 'sh', 'node'].includes(cmd) && args.length >= 1 && String(planText).includes(args[0]) && !existsSync(join(cwd, args[0]));
-  if ((result.error || result.status === 127) && !plannedScript) return { ok: false, reason: `\`${check}\` cannot run here` };
-  if (result.status === 0 && open === 0) return { ok: false, reason: `the goal is already true (${plan} is all ticked and \`${check}\` exits 0)` };
-  return { ok: true, open, exit: plannedScript ? null : result.status };
 };
 
 /** A run has no unticked rows to keep its goal false, so its check must fail right now. */
@@ -476,12 +461,13 @@ export const sweepGoal = (workspace, now = Date.now()) => {
 };
 
 /**
- * goal-propose: compile, lint and falsify a plan's condition, with or without `goal: native`, and write the consent
- * record. With `goal: native` a good condition is the plan question `(yes / edit / no)`; without it the question is a
+ * goal-propose: compile and lint a plan's condition, with or without `goal: native`, and write the consent
+ * record. It runs nothing from the project: an open row keeps the condition false until the work is done, and the check
+ * runs only after the user's yes (the run's rows, the turn-end check). With `goal: native` a good condition is the plan question `(yes / edit / no)`; without it the question is a
  * start question whose good condition is on offer as `yes goal`; a condition that cannot be built leaves the start
  * question `(yes / no)` with its reason.
  */
-export const proposeGoal = ({ workspace, plan, conversationId = null, run = spawnSync, now = Date.now(), timeoutMs = FALSIFY_TIMEOUT_MS }) => {
+export const proposeGoal = ({ workspace, plan, conversationId = null, now = Date.now() }) => {
   const asker = typeof conversationId === 'string' && conversationId ? { conversationId } : {};
   if (typeof plan !== 'string' || !/^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(plan) || plan.includes('..')) return { ok: false, line: STATUS.skipped('the plan path must be plans/<name>.md') };
   let planText;
@@ -500,15 +486,14 @@ export const proposeGoal = ({ workspace, plan, conversationId = null, run = spaw
   const lint = lintCondition(built.condition, done.check);
   if (!lint.ok) return startOnly(lint.reasons.join('; '));
   if (!checkRuns(done.check, workspace)) return startOnly(CHECK_NOT_RUN(done.check));
-  const dry = falsify({ cwd: workspace, plan, planText, check: done.check, timeoutMs, run });
-  if (!dry.ok) return startOnly(dry.reason);
+  if (!planRows(planText).some((row) => !row.done)) return startOnly(`${plan} has no open row`);
   // Without `goal: native` the plan is asked only to start, and the goal is the second answer: a plain `yes` arms
   // nothing and the start-work driver alone carries the run to its check.
   if (!goalNative(planText)) {
-    writeGoalRecord(workspace, 'consent', { condition: null, offer: built.condition, hash: conditionHash(startSubject(plan, built.condition)), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter, ...asker });
+    writeGoalRecord(workspace, 'consent', { condition: null, offer: built.condition, hash: conditionHash(startSubject(plan, built.condition)), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), charterHash: charter, ...asker });
     return { ok: false, startOnly: true, offer: built.condition, line: STATUS.askStartGoal(built.condition), guide: answerGuide('start', built.condition) };
   }
-  writeGoalRecord(workspace, 'consent', { condition: built.condition, hash: conditionHash(built.condition), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), falsifier: { open: dry.open, exit: dry.exit }, charterHash: charter, ...asker });
+  writeGoalRecord(workspace, 'consent', { condition: built.condition, hash: conditionHash(built.condition), plan, check: done.check, id: built.id, route: 'lit-plan', askedAt: new Date(now).toISOString(), charterHash: charter, ...asker });
   return { ok: true, condition: built.condition, line: STATUS.ask(built.condition), guide: answerGuide('plan', built.condition) };
 };
 

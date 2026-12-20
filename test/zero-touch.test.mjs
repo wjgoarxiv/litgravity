@@ -453,7 +453,7 @@ test('lit-plan\'s `yes` begins the run the same way: a restore point before row 
   mkdirSync(join(ws.dir, 'plans'));
   writeFileSync(join(ws.dir, 'plans', 'p.md'), '# Plan\n\ngoal: native\n\n## Todos\n- [ ] 1. First\n\n## Done when\n- check: `node ok.mjs`\n');
   writeFileSync(join(ws.dir, 'ok.mjs'), 'process.exit(1);\n');
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: () => ({ status: 1, signal: null, error: null }) });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md' });
   const answered = turn(ws, env, 'yes', 0);
   assert.match(injected(answered), /LIT IGNITED · start-work/u);
   assert.match(injected(answered), /start-work autonomy: zero-touch/u);

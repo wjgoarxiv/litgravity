@@ -495,7 +495,7 @@ test('lit start and the approval yes record the plan on the start-work frame, so
     const ws = workspace();
     mkdirp(join(ws.dir, 'plans'));
     writeFileSync(join(ws.dir, 'plans', 'a.md'), PLAN(' '));
-    if (how === 'yes') proposeGoal({ workspace: ws.dir, plan: 'plans/a.md', run: () => ({ status: 1 }) });
+    if (how === 'yes') proposeGoal({ workspace: ws.dir, plan: 'plans/a.md' });
     injected(turn(ws, env, how === 'yes' ? 'yes' : 'lit start plans/a.md', 0));
     const frame = readStack(ws.dir, 'conv-test-0001', env).frames.find((f) => f.skill === 'start-work');
     assert.deepEqual(frame?.ref, { plan: 'plans/a.md' }, `${how} writes the plan path`);

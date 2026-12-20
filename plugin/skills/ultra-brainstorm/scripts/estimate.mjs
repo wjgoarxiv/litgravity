@@ -33,16 +33,19 @@ export const costLine = (agents) => {
   return `${agents} idea agents (${TIERS.idea}) + ${reducers} reducers (${TIERS.reduce}) + 1 judge (${TIERS.judge}) ≈ ${(tokens.low / 1_000_000).toFixed(1)}M-${(tokens.high / 1_000_000).toFixed(1)}M tokens of agy quota`;
 };
 
-// The user's reply to the launch question. A plain no ends the run at once; a number (or a listed option) launches;
-// above the cap asks to split; anything else (silence, "ok", a question) is no answer and launches nothing.
+// The user's reply to the launch question. Launch only when the whole reply is a bare count or an offered option's
+// label. A reply that opens with a refusal stops the run even when it names a number; a plain no ends it at once;
+// above the cap asks to split; anything else (silence, "ok", a question, a number inside a sentence) asks again.
 const NO = /^(?:no|nope|nah|cancel|stop|never ?mind|아니|아니요|아니오|아뇨|취소|그만|안 ?해)[.!\s]*$/iu;
+const REFUSAL_FIRST = /^(?:no(?![a-z]| (?:idea|clue|problem|worries))|nope|nah|cancel|stop|never ?mind|don'?t|do not|아니|아뇨|취소|그만|안 ?해)/iu;
+const KO_REFUSAL = /하지 ?마|하지 ?말|싫/u;
 export const launchAnswer = (reply) => {
   const text = String(reply ?? '').trim();
-  if (NO.test(text)) return { action: 'stop' };
+  if (NO.test(text) || REFUSAL_FIRST.test(text) || KO_REFUSAL.test(text)) return { action: 'stop' };
   // The dialog hands back the picked option's label ("(Recommended) 100 (recommended minimum)", "2. 300"): drop the
   // option number and the label words, then exactly one number must remain.
   const bare = text.replace(/^\d+\.\s+(?=\d)/u, '').replace(/\((?:recommended)(?: minimum)?\)/giu, ' ')
-    .replace(/\b(?:recommended|minimum|idea|agents?)\b|개/giu, ' ').trim();
+    .replace(/\b(?:recommended|minimum|idea|agents?)\b|[개명]/giu, ' ').trim();
   const m = /^(\d{1,5})[.!\s]*$/u.exec(bare);
   if (!m) return { action: 'ask-again' };
   const agents = Number(m[1]);

@@ -25,7 +25,7 @@ One `check:` line, one command in backticks. The command must exit 0 only when t
 
 A long plan whose finish line needs several commands points the check at one node script under `scripts/` (`node
 scripts/<check>.mjs`) and makes writing that script a row. A shell script is not an allowed check. start-work runs the
-check at turn end for at most 20 seconds, so a slower one never closes the run. A script the plan creates may be missing today; that counts as "false now", not as broken.
+check at turn end for at most 20 seconds, so a slower one never closes the run. A script the plan creates may be missing when the plan is written.
 
 ## What goal-propose does
 
@@ -44,8 +44,9 @@ check at turn end for at most 20 seconds, so a slower one never closes the run. 
 2. **Lint.** Judgment words cannot be checked and are refused (works, looks good, properly, as expected, 잘 동작,
    괜찮, 제대로 and the like). A success that is only an outward action (push, publish, tag, release, merge) is refused.
    A command outside the table above is refused.
-3. **Falsify.** The command runs once, without a shell, time-boxed at two minutes, with its output discarded. The goal
-   must be false today: open rows, or a failing check. Already true, hanging or unrunnable: no goal, with that reason.
+3. **Open rows.** Nothing from the project runs at this step or at any other step of the proposal: an open row keeps
+   the goal false until the work is done. A plan with no open row gets no goal, with the reason `<plan> has no open
+   row`. The check runs only after the user's answer, at the turn-end check.
 4. **Ask.** On success it writes `.litgravity/goal/consent.json` (condition, its hash, plan, command, time). With
    `goal: native` it prints `Approve plan, start work and set goal: /goal <cond>? (yes / edit / no)`. Without it the
    record keeps the condition as the offer and it prints `Approve plan and start work? (yes / yes goal / no)` and, on

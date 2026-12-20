@@ -78,6 +78,18 @@ test('R2: the launch answer is read by code: a plain no ends the run at once, si
   assert.equal(launchAnswer('100 or 300?').action, 'ask-again', 'two numbers are no answer');
   assert.deepEqual(launchAnswer('1200'), { action: 'split', agents: 1200 });
   for (const vague of ['', '   ', 'ok', 'sure', 'how much is it?', 'no idea, 100 or 300?']) assert.equal(launchAnswer(vague).action, 'ask-again', vague);
+  // The whole reply must be a bare count or an offered option's label; a number inside a sentence never launches.
+  for (const [reply, agents] of [['100', 100], ['100.', 100], ['40 agents', 40], ['100명', 100], ['300 (recommended)', 300], ['300명 (Recommended)', 300], ['(Recommended) 100 (recommended minimum)', 100], ['2. 300', 300]]) {
+    assert.deepEqual(launchAnswer(reply), { action: 'launch', agents }, reply);
+  }
+  // A reply that opens with a refusal stops the run, even when it names a number.
+  for (const stop of ['No, not 100 agents', 'no 100', "don't launch 100", 'cancel the 100', '아니요, 100명은 싫어요', '100명 하지 마', '취소해 100']) assert.deepEqual(launchAnswer(stop), { action: 'stop' }, stop);
+  // Anything else asks again and launches nothing.
+  for (const again of ['100 is too many', '100명은 너무 많아', 'maybe 40', 'why 100', '100 or 300?', 'not sure', 'No idea, 100?', '-100', '1.5', '100%', '100k', 'Launch 100', 'yes, 100']) assert.equal(launchAnswer(again).action, 'ask-again', again);
+  assert.notEqual(launchAnswer('no problem, 100').action, 'launch', 'no problem, 100');
+  for (const reply of ['No, not 100 agents', 'no 100', "don't launch 100", 'cancel the 100', '아니요, 100명은 싫어요', '100명 하지 마', '취소해 100', '100 is too many', 'maybe 40', 'no problem, 100']) {
+    assert.doesNotMatch(spawnSync(process.execPath, [join(SKILL, 'scripts', 'estimate.mjs'), '--answer'], { input: `${reply}\n`, encoding: 'utf8' }).stdout, /^launch/u, reply);
+  }
   const cli = spawnSync(process.execPath, [join(SKILL, 'scripts', 'estimate.mjs'), '--answer'], { input: 'no\n', encoding: 'utf8' });
   assert.equal(cli.status, 0);
   assert.equal(cli.stdout, 'stop\n');

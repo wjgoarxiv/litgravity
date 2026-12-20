@@ -43,7 +43,7 @@ function park(ws, command, cwd = ws.dir, conv = CONV) {
 test('go answers the waiting start question exactly as yes: the run starts, the question is used up, no offered goal is armed', () => {
   const { env } = sandbox();
   const ws = project(OFFERED);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV, run: fail });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
   const text = injected(turn(ws, env, 'go', 0));
   assert.match(text, /LIT IGNITED · start-work/u);
   assert.match(text, /The user approved plans\/p\.md with `go`: this is the typed approval for start-work/u);
@@ -56,7 +56,7 @@ test('go answers the waiting start question exactly as yes: the run starts, the 
 test('go to a goal: native question does what yes does there (starts and arms that goal)', () => {
   const { env } = sandbox();
   const ws = project(NATIVE);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV, run: fail });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
   const text = injected(turn(ws, env, 'ㄱㄱ', 0));
   assert.match(text, /LIT IGNITED · start-work/u);
   assert.match(text, /Goal armed by LitGravity: Every row in plans\/p\.md/u);
@@ -66,7 +66,7 @@ test('go to a goal: native question does what yes does there (starts and arms th
 test('go answers on a later turn of the same conversation (agy keeps the conversation id through a compaction)', () => {
   const { env } = sandbox();
   const ws = project(START_ONLY);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV, run: fail });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
   const steps = [];
   for (let i = 1; i < 40; i += 1) steps.push(modelStep(i, `summary part ${i}`));
   writeFileSync(ws.transcript, `${steps.join('\n')}\n`);
@@ -78,7 +78,7 @@ test('go answers a question goal-propose asked from a nested folder (the step\'s
     const { env } = sandbox();
     const ws = project(START_ONLY, { dir: join('sub', 'plans') });
     const sub = join(ws.dir, 'sub');
-    proposeGoal({ workspace: sub, plan: 'plans/p.md', run: fail });
+    proposeGoal({ workspace: sub, plan: 'plans/p.md' });
     const args = form === 'cwd-field'
       ? { CommandLine: `node ${SCRIPT} plans/p.md`, Cwd: sub }
       : { CommandLine: `cd sub && node "${SCRIPT}" plans/p.md` };
@@ -95,7 +95,7 @@ test('a refused start keeps the question, so the same answer works once the reas
   const ws = project(START_ONLY);
   writeFileSync(join(ws.dir, 'plans', 'q.md'), START_ONLY);
   turn(ws, env, 'lit start plans/q.md', 0);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV, run: fail });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
   for (const word of ['go', 'yes']) {
     const text = injected(turn(ws, env, word, word === 'go' ? 2 : 4));
     assert.match(text, /Plan not started and no goal set: a start-work run is already active in this conversation\./u, word);
@@ -117,11 +117,11 @@ test('go with nothing waiting starts nothing and hands one line naming the plan 
 test('go never answers another conversation\'s question, an expired one, or a lit-loop goal question', () => {
   const { env } = sandbox();
   const theirs = project(START_ONLY);
-  proposeGoal({ workspace: theirs.dir, plan: 'plans/p.md', conversationId: OTHER, run: fail });
+  proposeGoal({ workspace: theirs.dir, plan: 'plans/p.md', conversationId: OTHER });
   assert.doesNotMatch(injected(turn(theirs, env, 'go', 0)), /LIT IGNITED · start-work/u);
   assert.ok(readGoalRecord(theirs.dir, 'consent'), 'the other conversation\'s question is untouched');
   const old = project(START_ONLY);
-  proposeGoal({ workspace: old.dir, plan: 'plans/p.md', conversationId: CONV, run: fail, now: Date.now() - 121 * 60_000 });
+  proposeGoal({ workspace: old.dir, plan: 'plans/p.md', conversationId: CONV, now: Date.now() - 121 * 60_000 });
   assert.doesNotMatch(injected(turn(old, env, 'go', 0)), /LIT IGNITED · start-work/u, 'an expired question starts nothing');
   const loop = project(START_ONLY);
   writeFileSync(join(loop.dir, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
@@ -283,7 +283,7 @@ test('lit cancel from a conversation opened in a nested folder finds the run in 
 test('lit cancel also closes the goal armed for the run and hands the user the /goal clear line', () => {
   const { env } = sandbox();
   const ws = project(NATIVE);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV, run: fail });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
   turn(ws, env, 'yes', 0);
   assert.ok(readGoalRecord(ws.dir, 'owner'));
   const text = injected(turn(ws, env, 'lit cancel', 2));

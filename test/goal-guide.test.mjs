@@ -69,11 +69,11 @@ test('Given a plan goal, the guide is a Markdown quote: heading, the goal, the t
 });
 
 test('Given each propose path, the result carries the guide for its own question and a skip carries none', () => {
-  const ok = proposeGoal({ workspace: project({ plan: '# P\n\ngoal: native\n\n- [ ] 1. x\n\n## Done when\n- check: `npm test`\n' }).dir, plan: 'plans/p.md', run: exit(1) });
+  const ok = proposeGoal({ workspace: project({ plan: '# P\n\ngoal: native\n\n- [ ] 1. x\n\n## Done when\n- check: `npm test`\n' }).dir, plan: 'plans/p.md' });
   assert.equal(ok.guide, answerGuide('plan', ok.condition));
-  const start = proposeGoal({ workspace: project({ plan: '# P\n\n- [ ] 1. x\n' }).dir, plan: 'plans/p.md', run: exit(1) });
+  const start = proposeGoal({ workspace: project({ plan: '# P\n\n- [ ] 1. x\n' }).dir, plan: 'plans/p.md' });
   assert.equal(start.guide, answerGuide('start'));
-  const offer = proposeGoal({ workspace: project({ plan: '# P\n\n- [ ] 1. x\n\n## Done when\n- check: `npm test`\n' }).dir, plan: 'plans/p.md', run: exit(1) });
+  const offer = proposeGoal({ workspace: project({ plan: '# P\n\n- [ ] 1. x\n\n## Done when\n- check: `npm test`\n' }).dir, plan: 'plans/p.md' });
   assert.equal(offer.line, STATUS.askStartGoal(offer.offer));
   assert.equal(offer.guide, answerGuide('start', offer.offer));
   assert.equal(proposeGoal({ workspace: workspace().dir, plan: 'plans/p.md' }).guide, undefined);

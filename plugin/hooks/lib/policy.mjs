@@ -129,7 +129,7 @@ function realPath(p) {
 
 const within = (target, root) => target === root || target.startsWith(root + sep);
 
-// goal-propose runs the plan's check once, so the hook lets it run only for one plain plan file inside the workspace (no
+// goal-propose reads the plan and runs no check; the hook still lets it run only for one plain plan file inside the workspace (no
 // link) whose check is absent or is one `checkRuns` (goal.mjs, which applies the same test inside the helper itself)
 // accepts. Any other plan, unreadable plan or check is refused like any other step.
 function proposeRuns(planArg, workspace) {
@@ -147,7 +147,7 @@ function proposeRuns(planArg, workspace) {
 
 function planChecker(args, pluginRoot, workspace) {
   if (!pluginRoot) return false;
-  // goal-propose writes only .litgravity/goal/consent.json and runs the plan's check once.
+  // goal-propose writes only .litgravity/goal/consent.json and runs no project command.
   if (args.length === 2 && realPath(args[0]) === realPath(join(pluginRoot, 'skills', 'lit-plan', 'scripts', 'goal-propose.mjs'))) {
     return /^plans\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/u.test(args[1]) && proposeRuns(args[1], workspace);
   }

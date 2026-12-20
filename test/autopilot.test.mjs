@@ -934,12 +934,12 @@ test('S-A5-01/02 the host goal is opt-in with goal: native, and its condition al
   const ws = workspace();
   mkdirSync(join(ws.dir, 'plans'));
   writeFileSync(join(ws.dir, 'plans', 'p.md'), plan);
-  const plain = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: () => ({ status: 1 }) });
+  const plain = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md' });
   assert.equal(plain.startOnly, true, 'no goal: native: a start question, the goal only on offer');
   assert.match(plain.line, /^Approve plan and start work\? \(yes \/ yes goal \/ no\)\nGoal on offer with yes goal: \/goal /);
   assert.equal(readGoalRecord(ws.dir, 'consent').condition, null, 'a plain yes still arms nothing');
   writeFileSync(join(ws.dir, 'plans', 'p.md'), plan.replace('# P\n', '# P\n\ngoal: native\n'));
-  const native = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: () => ({ status: 1 }) });
+  const native = proposeGoal({ workspace: ws.dir, plan: 'plans/p.md' });
   assert.match(native.line, /\/goal Every row in plans\/p\.md .* or after 30 turns\? /);
 });
 
@@ -1064,7 +1064,7 @@ function consentSetup(plan) {
   writeFileSync(join(ws.dir, 'a.txt'), 'a\n');
   writeFileSync(join(ws.dir, 'plans', 'p.md'), plan);
   turn(ws, env, 'lit plan the change', 0);
-  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', run: () => ({ status: 1 }) });
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md' });
   return { env, ws };
 }
 const CHARTERED = '# P\n\nRun charter: commit on feat/qa in .\n\n- [x] 1. one\n- [ ] 2. two\n';

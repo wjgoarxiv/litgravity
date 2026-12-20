@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.7 — 2026-12-20
+
+- Proposing a plan goal runs nothing from your project any more. The check waits for your answer and runs at the turn-end check; a plan with no open row is offered only the start question.
+- The ultra-brainstorm launch question accepts `300명 (Recommended)` and stops on a reply that opens with a refusal, even when it names a number.
+
 ## 1.1.6 — 2026-12-20
 
 - The installer asks one more question: at what context percent LitGravity writes a handoff note when the chat fills up. In a terminal it is a dial (`←`/`→` 5 points, `↑`/`↓` 1 point, a typed number, `o` for off). The answer is saved for every project, `--auto-handoff <1-99|off>` answers it for scripts and agents, and `config autoHandoffDefault` changes it later. A `lit-handoff auto` setting typed in a folder, including a typed off, wins over it. The hooks, the status line, `doctor` and `config` read the one value, and `doctor` says where it comes from.
