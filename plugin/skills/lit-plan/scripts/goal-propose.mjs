@@ -10,8 +10,8 @@
 //
 //   node goal-propose.mjs --loop --check "<command>" <objective...> [--json]
 // The question of a run with no plan (lit-loop, litwork, lit-hijack), asked once its failing check exists:
-// `Set goal for this lit-loop: /goal <cond>? (yes / no)`. It dry-runs the check and prints `Goal skipped: <reason>.`,
-// recording nothing, when the check passes already, cannot run, is not an allowlisted test command or a goal is active.
+// `Set goal for this lit-loop: /goal <cond>? (yes / no)`. It runs nothing from the project: it prints `Goal skipped: <reason>.`,
+// recording nothing, when the check is not an allowlisted test command or a goal is active.
 import { proposeGoal, proposeLoopGoal } from '../../../hooks/lib/goal.mjs';
 
 const args = process.argv.slice(2);

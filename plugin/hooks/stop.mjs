@@ -90,6 +90,8 @@ function skillPlanGate(payload) {
   let plan = state && !state.corrupt ? state.skillPlan : null;
   if (!plan || !Array.isArray(plan.ids) || state.route === 'start-work') return null;
   const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? state.turnId ?? 'turn';
+  // A refused `lit start` marks its own turn: the plan is kept untouched for the turn that answers, and not held on this one.
+  if (plan.skipTurn === turn) return null;
   if (turn !== (plan.turn ?? 'turn')) {
     if (plan.waitedTurn !== (plan.turn ?? 'turn')) {
       writeSession(payload, { ...state, skillPlan: null });

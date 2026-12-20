@@ -170,7 +170,7 @@ test('R5 only the conversation that asked can answer a stamped question; an unst
   assert.equal(readGoalRecord(bare.dir, 'consent').conversationId, undefined);
   assert.deepEqual(answerConsent(bare.dir, 'yes', 'c2', Date.now(), START1).start, 'plans/p.md', 'no stamp landed: any conversation here answers, as before');
   const loop = project(PLAN('- [ ] 1. x'));
-  proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', conversationId: 'c1', falsifyNow: false });
+  proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', conversationId: 'c1' });
   assert.equal(answerConsent(loop.dir, 'yes', 'c2', Date.now(), { turnId: 4 }), null, 'a stamped run question is strict too');
   assert.ok(readGoalRecord(loop.dir, 'consent'), 'and another conversation does not drop it');
   assert.ok(answerConsent(loop.dir, 'yes', 'c1', Date.now(), { turnId: 4 }).loop);
@@ -403,20 +403,15 @@ test('9.157 proposeGoal spawns nothing: a check that leaves the project or would
   assert.deepEqual(calls, [], 'a runnable check is offered, never run');
 });
 
-test('9.157 proposeLoopGoal refuses the same checks before it spawns or records anything, with and without the dry run', () => {
-  const calls = [];
-  const spy = (cmd, args) => { calls.push([cmd, ...args]); return { status: 1, signal: null, error: null }; };
+test('9.157 proposeLoopGoal refuses the same checks before it records anything (it runs none; test/hotfix-1220.test.mjs proves that)', () => {
   const ws = checkProject('node check.mjs');
-  for (const falsifyNow of [true, false]) {
-    for (const check of OUTSIDE_CHECKS) {
-      const result = proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it', falsifyNow, run: spy });
-      assert.equal(result.ok, false, check);
-      assert.match(result.line, /^Goal skipped: /, check);
-    }
+  for (const check of OUTSIDE_CHECKS) {
+    const result = proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it' });
+    assert.equal(result.ok, false, check);
+    assert.match(result.line, /^Goal skipped: /, check);
   }
-  assert.deepEqual(calls, []);
   assert.equal(readGoalRecord(ws.dir, 'consent'), null, 'nothing was recorded');
-  for (const check of ['node check.mjs', 'npm test']) assert.equal(proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it', run: spy }).ok, true, check);
+  for (const check of ['node check.mjs', 'npm test']) assert.equal(proposeLoopGoal({ workspace: ws.dir, check, objective: 'fix it' }).ok, true, check);
 });
 
 test('9.163 a path typed in another case reaches plans/ and .litgravity/ on a case-insensitive file system, so the check is refused there', () => {

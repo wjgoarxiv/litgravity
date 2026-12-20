@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.9 — 2026-12-20
+
+- A route word inside a path or file name no longer picks a route: `lit.md`, `lit-loop.md`, `litwork.mjs` and `config.lit` are file names, so `lit continue plans/2026-12-19-recap.md` carries on as before. A dot joins a name only when a letter, digit, `_` or `-` follows it, so `lit review.고쳐줘` and `lit... fix this` still route.
+- `lit adhd recap en` (also `english`, `--en`, `영어로`, and `ko`, `korean`, `--ko`, `한국어로`) picks the language instead of being read as a conversation id; it may stand before or after a real id. A passing mention such as `lit recap english homework session` stays Korean.
+- A start-work run whose plan has every row ticked, left open because the host stopped before its closing turn end, is closed as finished when you start the next plan that exists, from this conversation or another, and the start says so; a run with an open row, a parked step, a lane at work or a failed `Done when` check still refuses.
+- `goal-propose --loop --check` runs nothing from your project before your `yes`, like the plan form; the goal question no longer reports the check as run, failing or passing.
+- The card keeps its map on the last step after the final criterion passes and before the goal closes, and after a finished run the card, the one-row line and the thread rows all say done; a run that ended with a row left is not shown as finished, and a second `lit` task on the same route is shown as live, not done, even when another plan in the folder is still open.
+- `lit start plans/<name>.md` for a plan that does not exist is refused with one line and changes nothing, so the run you hold keeps going and nothing stays armed to order more work; a task that only mentions a plan path still starts.
+- `doctor` no longer lists a recorded update that is not newer than the installed package or plugin.
+
 ## 1.1.8 — 2026-12-20
 
 - The install dial and the agent guide now suggest 40% as the starting point for the automatic handoff, down from 80%. It stays off until you choose, Enter on an untouched dial still changes nothing, and a saved percent still wins.

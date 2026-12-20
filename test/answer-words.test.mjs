@@ -103,6 +103,19 @@ test('a refused start keeps the question, so the same answer works once the reas
   }
 });
 
+test('9.203: a yes starts the next plan when this conversation\'s earlier run has every row ticked and was never closed', () => {
+  const { env } = sandbox();
+  const ws = project(START_ONLY);
+  writeFileSync(join(ws.dir, 'plans', 'q.md'), START_ONLY);
+  turn(ws, env, 'lit start plans/q.md', 0);
+  writeFileSync(join(ws.dir, 'plans', 'q.md'), '# Plan\n\n- [x] 1. one\n- [x] 2. two\n'); // the host died before the closing Stop
+  proposeGoal({ workspace: ws.dir, plan: 'plans/p.md', conversationId: CONV });
+  const text = injected(turn(ws, env, 'yes', 2));
+  assert.doesNotMatch(text, /already active/u);
+  assert.match(text, /LIT IGNITED · start-work/u);
+  assert.equal(startWorkFrame(ws, env)?.ref?.plan, 'plans/p.md', 'the next plan runs, the finished one is closed');
+});
+
 test('go with nothing waiting starts nothing and hands one line naming the plan to type', () => {
   const { env } = sandbox();
   const ws = project(START_ONLY, { name: 'next.md' });
@@ -125,7 +138,7 @@ test('go never answers another conversation\'s question, an expired one, or a li
   assert.doesNotMatch(injected(turn(old, env, 'go', 0)), /LIT IGNITED · start-work/u, 'an expired question starts nothing');
   const loop = project(START_ONLY);
   writeFileSync(join(loop.dir, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
-  proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', conversationId: CONV, falsifyNow: false });
+  proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', conversationId: CONV });
   turn(loop, env, 'go', 0);
   assert.equal(readGoalRecord(loop.dir, 'owner'), null, 'go arms no lit-loop goal');
 });

@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { run, activeRoute, appendLedger, readSession, updateSession, toolName, toolArgs, workspaceOf, safeId, PLUGIN_ROOT } from './lib/common.mjs';
-import { FALSIFY_TIMEOUT_MS, moveNestedConsent, stampConsent } from './lib/goal.mjs';
+import { moveNestedConsent, stampConsent } from './lib/goal.mjs';
 import { goalProposeCall, targetPaths } from './lib/policy.mjs';
 import { clip, maskSecrets } from './lib/redact.mjs';
 import { recordLane } from './lib/lanes.mjs';
@@ -12,9 +12,8 @@ import { ROUTE_LOOKS } from '../hud/looks.mjs';
 import { editsFiles, plannedRead } from './lib/skill-plan.mjs';
 
 const GOAL_FILE = /\.litgravity\/goals\/([A-Za-z0-9._-]+\.json)/;
-// PostToolUse carries no start time, so "asked by this call" is read as "asked within the longest a goal-propose run
-// takes": its falsifier limit plus a margin.
-const STAMP_MAX_AGE_MS = FALSIFY_TIMEOUT_MS + 30_000;
+// PostToolUse carries no start time, so "asked by this call" is read as "asked within the last 150 s".
+const STAMP_MAX_AGE_MS = 150_000;
 
 // The model can load a skill that has a status-line look on its own, without a route word: it reads this plugin's
 // SKILL.md of that skill, or runs the lit-adhd collector. That starts the route as its route word would, so the line

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 import {
-  compileLoopCondition, normalizeGoalObjective, detectCheck, falsifyLoop, proposeLoopGoal, offerLoopGoal, answerConsent,
+  compileLoopCondition, normalizeGoalObjective, detectCheck, proposeLoopGoal, offerLoopGoal, answerConsent,
   cancelOwnedGoal, sweepGoal, advisoryCheck, readGoalRecord, writeGoalRecord, conditionHash, STATUS,
   LOOP_OWNER_MAX_AGE_MS, GOAL_MAX_CHARS,
 } from '../plugin/hooks/lib/goal.mjs';
@@ -52,18 +52,9 @@ test('the project test command comes from package.json, pytest, cargo or go; not
   assert.equal(detectCheck(at({})), null);
 });
 
-test('the loop dry run needs the check to fail now: passing, hanging and unrunnable checks set no goal', () => {
-  const base = { cwd: '/tmp', check: 'npm test' };
-  assert.equal(falsifyLoop({ ...base, run: exit(1) }).ok, true);
-  assert.match(falsifyLoop({ ...base, run: exit(0) }).reason, /already passes/);
-  assert.match(falsifyLoop({ ...base, run: () => ({ error: { code: 'ETIMEDOUT' } }) }).reason, /did not finish/);
-  assert.match(falsifyLoop({ ...base, run: () => ({ error: { code: 'ENOENT' } }) }).reason, /cannot run/);
-  assert.match(falsifyLoop({ ...base, run: exit(127) }).reason, /cannot run/);
-});
-
 test('proposeLoopGoal records a loop consent with no plan, and records nothing when it refuses', () => {
   const ws = project();
-  const ok = proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix the parser', run: exit(1) });
+  const ok = proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix the parser' });
   assert.equal(ok.ok, true);
   assert.equal(ok.line, STATUS.askLoop(ok.condition));
   const rec = readGoalRecord(ws.dir, 'consent');
@@ -73,13 +64,11 @@ test('proposeLoopGoal records a loop consent with no plan, and records nothing w
   assert.equal(rec.hash, conditionHash(ok.condition));
   const refuse = (opts, re) => {
     const w = project();
-    const r = proposeLoopGoal({ workspace: w.dir, run: exit(1), ...opts });
+    const r = proposeLoopGoal({ workspace: w.dir, ...opts });
     assert.equal(r.ok, false);
     assert.match(r.line, re);
     assert.equal(readGoalRecord(w.dir, 'consent'), null, 'nothing recorded');
   };
-  refuse({ check: 'npm test', objective: 'x', run: exit(0) }, /^Goal skipped: `npm test` already passes/);
-  refuse({ check: 'npm test', objective: 'x', run: () => ({ error: { code: 'ENOENT' } }) }, /cannot run here/);
   refuse({ check: 'rm -rf build', objective: 'x' }, /not an allowlisted test command .*npm test.*go on without a goal\)/);
   refuse({ check: 'npm test works', objective: 'x' }, /judgment/);
   refuse({ check: 'npm test', objective: '   ' }, /name what the loop should finish/);
@@ -87,13 +76,12 @@ test('proposeLoopGoal records a loop consent with no plan, and records nothing w
   refuse({ check: 'npm test', objective: 'x', route: 'review-work' }, /sets no goal of its own/);
   const owned = project();
   writeGoalRecord(owned.dir, 'owner', { condition: 'c', hash: conditionHash('c'), plan: null, armedAt: new Date().toISOString() });
-  assert.match(proposeLoopGoal({ workspace: owned.dir, check: 'npm test', objective: 'x', run: exit(1) }).line, /a goal is already active/);
+  assert.match(proposeLoopGoal({ workspace: owned.dir, check: 'npm test', objective: 'x' }).line, /a goal is already active/);
 });
 
-test('the hook offer skips the dry run, and sees a pending or owned goal', () => {
+test('the hook offer runs nothing, and sees a pending or owned goal', () => {
   const ws = project();
-  const never = () => { throw new Error('the hook must not run the check'); };
-  assert.equal(proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix', falsifyNow: false, run: never }).ok, true);
+  assert.equal(proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix' }).ok, true);
   const a = project();
   assert.match(offerLoopGoal(a.dir, { route: 'lit-loop', objective: 'fix the parser' }).line, /^Set goal for this lit-loop: \/goal `npm test` exits 0 and this is done: fix the parser \[lit:[0-9a-f]{8}\]\? \(yes \/ no\)$/);
   assert.equal(offerLoopGoal(a.dir, { route: 'lit-loop', objective: 'fix more' }), null, 'a pending question is not asked twice');
@@ -259,7 +247,7 @@ test('PreInvocation: no test command points the model at goal-propose --loop aft
   const ref = join(PLUGIN, 'references', 'lit-route.md');
   assert.ok(text.includes(ref), 'the note names the references file');
   const moved = readFileSync(ref, 'utf8');
-  assert.match(moved, /after the RED test/);
+  assert.match(moved, /your own RED test fails/);
   assert.match(moved, /Goal skipped: <reason>\./);
   assert.equal(readGoalRecord(ws.dir, 'consent'), null, 'the fallback records nothing by itself');
   for (const prompt of ['lit goal ship it', 'lit plan it']) {
@@ -319,34 +307,34 @@ test('PreInvocation: no, edit, other text and an old question arm nothing', () =
     assert.doesNotMatch(r.text, /Goal armed|LitGravity goal:/, prompt);
   }
   const old = project();
-  proposeLoopGoal({ workspace: old.dir, check: 'npm test', objective: 'x', falsifyNow: false, now: Date.now() - 121 * 60_000 });
+  proposeLoopGoal({ workspace: old.dir, check: 'npm test', objective: 'x', now: Date.now() - 121 * 60_000 });
   assert.equal(answerConsent(old.dir, 'yes', 'c1', Date.now(), { turnId: 4 }), null, 'an expired question arms nothing');
   assert.equal(readGoalRecord(old.dir, 'owner'), null);
   const tampered = project();
-  proposeLoopGoal({ workspace: tampered.dir, check: 'npm test', objective: 'x', falsifyNow: false });
+  proposeLoopGoal({ workspace: tampered.dir, check: 'npm test', objective: 'x' });
   writeGoalRecord(tampered.dir, 'consent', { ...readGoalRecord(tampered.dir, 'consent'), condition: '`npm test` exits 0' });
   assert.equal(answerConsent(tampered.dir, 'yes', 'c1', Date.now(), { turnId: 4 }), null, 'the hash binds the answer to the asked condition');
   assert.equal(readGoalRecord(tampered.dir, 'owner'), null);
   const other = project();
-  proposeLoopGoal({ workspace: other.dir, check: 'npm test', objective: 'x', falsifyNow: false });
+  proposeLoopGoal({ workspace: other.dir, check: 'npm test', objective: 'x' });
   writeGoalRecord(other.dir, 'owner', { condition: 'other', hash: conditionHash('other'), plan: null, armedAt: new Date().toISOString() });
   assert.match(answerConsent(other.dir, 'yes', 'c1', Date.now(), { turnId: 4 }).line, /^A goal is already active/);
 });
 
 test('a loop goal ends by lit cancel or age, never by a plan, and the turn-end check leaves it alone', () => {
   const ws = project();
-  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'x', falsifyNow: false });
+  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'x' });
   answerConsent(ws.dir, 'yes', 'c1', Date.now(), { turnId: 4 });
   assert.equal(sweepGoal(ws.dir), null, 'no plan to go missing');
   assert.equal(advisoryCheck(ws.dir, { run: exit(0) }), null, 'the objective half is not machine-checkable');
   assert.match(sweepGoal(ws.dir, Date.now() + LOOP_OWNER_MAX_AGE_MS + 60_000), /^Goal record dropped/);
   assert.equal(readGoalRecord(ws.dir, 'owner'), null);
-  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'x', falsifyNow: false });
+  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'x' });
   answerConsent(ws.dir, 'yes', 'c1', Date.now(), { turnId: 4 });
   assert.match(cancelOwnedGoal(ws.dir), /^Goal cleared by lit cancel: `npm test` exits 0/);
 });
 
-test('goal-propose --loop prints the question for a failing check and refuses a passing one', () => {
+test('goal-propose --loop prints the question for a failing check and asks for a passing one too, running neither', () => {
   const ws = project(null);
   mkdirSync(join(ws.dir, 'test'), { recursive: true });
   writeFileSync(join(ws.dir, 'test', 'red.test.mjs'), "import test from 'node:test'; import assert from 'node:assert'; test('red', () => assert.equal(1, 2));\n");
@@ -356,8 +344,8 @@ test('goal-propose --loop prints the question for a failing check and refuses a 
   const go = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { cwd: ws.dir, encoding: 'utf8', env: cleanEnv });
   const green = go('--loop', '--check', 'node --test test/green.test.mjs', 'fix', 'the', 'parser');
   assert.equal(green.status, 0);
-  assert.match(green.stdout, /^Goal skipped: `node --test test\/green\.test\.mjs` already passes/);
-  assert.equal(existsSync(join(ws.dir, '.litgravity', 'goal', 'consent.json')), false, 'a refusal records nothing');
+  assert.match(green.stdout, /^Set goal for this lit-loop: \/goal `node --test test\/green\.test\.mjs` exits 0/);
+  rmSync(join(ws.dir, '.litgravity'), { recursive: true, force: true });
   const unlisted = go('--loop', '--check', 'rm -rf build', 'fix');
   assert.match(unlisted.stdout, /^Goal skipped: .*not an allowlisted test command/);
   const red = go('--loop', '--check', 'node --test test/red.test.mjs', 'fix', 'the', 'parser');
@@ -383,7 +371,7 @@ test('only run routes may ask: the loop routes are skills, none of them is read-
 // A loop goal has no plan to finish, so a new run replaces it when it is plainly another run: another objective, or
 // another conversation. A plan's goal, and the same loop asked again, keep blocking.
 function armLoop(ws, objective, conversationId) {
-  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective, falsifyNow: false });
+  proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective });
   assert.ok(answerConsent(ws.dir, 'yes', conversationId, Date.now(), { turnId: 4 }).loop);
   return readGoalRecord(ws.dir, 'owner');
 }
@@ -407,11 +395,11 @@ test('a plan goal and an unknown owner still block a loop question; the script w
   const ws = project();
   writeGoalRecord(ws.dir, 'owner', { condition: 'c', hash: conditionHash('c'), plan: 'plans/p.md', check: 'npm test', armedAt: new Date().toISOString() });
   assert.equal(offerLoopGoal(ws.dir, { route: 'lit-loop', objective: 'fix', conversationId: 'conv-new' }), null);
-  assert.match(proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix', run: exit(1) }).line, /a goal is already active/);
+  assert.match(proposeLoopGoal({ workspace: ws.dir, check: 'npm test', objective: 'fix' }).line, /a goal is already active/);
   const loop = project();
   armLoop(loop, 'fix the parser', 'conv-old');
-  assert.match(proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser', run: exit(1) }).line, /a goal is already active/, 'same objective, no conversation named');
-  const fresh = proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the lexer', run: exit(1) });
+  assert.match(proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the parser' }).line, /a goal is already active/, 'same objective, no conversation named');
+  const fresh = proposeLoopGoal({ workspace: loop.dir, check: 'npm test', objective: 'fix the lexer' });
   assert.equal(fresh.ok, true, 'another objective replaces it');
   assert.equal(readGoalRecord(loop.dir, 'owner'), null);
 });

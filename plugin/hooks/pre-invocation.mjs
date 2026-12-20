@@ -18,7 +18,7 @@ import { LADDER_ROUTES, routeLadderLine, routeRung } from './lib/route-ladder.mj
 import { makeBudget, readTranscriptLines } from './lib/rewind/transcripts.mjs';
 import { answerConsent, cancelOwnedGoal, consentAnswer, consentIsLive, goAnswers, offerLoopGoal, readGoalRecord, readsOnly, STATUS } from './lib/goal.mjs';
 import { crucibleMode, crucibleNote } from './lib/crucible-mode.mjs';
-import { OWNER_STALE_MS, claimStart, ownerActivity, watchOnly } from './lib/run-owner.mjs';
+import { OWNER_STALE_MS, claimStart, ownRunFinished, ownerActivity, settleOwnFinished, watchOnly } from './lib/run-owner.mjs';
 import { finalizeLane } from './lib/lanes.mjs';
 import { pruneLines, pruneReport } from './lib/prune.mjs';
 import { inviteMessage, parseInvitePrompt, recordInvite, shareLine } from './lib/invite.mjs';
@@ -52,10 +52,16 @@ function ladderLine(decision, hit, prompt) {
 }
 
 // `lit start plans/<x>.md` names its plan; the frame keeps it so a finished plan reads finished (lit-adhd).
+const PLAN_WORD = /^plans\/[^/\\]+\.md$/u;
 const namedPlan = (decision, hit, workspace) => {
   if (decision.route !== 'start-work') return null;
-  const plan = String(hit?.task ?? '').split(/\s+/u).find((w) => /^plans\/[^/\\]+\.md$/u.test(w));
+  const plan = String(hit?.task ?? '').split(/\s+/u).find((w) => PLAN_WORD.test(w));
   return plan && existsSync(join(workspace, plan)) ? plan : null;
+};
+// The start's own argument: the first word after `start`, when it is a plan path. A path further into the task is only a mention.
+const typedPlan = (decision, hit) => {
+  const first = decision.route === 'start-work' ? String(hit?.task ?? '').split(/\s+/u)[0] : '';
+  return PLAN_WORD.test(first) ? first : null;
 };
 
 // A run route's first activation asks the goal question (see lib/goal.mjs): the offer when the project has a test
@@ -109,7 +115,8 @@ function stillHolds(step, workspace, conversationId) {
     case 'start-plan': {
       const plan = step.target?.plan;
       if (typeof plan !== 'string' || !/^plans\/[^/\\]+\.md$/u.test(plan)) return false;
-      if (frames.some((f) => f.skill === 'start-work')) return false;
+      // A run of this conversation whose rows are all ticked is finished (9.203), and a closed frame holds nothing. This only judges; the start closes it.
+      if (frames.some((f) => f.skill === 'start-work' && !f.done) && !ownRunFinished({ conversationId, workspacePaths: [workspace] })) return false;
       try {
         return planRows(readFileSync(join(workspace, plan), 'utf8')).some((r) => !r.done);
       } catch {
@@ -129,10 +136,13 @@ function startPlanRun(payload, workspace, turnId, plan, { charterHash = null } =
   let rows;
   try { rows = planRows(readFileSync(join(workspace, plan), 'utf8')); } catch { return { ok: false, reason: `${plan} was not found` }; }
   if (!rows.some((r) => !r.done)) return { ok: false, reason: `${plan} has no open row` };
+  // A run of this conversation whose rows are all ticked (the host was killed before its closing Stop) is finished: it
+  // does not refuse the start, and it is recorded as finished only once nothing else refuses.
   const stack = readStack(workspace, payload.conversationId);
-  if (stack.frames.some((f) => f.skill === 'start-work' && f.status === 'active')) return { ok: false, reason: 'a start-work run is already active in this conversation' };
+  if (stack.frames.some((f) => f.skill === 'start-work' && f.status === 'active' && !f.done) && !ownRunFinished(payload)) return { ok: false, reason: 'a start-work run is already active in this conversation' };
   const claim = claimStart(payload, plan);
   if (claim.refused) return { ok: false, reason: claim.refused };
+  const note = [...(claim.settled ?? []), settleOwnFinished(payload, plan)].filter(Boolean).join('\n');
   // The `yes` is the approval: the driver runs this plan even without a Status line, and its charter counts only as asked.
   writeSession(payload, { route: 'start-work', turnId, activatedAt: Date.now(), stopHeldFor: null, pauseRequested: false, lastKind: 'ignite', planPath: plan, planApproved: plan, ...(charterHash ? { charterHash } : {}) });
   saveSnapshot(payload);
@@ -140,7 +150,7 @@ function startPlanRun(payload, workspace, turnId, plan, { charterHash = null } =
   const { stack: next } = applyStackEvent(stack, { type: 'start', skill: 'start-work', ref: { plan } });
   writeStack(workspace, payload.conversationId, next);
   appendLedger(payload, { kind: 'route', route: 'start-work', how: 'consent', plan });
-  return { ok: true };
+  return { ok: true, note };
 }
 
 // The answer to a start-work run's approval word, as a promise of the injected step, or null to route the prompt as
@@ -212,8 +222,9 @@ const questionShown = (payload) => (consent) => {
 // The answer to lit-plan's question, as the injected step, or null when the prompt answers no live question. `word` is
 // the word as the user typed it (`go` is answered as `yes`).
 function answerQuestion(payload, workspace, turnId, prompt, word) {
+  let closed = '';
   const answered = answerConsent(workspace, prompt, safeId(payload.conversationId), Date.now(), {
-    startWork: (plan, asked) => startPlanRun(payload, workspace, turnId, plan, asked),
+    startWork: (plan, asked) => { const r = startPlanRun(payload, workspace, turnId, plan, asked); if (r.note) closed = r.note; return r; },
     turnId,
     shown: questionShown(payload),
   });
@@ -224,7 +235,7 @@ function answerQuestion(payload, workspace, turnId, prompt, word) {
   if (answered.loop) return inject(`${note}\nThen go on with the work you hold; start no start-work run and begin no new route.`);
   if (!answered.start) return inject(`${note}\nStart nothing.`);
   const start = activation({ route: 'start-work', keyword: 'start', bare: false, resume: false, restart: false, direct: false, empty: false }, payload.conversationId, 'ignite');
-  return inject(`${start}\nThe user approved ${answered.start} with \`${word}\`: this is the typed approval for start-work, and the plan to execute is ${answered.start}.${autonomyNote(payload)}\n${note}`);
+  return inject(`${start}\nThe user approved ${answered.start} with \`${word}\`: this is the typed approval for start-work, and the plan to execute is ${answered.start}.${autonomyNote(payload)}${closed ? `\n${closed}` : ''}\n${note}`);
 }
 
 // `go` with nothing waiting for it: one line for the user naming the plan to type (the one this conversation last
@@ -417,9 +428,11 @@ function route(payload) {
       appendLedger(payload, { kind: 'route', route: null, how: 'go-stale', step: step.kind });
       return inject(staleGoText(step));
     }
+    let closedNote = '';
     if (step?.kind === 'start-plan') {
       const claim = claimStart(payload, step.target?.plan ?? null);
       if (claim.refused) return inject(`LitGravity: tell the user this one line, verbatim, and start no work:\n${claim.refused}`);
+      closedNote = [...(claim.settled ?? []), settleOwnFinished(payload, step.target?.plan ?? null)].filter(Boolean).join('\n');
     }
     if (step) {
       const text = goActivation(step, payload.conversationId);
@@ -440,7 +453,7 @@ function route(payload) {
         } else {
           appendLedger(payload, { kind: 'route', route: step.target?.skill ?? 'go', how: 'go' });
         }
-        return inject(step.kind === 'start-plan' ? `${text}${autonomyNote(payload)}` : text);
+        return inject(step.kind === 'start-plan' ? `${text}${autonomyNote(payload)}${closedNote ? `\n${closedNote}` : ''}` : text);
       }
     }
     // Nothing waits for `go`: the hook starts nothing and names the plan to type. A `go` that answers a question the
@@ -581,10 +594,20 @@ function route(payload) {
     [picked] = open;
   }
   const planPath = decision.route === 'start-work' && decision.kind !== 'continue' ? (named ?? picked ?? decision.plan?.file ?? null) : null;
+  // A start that names a plan that does not exist is refused before anything is touched: the run this conversation holds stays.
+  const typed = decision.kind !== 'continue' ? typedPlan(decision, hit) : null;
+  if (typed && !existsSync(join(workspace, typed))) {
+    // The route stays as it was, but this turn is marked held, so the plan gate orders no work after "start no work"; a carried skill plan is kept and skipped for this turn only (`skipTurn`).
+    if (previous && !previous.corrupt && (previous.route === 'lit-plan' || previous.skillPlan)) writeSession(payload, { ...previous, stopHeldFor: turnId, ...(previous.skillPlan ? { skillPlan: { ...previous.skillPlan, skipTurn: turnId } } : {}) });
+    return inject(`LitGravity: tell the user this one line, verbatim, and start no work:\nLitGravity start-work: \`${typed}\` was not found, so nothing was started and no run was changed.`);
+  }
   // A live run of another conversation here refuses this start; a stale one of the same plan is taken over.
+  let closedNote = '';
   if (decision.route === 'start-work' && decision.kind !== 'continue') {
     const claim = claimStart(payload, planPath);
     if (claim.refused) return inject(`LitGravity: tell the user this one line, verbatim, and start no work:\n${claim.refused}`);
+    // A finished run of this conversation or another is recorded as finished by the start itself (a plan that does not exist closes nothing).
+    closedNote = [...(claim.settled ?? []), settleOwnFinished(payload, planPath)].filter(Boolean).join('\n');
   }
   // A typed start that names a plan approves it, unless its Status says draft; a resume keeps the approval of the start it picks up, and another
   // route leaves it on record for the return.
@@ -599,7 +622,8 @@ function route(payload) {
   const uiMode = decision.route === 'frontend-ui-ux' ? interfaceMode(hit.task) : null;
   const turnMarks = { interfaceMode: uiMode, workflowAsk: hit.workflow ? turnId : (decision.kind === 'continue' ? previous?.workflowAsk ?? null : null) };
   if (decision.kind === 'continue') {
-    writeSession(payload, { ...previous, turnId, pauseRequested, lastKind: 'continue', ...turnMarks });
+    // `continuedAt` marks the new task: a finish recorded before it no longer says this route is done (the card reads it).
+    writeSession(payload, { ...previous, turnId, pauseRequested, lastKind: 'continue', continuedAt: now, ...turnMarks });
   } else {
     writeSession(payload, { route: decision.route, turnId, activatedAt: now, stopHeldFor: null, pauseRequested, lastKind: decision.kind, ...(planPath ? { planPath } : {}), ...(approved ? { planApproved: approved } : {}), ...prose, ...turnMarks });
   }
@@ -625,7 +649,7 @@ function route(payload) {
     ...(skillPlan ? { plan: skillPlanIds(skillPlan) } : {}),
     ...(goalExtra.loopGoal ? { goalAsked: goalExtra.loopGoal.condition } : {}),
   });
-  return inject(`${textFor(decision, hit, payload, skillPlan, { ...goalExtra, prompt: request.text })}${typedApprovalLine(named)}${picked ? `\nThe only open plan is ${picked}, so this run uses it (as \`lit start ${picked}\` would); ask for approval as the skill says.` : ''}${charterLine(workspace, planPath)}${autonomyNote(payload)}${uiMode ? `\nInterface mode: ${INTERFACE_MODES[uiMode]}` : ''}${hit.workflow ? `\n${workflowNote(hit.workflow)}` : ''}${proseDue ? `\n\n${PROSE_RULE}` : ''}`);
+  return inject(`${textFor(decision, hit, payload, skillPlan, { ...goalExtra, prompt: request.text })}${typedApprovalLine(named)}${picked ? `\nThe only open plan is ${picked}, so this run uses it (as \`lit start ${picked}\` would); ask for approval as the skill says.` : ''}${charterLine(workspace, planPath)}${autonomyNote(payload)}${closedNote ? `\n${closedNote}` : ''}${uiMode ? `\nInterface mode: ${INTERFACE_MODES[uiMode]}` : ''}${hit.workflow ? `\n${workflowNote(hit.workflow)}` : ''}${proseDue ? `\n\n${PROSE_RULE}` : ''}`);
 }
 
 // X18: the opt-in a typed `lit workflow` or `lit ultracode` asks for. PreToolUse refuses run_workflow until a later yes.

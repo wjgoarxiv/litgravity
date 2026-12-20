@@ -331,9 +331,12 @@ const SEPARATORS = /^[\s:,.!?]+/;
 // ("lit 바른게 좋네", "lit 켠 쪽", "lit 적용한 버전"; 9.174). Only these verbs: "lit 수정한거 확인해줘" keeps its route.
 const PRODUCT_TALK = /^(?:바른|발린|켠|켜진|깐|깔린|입힌|붙인|적용한|적용된|설치한|설치된|넣은)\s?(?:게|거|것|건|쪽|버전|애)(?=$|[\s.,!?ㅋㅎ이가은는을를도])/u;
 // A word followed straight by a file extension (`crucible.test.ts`, `plan.md`) is a file name, never a route word.
+const FILE_EXT = /^(?:\.[A-Za-z0-9_-]+)+(?=$|[\s:,;!?)])/;
+// The same for the activation word and a skill id typed first, where a sentence-final period may follow the name (`lit.md.`).
+const FILE_EXT_END = /^(?:\.[A-Za-z0-9_-]+)+(?=$|[\s:,;!?)]|\.(?:$|\s))/;
 const firstWord = (s) => {
   const word = /^([^\s:,.!?]+)/.exec(s)?.[1] ?? '';
-  return (/^(?:\.[A-Za-z0-9_-]+)+(?=$|[\s:,;!?)])/.test(s.slice(word.length)) ? /^\S+/.exec(s)[0] : word).toLowerCase();
+  return (FILE_EXT.test(s.slice(word.length)) ? /^\S+/.exec(s)[0] : word).toLowerCase();
 };
 
 // Activation is case-sensitive on purpose: `lit` or `LIT` activates, a sentence-initial "Lit" stays prose.
@@ -349,10 +352,27 @@ const ADHD_EN_ANY = /(?:^|\s)--en(?=$|\s)|\bin english\b|영어로/iu;
 const ADHD_EN_ALONE = /^(?:en|english)[.!?]*$/iu;
 const wantsEnglish = (after) => ADHD_EN_ANY.test(after) || ADHD_EN_ALONE.test(after.trim());
 const RECAP_WORDS = new Set(['recap', 'status']);
+// After the recap word, a language word (`en`, `english`, `--en`, 영어로; `ko`, `korean`, `--ko`, 한국어로) picks the
+// language and is never read as a conversation id; it may stand before or after the id. It counts only when nothing
+// but language words and at most one id follows the recap word: `recap english homework session` stays Korean.
+const RECAP_LANG = /^(?:--)?(?:(en|english)|(ko|korean))$|^(?:(영어로)|(한국어로))$/iu;
+const RECAP_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,159}$/u;
+function recapLanguage(hit, after) {
+  // Closing punctuation comes off from the end, one character at a time: a regex over a long run of it is quadratic.
+  const bare = (t) => { let end = t.length; while (end > 0 && '.!?'.includes(t[end - 1])) end -= 1; return t.slice(0, end); };
+  const tokens = after.split(/\s+/u).filter(Boolean).map(bare);
+  const words = tokens.filter((t) => RECAP_LANG.test(t));
+  const kept = tokens.filter((t) => !RECAP_LANG.test(t));
+  if (!words.length || kept.length > 1 || (kept.length === 1 && !(RECAP_ID.test(kept[0]) && /\d/u.test(kept[0])))) return after;
+  const m = RECAP_LANG.exec(words.at(-1));
+  hit.lang = m[1] || m[3] ? 'en' : 'ko';
+  return kept.join(' ');
+}
 // `recap [conversation]`: the recap view, of one conversation when an id (or its first 8 characters) follows.
 function recapOf(hit, after, recap) {
   if (!recap) return;
   hit.recap = true;
+  after = recapLanguage(hit, after);
   const id = /^[\s:,.]*([A-Za-z0-9][A-Za-z0-9._:-]{3,159})(?=$|\s)/u.exec(after)?.[1];
   if (id && /\d/u.test(id)) hit.recapOf = id;
 }
@@ -360,7 +380,7 @@ function recapOf(hit, after, recap) {
 // A run word typed last (`fix the parser bug lit`, `로그인 버튼 고쳐줘 lit-loop`) takes the route it takes typed first,
 // and the words before it are the task. Only the run words count there, with the same case rule as the leading word;
 // a question mark after the word, or no words before it, leaves the prompt to the leading rule.
-const TRAILING_RUN = /(?<=^|[\s,.:!])(lit|lit-loop|litwork|lit-hijack)[.!]*$/iu;
+const TRAILING_RUN = /(?<=^|[\s,:!])(lit|lit-loop|litwork|lit-hijack)[.!]*$/iu;
 function trailingRoute(prompt) {
   const text = prompt.trim();
   if (text.startsWith('```')) return null;
@@ -390,6 +410,8 @@ function leadingRoute(prompt) {
   if (token !== lower && token !== token.toUpperCase()) return null;
   if (lower === 'lit') {
     if (slash) return null;
+    // `lit.md`, `lit.json`, `lit.config.mjs`: `lit` joined to an extension is a file name, not an activation.
+    if (FILE_EXT_END.test(text.slice(token.length))) return null;
     let rest = text.slice(token.length).replace(SEPARATORS, '');
     if (PRODUCT_TALK.test(rest)) return null;
     // `lit +viz +ui <task>` names the skill plan outright; the words after the `+` names route as usual.
@@ -441,6 +463,8 @@ function leadingRoute(prompt) {
   }
   if (lower === PLAN_REVIEW) return planReviewHit(text.slice(token.length).replace(SEPARATORS, ''), null);
   const id = skillId(lower);
+  // A skill id followed straight by a file extension (`lit-loop.md`, `litwork.mjs`) is a file name.
+  if (id && FILE_EXT_END.test(text.slice(token.length))) return null;
   if (id && (lower.startsWith('lit') || slash || BARE_SKILL_WORDS.has(lower))) {
     const hit = { route: id, keyword: null, bare: false, resume: false, restart: false, direct: true, empty: false };
     // A run skill typed first (`lit-loop fix the parser`) carries its task, so the goal question has an objective.

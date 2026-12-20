@@ -594,10 +594,19 @@ function stageOf(goal, dir) {
   return { current: Math.max(last + 1, 0), id };
 }
 
+// A goal record still `active` whose every criterion passed: the work is recorded but the goal is not closed yet. The map
+// stays on its last stop (RECORD) instead of going back to the first one (9.207).
+function settledGoalOf(route) {
+  const rec = goalRecordOf(route)?.rec;
+  if (!rec || rec.status !== 'active' || !Array.isArray(rec.criteria) || !rec.criteria.length) return null;
+  if (!rec.criteria.every((c) => c?.status === 'pass')) return null;
+  return { open: null, pass: rec.criteria.length, total: rec.criteria.length, paths: [], stage: { current: MAPS.loop.length - 1, id: '' } };
+}
+
 function goalOf(route) {
   const payload = { conversationId: route.id, workspacePaths: [route.dir] };
   const goal = openGoal(payload, route.state, route.dir);
-  if (!goal) return null;
+  if (!goal) return settledGoalOf(route);
   let paths = [];
   try {
     const rec = JSON.parse(readFileSync(join(route.dir, goal.path), 'utf8'));
@@ -669,10 +678,18 @@ function waitingOf(input, route) {
   return agentStateOf(input) === 'turn' ? 'turn' : null;
 }
 
+// When the work on this route last started: its activation, or a later prompt on the same route (a `continue` keeps the
+// activation but is a new task, so a finish written before it is not this task's).
+const startedAt = (route) => {
+  const at = num(route.state.activatedAt);
+  const again = num(route.state.continuedAt);
+  return at !== null && again !== null ? Math.max(at, again) : (at ?? again);
+};
+
 // True for DONE_MS after a plan or goal of this route was finished: a plan under plans/ whose rows are all ticked, or
 // the bound goal record set to done, written after the route started. An older finish never shows.
 function doneOf(route, now) {
-  const since = num(route.state.activatedAt) ?? now;
+  const since = startedAt(route) ?? now;
   const fresh = (t) => t >= since && now - t <= DONE_MS && t <= now + 1000;
   const goal = goalRecordOf(route);
   if (goal?.rec.status === 'done' && fresh(goal.mtime)) return true;
@@ -688,6 +705,35 @@ function doneOf(route, now) {
     }
   }
   return false;
+}
+
+// True while the run's own plan has an open row (the plan its route state names, not whichever plan in the folder is open);
+// a run whose route state names no plan falls back to the plan the card shows.
+function runPlanOpen(route) {
+  const named = route.state.planPath;
+  if (typeof named !== 'string' || !/^plans\/[^/\\]+\.md$/u.test(named)) return Boolean(planOf(route));
+  try {
+    return planRows(readFileSync(join(route.dir, named), 'utf8')).some((r) => !r.done);
+  } catch {
+    return false;
+  }
+}
+
+// True once the route's run was finished and nothing newer started: the bound goal record is `done`, or the top thread
+// was marked done by the Stop hook, both written since the route started. Unlike doneOf it does not age out, so every
+// surface keeps telling the same story after the DONE label is gone (9.208).
+function restedOf(route, env) {
+  const since = startedAt(route) ?? 0;
+  const goal = goalRecordOf(route);
+  if (goal?.rec.status === 'done' && goal.mtime >= since) return true;
+  try {
+    const top = readStack(route.dir, route.id, env).frames.at(-1);
+    // A run that ended with rows left also marks its thread done, but it is not finished: its plan still has an open row.
+    if (route.state.route === 'start-work' && runPlanOpen(route)) return false;
+    return Boolean(top?.done) && Date.parse(top.at) >= since;
+  } catch {
+    return false;
+  }
 }
 
 // The review-work lanes of the review folder written since the route started (`.litgravity/evidence/<slug>/review/`),
@@ -944,6 +990,7 @@ function mapForms(labels, current, detail, g) {
 
 function flowSegment(route, ctx) {
   const { g } = ctx;
+  const finished = Boolean(ctx.done || ctx.rested);
   const r = route.state.route;
   const sp = (t, role = 'accent', extra = {}) => ({ t, role, ...extra });
   if (r === 'lit-team') {
@@ -959,16 +1006,17 @@ function flowSegment(route, ctx) {
   const goal = GOAL_ROUTES.has(r) ? goalOf(route) : null;
   if (goal) {
     const detail = [sp('  goal ', 'dim'), sp(`${goal.pass}/${goal.total}`, 'accent', { b: true })];
-    return { id: 'flow', prio: 4, forms: mapForms(MAPS.loop, goal.stage.current, detail, g) };
+    return { id: 'flow', prio: 4, forms: mapForms(MAPS.loop, finished ? MAPS.loop.length : goal.stage.current, detail, g) };
   }
   const entry = ENTRY[r];
   if (!entry) return null;
-  const [family, at] = entry;
+  const [family, entryAt] = entry;
   const labels = [...MAPS[family]];
+  const at = finished ? labels.length : entryAt;
   let detail = [];
   if (r === 'start-work') {
     const plan = planOf(route);
-    if (plan) {
+    if (plan && !finished) {
       labels[at] = `${labels[at]} ${plan.done}/${plan.total}`;
       if (plan.next) detail = [sp(`  next ${g.next} ${plan.next}`, 'dim')];
     }
@@ -1327,7 +1375,7 @@ const LANES_WORD = { agents: 'lanes in parallel', team: 'team lanes', review: 'r
 const TEAM_STATE = { active: 'running', reported: 'reported', blocked: 'blocked', pending: 'pending' };
 
 function cardModel(input, ctx) {
-  const { now, env, route, waiting, done, look, g, plan: prePlan, parked: preParked } = ctx;
+  const { now, env, route, waiting, done, rested, look, g, plan: prePlan, parked: preParked } = ctx;
   const state = agentStateOf(input);
   const r = route?.state.route ?? null;
   const ledger = route ? ledgerOf(route) : [];
@@ -1335,7 +1383,7 @@ function cardModel(input, ctx) {
   const plan = prePlan !== undefined ? prePlan : (route && r === 'start-work' ? planOf(route) : null);
   const parked = preParked ?? (route && r === 'start-work' ? parkedOf(route, env) : { total: 0, runnable: 0 });
   const entry = ENTRY[r];
-  const finished = done && entry;
+  const finished = (done || rested) && entry;
   const map = finished ? { labels: MAPS[entry[0]], current: MAPS[entry[0]].length } : goal ? { labels: MAPS.loop, current: Math.min(goal.stage.current, MAPS.loop.length - 1) } : entry ? { labels: MAPS[entry[0]], current: entry[1] } : null;
   const review = route && ROUTE_LOOKS[r] === 'review' ? reviewLanesOf(route) : null;
   const team = route && r === 'lit-team' ? teamOf(route) : null;
@@ -1344,7 +1392,7 @@ function cardModel(input, ctx) {
   const frames = route ? readStack(route.dir, route.id, env).frames : [];
   const agents = route ? readLanes(route.dir, route.id, env, now).filter((l) => l.status === 'active') : [];
   const threadOf = (f, top) => ({
-    name: tame(f.skill), stage: top && map ? map.labels[map.current] ?? 'done' : tame(f.stage ?? ''), state: f.status === 'paused' ? 'paused' : waiting ? 'waiting' : 'running',
+    name: tame(f.skill), stage: top && map ? map.labels[map.current] ?? 'done' : tame(f.stage ?? ''), state: f.status === 'paused' ? 'paused' : waiting ? 'waiting' : f.done || (top && finished) ? 'done' : 'running',
     ...(top && goal ? { done: goal.pass, total: goal.total } : top && plan ? { done: plan.done, total: plan.total } : Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}),
   });
   const threads = frames.length > 1 || (frames.length && agents.length) ? frames.map((f, i) => threadOf(f, i === frames.length - 1)).reverse() : [];
@@ -1377,7 +1425,7 @@ function cardModel(input, ctx) {
   const ignited = route && route.state.lastKind === 'ignite' && num(route.state.activatedAt) !== null && now - route.state.activatedAt < IGNITION_MS;
   const since = num(route?.state.activatedAt);
   const word = waiting ? { text: 'YOUR TURN', tone: 'amber', mark: '●' }
-    : done ? { text: 'DONE', tone: 'green', mark: '✦' }
+    : done || finished ? { text: 'DONE', tone: 'green', mark: '✦' }
       : state === 'error' ? { text: 'ERROR', tone: 'red', mark: '●' }
         : look === 'rewind' ? { text: 'REWIND', tone: 'pink', mark: '«' }
           : map ? { text: (map.labels[map.current] ?? 'done').toUpperCase(), tone: 'accent', mark: '●' }
@@ -1462,13 +1510,14 @@ export function renderStatus(input, opts = {}) {
   const parked = route && route.state.route === 'start-work' ? parkedOf(route, env) : { total: 0, runnable: 0 };
   const waiting = waitingOf(data, route) ?? (plan?.allBlocked && parked.runnable === 0 ? 'waiting on you' : null);
   const done = route ? doneOf(route, now) : false;
+  const rested = route ? restedOf(route, env) : false;
   const look = lookOf({ route: route?.state.route ?? null, waiting, done });
   const sunset = depth === 'truecolor' && g !== GLYPHS.ascii && !lightGround(env);
   // `persist: false` (doctor's sample draw) looks at the fonts without keeping the answer, so it writes nothing.
   const glyphOpts = { now, ...(opts.persist === false ? { iconFont: () => keptIconFont(env, now) ?? hasIconFont(env) } : {}) };
   const round = sunset && roundGlyphs(env, glyphOpts);
   const amber = look === 'your-turn';
-  const ctx = { g, env, now, route, waiting, done, look, plan, parked, caps: round ? CAPS : null };
+  const ctx = { g, env, now, route, waiting, done, rested, look, plan, parked, caps: round ? CAPS : null };
   const width = widthOf(data, env, opts.width, opts.columns);
   const height = num(opts.rows) || null; // a pty that was never sized says 0
   const form = hudForm({ env, width, rows: height });

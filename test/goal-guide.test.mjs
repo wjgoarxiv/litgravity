@@ -77,7 +77,7 @@ test('Given each propose path, the result carries the guide for its own question
   assert.equal(offer.line, STATUS.askStartGoal(offer.offer));
   assert.equal(offer.guide, answerGuide('start', offer.offer));
   assert.equal(proposeGoal({ workspace: workspace().dir, plan: 'plans/p.md' }).guide, undefined);
-  const loop = proposeLoopGoal({ workspace: project().dir, check: 'npm test', objective: 'fix it', falsifyNow: false });
+  const loop = proposeLoopGoal({ workspace: project().dir, check: 'npm test', objective: 'fix it' });
   assert.equal(loop.guide, answerGuide('loop', loop.condition));
 });
 

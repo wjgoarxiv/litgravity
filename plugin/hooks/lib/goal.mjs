@@ -31,7 +31,6 @@ import { GOAL_NEVER, LOOP_GOAL_ROUTES } from './routes.mjs';
 
 export const GOAL_MAX_CHARS = 500;
 export const CONSENT_TTL_MS = 2 * 60 * 60 * 1000;
-export const FALSIFY_TIMEOUT_MS = 120_000;
 // The Stop hook has 30 s in hooks.json and shares them with the start-work Done-when check (20 s, autopilot.mjs); the
 // advisory check keeps its 7 s and reports a slow check as unfinished.
 export const STOP_CHECK_TIMEOUT_MS = 7_000;
@@ -198,15 +197,6 @@ const CHECK_NOT_RUN = (check) => `\`${check}\` is not a check the run would run 
 const runCheck = (cwd, check, timeoutMs, run) => {
   const [cmd, ...args] = check.split(/\s+/u);
   return { cmd, args, result: run(cmd, args, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'ignore', 'ignore'], shell: false }) };
-};
-
-/** A run has no unticked rows to keep its goal false, so its check must fail right now. */
-export const falsifyLoop = ({ cwd, check, timeoutMs = FALSIFY_TIMEOUT_MS, run = spawnSync }) => {
-  const { result } = runCheck(cwd, check, timeoutMs, run);
-  if (result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGTERM') return { ok: false, reason: `\`${check}\` did not finish within ${Math.round(timeoutMs / 1000)} s` };
-  if (result.error || result.status === 127) return { ok: false, reason: `\`${check}\` cannot run here` };
-  if (result.status === 0) return { ok: false, reason: `\`${check}\` already passes, so the goal would be met at once; write the failing test first` };
-  return { ok: true, exit: result.status };
 };
 
 /** `yes`, `yes goal`, `edit` and `no` (exactly, any case) are answers; anything else is no answer at all. */
@@ -504,12 +494,12 @@ const staleLoopOwner = (owner, { objective, conversationId }) => owner.kind === 
   && (owner.objective !== objective || (typeof conversationId === 'string' && typeof owner.conversationId === 'string' && owner.conversationId !== conversationId));
 
 /**
- * goal-propose --loop: compile, lint and (unless falsifyNow is false) dry-run a run's condition; on success write the
- * consent record. The prompt hook cannot wait on a test run, so it passes falsifyNow false: the objective clause still
- * keeps such a goal false until the work is done. A goal already owned, an empty objective, an unlisted or unrunnable
- * check or a check that already passes record nothing and return the fixed `Goal skipped: <reason>.` line.
+ * goal-propose --loop: compile and lint a run's condition; on success write the consent record. It runs nothing from
+ * the project, as the plan form does: the objective clause keeps the goal false until the work is done, and the check
+ * runs only after the user's yes (agy's own goal check). A goal already owned, an empty objective or a check that is not
+ * an allowlisted test command record nothing and return the fixed `Goal skipped: <reason>.` line.
  */
-export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop', conversationId = null, turnId = null, run = spawnSync, now = Date.now(), timeoutMs = FALSIFY_TIMEOUT_MS, falsifyNow = true }) => {
+export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop', conversationId = null, turnId = null, now = Date.now() }) => {
   const skip = (reason) => ({ ok: false, line: STATUS.skipped(reason) });
   const goal = normalizeGoalObjective(String(objective ?? ''));
   const command = String(check ?? '').trim();
@@ -522,8 +512,6 @@ export const proposeLoopGoal = ({ workspace, check, objective, route = 'lit-loop
   const lint = lintCondition(built.condition, command);
   if (!lint.ok) return skip(lint.reasons.join('; '));
   if (!checkRuns(command, workspace)) return skip(CHECK_NOT_RUN(command));
-  const dry = falsifyNow ? falsifyLoop({ cwd: workspace, check: command, timeoutMs, run }) : { ok: true };
-  if (!dry.ok) return skip(dry.reason);
   if (owner) dropGoalRecord(workspace, 'owner');
   writeGoalRecord(workspace, 'consent', { kind: 'loop', route, condition: built.condition, hash: conditionHash(built.condition), plan: null, check: command, objective: goal, id: built.id, turnId, askedAt: new Date(now).toISOString(), ...(typeof conversationId === 'string' && conversationId ? { conversationId } : {}) });
   return { ok: true, condition: built.condition, line: STATUS.askLoop(built.condition), guide: answerGuide('loop', built.condition) };
@@ -545,7 +533,7 @@ export const offerLoopGoal = (workspace, { route, objective, conversationId = nu
     if ((owner && !staleLoopOwner(owner, { objective: normalizeGoalObjective(objective), conversationId })) || readGoalRecord(workspace, 'consent')) return null;
     const check = detectCheck(workspace);
     if (!check) return null;
-    const offer = proposeLoopGoal({ workspace, check, objective, route, conversationId, turnId, now, falsifyNow: false });
+    const offer = proposeLoopGoal({ workspace, check, objective, route, conversationId, turnId, now });
     return offer.ok ? { line: offer.line, condition: offer.condition } : null;
   } catch {
     return null;
