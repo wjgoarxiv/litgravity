@@ -31,7 +31,7 @@ test('H01 5h and weekly limits side by side, run-out warning when pace exceeds r
   assert.match(card, /40%.*1m/u);
   assert.match(card, /5h 80%/u);
   assert.match(card, /1w 60%/u);
-  assert.match(card, /out (?:<1h|~\d+[hd])/u);
+  assert.match(card, /out (?:<1h|~\d+(?:h|d))/u);
   assert.doesNotMatch(card, /\u001b/u);
 
   // Calm 5h: 10% used after 4h elapsed (1h left) -> no run-out warning
@@ -42,7 +42,7 @@ test('H01 5h and weekly limits side by side, run-out warning when pace exceeds r
   const calm = strip(s.draw(160));
   assert.match(calm, /5h 10%/u);
   assert.match(calm, /1w 20%/u);
-  assert.doesNotMatch(calm, /\bout (?:<1h|~\d+[hd])/u);
+  assert.doesNotMatch(calm, /\bout (?:<1h|~\d+(?:h|d))/u);
 
   // Must-never: no quota fields -> no 5h/1w segment, no placeholder
   delete s.payload.quota;
