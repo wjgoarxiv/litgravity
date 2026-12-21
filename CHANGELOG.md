@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.10 — 2026-12-21
 
 - Round gauges are the default. `install` and `update` add the pinned symbols-only icon font on macOS and Linux when no icon font is here, with no question and no `--round`; a failed or offline download prints one line and the install still exits 0. Windows is unchanged. A session start on a machine with no icon font starts the same install in a detached child, at most once a day with 60 seconds to finish, and never waits for it.
 - Auto is the only choice. A saved `square` or `round` is read as `auto`; `--glyphs auto` is accepted and quiet, `--glyphs round|square` and the `glyphs` setting are gone, and `LITGRAVITY_HUD_GLYPHS=square` is the one escape (it no longer takes `round`, `nerd` or `basic`). `--round` is still accepted and does nothing new.
