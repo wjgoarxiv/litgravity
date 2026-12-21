@@ -1254,6 +1254,15 @@
         "yourself once and say in your reply whether it passed; if it shows unfinished work, untick that row. The run then closes and reports the check as not run by the hook."
       ],
       "reason": "row 9 (S11): a check the hook may not run goes to the model once, then the run closes and says it was not run"
+    },
+    {
+      "file": "plugin/skills/start-work/references/autopilot.md",
+      "baseline": "Timed out: one push saying the run is not proven done, then the inbox; within one prompt the stored timeout is reused, and a new prompt runs the check again.",
+      "now": [
+        "Timed out: one push saying the run is not proven done; within one prompt the stored timeout is reused, and a new prompt runs the check again.",
+        "A second timeout in the same plan state hands the check to the user: the run closes as complete the same way (local parked steps set aside), and its line says the check timed out in the stop, so it is not proven here; run it yourself."
+      ],
+      "reason": "row 2 (2026-12-21 guard fix B): a check that times out twice in one plan state no longer keeps the run open for good; the run closes and hands the check to the user"
     }
   ]
 }

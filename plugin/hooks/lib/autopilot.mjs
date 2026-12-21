@@ -706,9 +706,10 @@ export function drive(payload, run, { turn, lastReply = '' }) {
     // A check the hook may not run (off the allowlist) goes to the model once; the turn end after that closes the run
     // and says the check was not run, so it neither loops nor reports a check that never ran as failed.
     const unrun = result.refused && run.checkHanded === check;
-    if (!result.ok && !unrun) {
+    // A check that timed out once already for this plan state goes to the user: the run closes and says it is not proven.
+    const handedOver = result.timedOut && run.checkTimeoutShown;
+    if (!result.ok && !unrun && !handedOver) {
       if (result.timedOut) {
-        if (run.checkTimeoutShown) return wrapUp(`Done-when: ${result.text}.`);
         run.checkTimeoutShown = true;
         run.blocks += 1;
         return { kind: 'block', decision: 'continue', text: `LitGravity start-work: every row of ${run.plan} is ticked, but ${result.text}. Make the check finish faster, or untick the row it covers.` };
@@ -734,7 +735,8 @@ export function drive(payload, run, { turn, lastReply = '' }) {
     appendLedger(payload, { kind: 'autopilot', decision: 'done', plan: run.plan, setAside: aside.map((s) => s.command) });
     const proof = result.none ? 'every row is ticked (the plan names no Done-when check)'
       : unrun ? `every row is ticked; the Done-when check \`${check}\` was not run by the hook (it is not on the allowlist, so it went to the model once)`
-        : `every row is ticked and \`${check}\` passed`;
+        : handedOver ? `every row is ticked; the Done-when check \`${check}\` timed out in the stop, so it is not proven here; run it yourself`
+          : `every row is ticked and \`${check}\` passed`;
     // One sentence: up to three set-aside steps are named; more are counted and left to the ledger.
     const n = aside.length;
     const ledger = `.litgravity/ledger/${safeId(payload.conversationId) ?? '<conversation>'}.jsonl`;
@@ -900,6 +902,8 @@ export async function replay(payload, run, tier) {
     if (failedPrompts.has(step.prompt ?? null)) { heldBack.push(step); report.push(`not run, parked by the same prompt as a step that failed; stays parked: ${codeSpan(step.command)}`); continue; }
     let why;
     try { why = recheck(payload, run, step, tier); } catch { why = 'the recheck failed'; }
+    // A step that used up the budget once would use it up again first, and the steps behind it would never run.
+    why ??= step.last_result === 'timed out' ? 'it timed out on an earlier answer; run it yourself' : null;
     if (why) { step.held = why; report.push(`kept parked, ${why}: ${codeSpan(step.command)}`); continue; }
     if (stale.has(step.id)) {
       run.parked = run.parked.filter((s) => s !== step);
