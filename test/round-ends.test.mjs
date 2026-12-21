@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { ICON_FONT } from '../lib/icon-font.mjs';
 import { doctor } from '../lib/doctor.mjs';
-import { install } from '../lib/install.mjs';
+import { install, update as updateCommand } from '../lib/install.mjs';
 import { paths } from '../lib/paths.mjs';
 import { roundEnds } from '../lib/round-ends.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
-import { PLUGIN, collect, sandbox, walk } from './helpers.mjs';
+import { PLUGIN, ROOT, collect, sandbox, walk } from './helpers.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -92,15 +92,15 @@ test('the pins are the official v3.5.1 symbols archive', () => {
   assert.equal(ICON_FONT.maxBytes, 8 * 1024 * 1024);
 });
 
-test('--round adds the font where none is, records it, drops the cached answer, and a second run changes nothing', async () => {
+test('the install adds the font where none is, records it, drops the cached answer, and a second run changes nothing', async () => {
   const b = box();
   mkdirSync(join(cache(b), '..'), { recursive: true });
   writeFileSync(cache(b), JSON.stringify({ at: Date.now(), font: false }));
-  const dry = await b.go({ round: true, dryRun: true, statusLine: true });
+  const dry = await b.go({ dryRun: true, statusLine: true });
   assert.match(dry.text, new RegExp(`icon font +add SymbolsNerdFontMono-Regular\\.ttf.* to ${b.dir}`));
   assert.ok(!existsSync(b.dir) && existsSync(cache(b)), 'a dry run writes nothing');
 
-  const first = await b.go({ round: true, statusLine: true });
+  const first = await b.go({ statusLine: true });
   assert.equal(first.code, 0, first.text);
   assert.deepEqual(walk(b.dir).sort(), ['SymbolsNerdFontMono-LICENSE.txt', 'SymbolsNerdFontMono-Regular.ttf']);
   assert.equal(readFileSync(b.ttf, 'utf8'), FONT);
@@ -111,7 +111,7 @@ test('--round adds the font where none is, records it, drops the cached answer, 
   assert.equal(first.last, first.line[0], 'the last line');
   assert.match(first.last, /^ROUND_ENDS: check \(.*; .*--agent.*\)$/, 'an installed font alone is no proof');
 
-  const again = await b.go({ round: true });
+  const again = await b.go({});
   assert.match(again.text, /icon font +already here/);
   assert.equal(b.calls.length, 1);
   assert.match(again.last, /^ROUND_ENDS: check/);
@@ -123,7 +123,7 @@ test('an icon font that is already here is enough, and it is never ours to remov
   const b = box();
   mkdirSync(b.dir, { recursive: true });
   writeFileSync(join(b.dir, 'JetBrainsMonoNerdFont-Regular.ttf'), 'mine');
-  const r = await b.go({ round: true, statusLine: true });
+  const r = await b.go({ statusLine: true });
   assert.deepEqual(walk(b.dir), ['JetBrainsMonoNerdFont-Regular.ttf']);
   assert.match(r.last, /^ROUND_ENDS: check/);
   assert.ok(!existsSync(b.p.iconFontManifest));
@@ -137,7 +137,7 @@ test('nothing is overwritten or followed, an identical file is not ours, and eve
   const failing = async (prepare, why) => {
     const b = box();
     prepare(b);
-    const r = await b.go({ round: true, statusLine: true });
+    const r = await b.go({ statusLine: true });
     assert.equal(r.code, 0, r.text);
     assert.match(r.text, /Status: Ready/);
     assert.match(r.last, new RegExp(`^ROUND_ENDS: square \\(font not installed \\(.*${why}.*\\); .+\\)$`), r.last);
@@ -166,21 +166,21 @@ test('nothing is overwritten or followed, an identical file is not ours, and eve
   const b = box();
   mkdirSync(b.dir, { recursive: true });
   writeFileSync(join(b.dir, PINS.files[1].name), LICENCE);
-  await b.go({ round: true });
+  await b.go({});
   assert.deepEqual(JSON.parse(readFileSync(b.p.iconFontManifest, 'utf8')).files.map((f) => f.path), [b.ttf]);
 
   const ok = box();
   delete ok.env.LITGRAVITY_ICON_FONT_SOURCE;
   const asked = [];
   ok.font.fetchImpl = async (url, opts) => { asked.push([url, opts.signal instanceof AbortSignal]); return new Response(ARCHIVE); };
-  await ok.go({ round: true });
+  await ok.go({});
   assert.deepEqual(asked, [[ICON_FONT.url, true]]);
   assert.ok(existsSync(ok.ttf));
 });
 
 test('uninstall removes only the unchanged files it added and says who may miss them', async () => {
   const b = box();
-  await b.go({ round: true });
+  await b.go({});
   writeFileSync(join(b.dir, PINS.files[1].name), 'edited');
   const project = collect();
   await uninstall({ env: b.env, flags: { yes: true, scope: 'project' }, cwd: b.cwd, print: project.print });
@@ -202,7 +202,7 @@ test('the font is added whole or left out whole: a foreign licence file or an un
   const licence = join(foreign.dir, PINS.files[1].name);
   mkdirSync(foreign.dir, { recursive: true });
   writeFileSync(licence, 'someone else wrote this');
-  const r = await foreign.go({ round: true, statusLine: true });
+  const r = await foreign.go({ statusLine: true });
   assert.equal(r.code, 0, r.text);
   assert.match(r.last, /font not installed \(something else is already there/);
   assert.deepEqual(walk(foreign.dir), [PINS.files[1].name]);
@@ -212,18 +212,18 @@ test('the font is added whole or left out whole: a foreign licence file or an un
 
   const norecord = box();
   mkdirSync(norecord.p.iconFontManifest, { recursive: true });
-  const s = await norecord.go({ round: true, statusLine: true });
+  const s = await norecord.go({ statusLine: true });
   assert.equal(s.code, 0, s.text);
   assert.match(s.last, /font not installed \(/);
   assert.deepEqual(walk(norecord.dir), []);
 
   const half = box();
-  await half.go({ round: true });
+  await half.go({});
   rmSync(half.ttf);
   writeFileSync(half.env.LITGRAVITY_ICON_FONT_SOURCE, ARCHIVE);
   const before = readFileSync(half.p.iconFontManifest, 'utf8');
   symlinkSync(join(half.home, 'nowhere'), half.ttf);
-  await half.go({ round: true });
+  await half.go({});
   assert.equal(readFileSync(half.p.iconFontManifest, 'utf8'), before, 'an earlier record is kept');
   assert.ok(existsSync(join(half.dir, PINS.files[1].name)), 'an earlier file is kept');
 });
@@ -233,14 +233,14 @@ test("a temp file of someone else's in the font folder stays", async () => {
   mkdirSync(b.dir, { recursive: true });
   const theirs = join(b.dir, `.litgravity-font-${process.pid}`);
   writeFileSync(theirs, 'theirs');
-  const r = await b.go({ round: true, statusLine: true });
+  const r = await b.go({ statusLine: true });
   assert.match(r.last, /font not installed \(/);
   assert.equal(readFileSync(theirs, 'utf8'), 'theirs');
 });
 
 test('uninstall takes a recorded path only by its own name in the font folder, and no font trouble stops the status line', async () => {
   const b = box();
-  await b.go({ round: true, statusLine: true });
+  await b.go({ statusLine: true });
   const mine = [join(b.home, 'notes.txt'), join(b.dir, 'Mine.ttf'), join(b.home, PINS.files[0].name)];
   for (const path of mine) writeFileSync(path, 'mine');
   const manifest = JSON.parse(readFileSync(b.p.iconFontManifest, 'utf8'));
@@ -254,7 +254,7 @@ test('uninstall takes a recorded path only by its own name in the font folder, a
 
   for (const spoil of [(c) => chmodSync(c.dir, 0o555), (c) => { rmSync(c.ttf); symlinkSync(c.home, c.ttf); }]) {
     const c = box();
-    await c.go({ round: true, statusLine: true });
+    await c.go({ statusLine: true });
     spoil(c);
     const text = collect();
     assert.equal(await uninstall({ env: c.env, flags: { yes: true }, cwd: c.cwd, print: text.print }), 0);
@@ -264,7 +264,7 @@ test('uninstall takes a recorded path only by its own name in the font folder, a
   }
 
   const linked = box();
-  await linked.go({ round: true });
+  await linked.go({});
   const real = join(linked.home, 'real-fonts');
   renameSync(linked.dir, real);
   symlinkSync(real, linked.dir);
@@ -274,7 +274,7 @@ test('uninstall takes a recorded path only by its own name in the font folder, a
 
 test('a removal that fails keeps its record for the next try', { skip: process.getuid?.() === 0 }, async () => {
   const b = box();
-  await b.go({ round: true });
+  await b.go({});
   chmodSync(b.dir, 0o555);
   await uninstall({ env: b.env, flags: { yes: true }, cwd: b.cwd, print: () => {} });
   chmodSync(b.dir, 0o755);
@@ -285,60 +285,101 @@ test('a removal that fails keeps its record for the next try', { skip: process.g
 
 test('a project uninstall says that the icon font stays', async () => {
   const b = box();
-  await b.go({ round: true });
+  await b.go({});
   const out = collect();
   await uninstall({ env: b.env, flags: { yes: true, scope: 'project' }, cwd: b.cwd, print: out.print });
   assert.match(out.text(), /icon font +kept .*SymbolsNerdFontMono-Regular\.ttf.*--scope user/);
   assert.ok(existsSync(b.ttf));
 });
 
-test('--glyphs with a linked settings file stops before anything is written', async () => {
-  for (const target of ['real.json', 'nowhere.json']) {
-    const b = box();
-    mkdirSync(join(b.p.litgravityConfig, '..'), { recursive: true });
-    writeFileSync(join(b.home, 'real.json'), '{}');
-    symlinkSync(join(b.home, target), b.p.litgravityConfig);
-    const r = await b.go({ glyphs: 'round', statusLine: true });
-    assert.equal(r.code, 1, r.text);
-    assert.match(r.text, /No files written/);
-    assert.ok(!existsSync(b.p.userPlugin));
-    assert.equal(readFileSync(join(b.home, 'real.json'), 'utf8'), '{}');
-  }
-});
-
-test('Windows gets no font', async () => {
+test('Windows gets no font and no icon font line, and the old --round only says why', async () => {
   const b = box();
   b.font.platform = 'win32';
-  const r = await b.go({ round: true, statusLine: true });
+  const r = await b.go({ statusLine: true });
   assert.equal(r.code, 0);
   assert.ok(!existsSync(b.dir));
-  assert.match(r.text, /icon font +none on Windows/);
+  assert.doesNotMatch(r.text, /icon font/);
   assert.match(r.last, /^ROUND_ENDS: square \(Windows console; .*Windows Terminal/);
+  const old = await b.go({ round: true, statusLine: true });
+  assert.match(old.text, /icon font +none on Windows/);
+  assert.ok(!existsSync(b.dir));
 });
 
-test('--glyphs is kept in the settings file, read by the status line, kept by a plain install, and never eats a broken file', async () => {
-  const b = box();
-  const r = await b.go({ statusLine: true, glyphs: 'round' });
-  assert.equal(r.last, 'ROUND_ENDS: shown');
-  assert.equal(JSON.parse(readFileSync(b.p.litgravityConfig, 'utf8')).glyphs, 'round');
-  assert.match(draw(b.env), //);
-  assert.match(draw({ ...b.env, SSH_CONNECTION: 'x' }), //, 'a saved round holds over SSH');
-  for (const word of ['square', 'basic', 'auto']) assert.doesNotMatch(draw({ ...b.env, LITGRAVITY_HUD_GLYPHS: word, SSH_CONNECTION: 'x' }), //, word);
-  for (const word of ['round', 'nerd', 'nonsense']) assert.match(draw({ ...b.env, LITGRAVITY_HUD_GLYPHS: word }), //, word);
-  assert.equal((await b.go({})).last, 'ROUND_ENDS: shown', 'a plain install keeps it');
-  assert.equal((await b.go({ round: true })).last, 'ROUND_ENDS: shown');
-  const square = await b.go({ glyphs: 'square' });
-  assert.match(square.last, /^ROUND_ENDS: square \(choice is square; .*--glyphs auto\)$/);
-  assert.doesNotMatch(draw({ ...b.env, TERM_PROGRAM: 'ghostty' }), //);
-  assert.match((await b.go({ glyphs: 'auto' })).last, /^ROUND_ENDS: check/, 'the font from --round is here');
-  assert.equal((await b.go({ glyphs: 'auto' })).code, 0);
+test('(a) a fresh install on macOS or Linux adds the font through the archive seam, with no question and one line', async () => {
+  for (const platform of ['linux', 'darwin']) {
+    const b = box();
+    b.font.platform = platform;
+    const asked = [];
+    const r = await b.go({ statusLine: true }, { interactive: true, ask: async (q) => { asked.push(q); return true; } });
+    assert.equal(r.code, 0, r.text);
+    const ttf = platform === 'darwin' ? join(b.env.HOME, 'Library', 'Fonts', PINS.files[0].name) : b.ttf;
+    assert.ok(existsSync(ttf), `${platform}: the font is on disk`);
+    assert.equal(readFileSync(ttf, 'utf8'), FONT);
+    assert.equal(b.calls.length, platform === 'linux' ? 1 : 0, 'fc-cache only where fontconfig lives');
+    assert.equal(r.text.split('\n').filter((l) => l.startsWith('icon font: ')).length, 1, 'one line');
+    assert.ok(asked.every((q) => !/font/i.test(q)), `no font question: ${asked.join(' | ')}`);
+    assert.match(r.text, /Written:[^]*SymbolsNerdFontMono-Regular\.ttf/);
+    assert.ok(readFileSync(b.p.iconFontManifest, 'utf8').includes(PINS.files[0].name), 'recorded, so uninstall takes back only these');
+  }
+  const update = box();
+  const out = collect();
+  assert.equal(await updateCommand({ env: update.env, flags: { yes: true, noAgentFile: true, offline: true }, cwd: update.cwd, print: out.print, font: update.font }), 0);
+  assert.ok(existsSync(update.ttf), 'update brings it too');
+});
 
-  writeFileSync(b.p.litgravityConfig, '{ broken');
-  const refused = await b.go({ glyphs: 'round' });
-  assert.equal(refused.code, 1);
-  assert.match(refused.text, /No files written/);
-  assert.equal(readFileSync(b.p.litgravityConfig, 'utf8'), '{ broken');
-  assert.equal((await b.go({})).code, 0, 'a plain install is not stopped by it');
+test('(b) an offline download prints one line, and the install still exits 0 with a receipt', async () => {
+  const b = box();
+  delete b.env.LITGRAVITY_ICON_FONT_SOURCE;
+  b.font.fetchImpl = async () => { throw new Error('offline'); };
+  const r = await b.go({ statusLine: true });
+  assert.equal(r.code, 0, r.text);
+  assert.deepEqual(r.text.split('\n').filter((l) => l.startsWith('icon font: ')), ['icon font: not added: offline']);
+  assert.ok(existsSync(b.p.receipt));
+  assert.match(r.text, /Status: Ready/);
+  assert.ok(!existsSync(b.dir) || walk(b.dir).length === 0, 'nothing half written');
+});
+
+test('a font that is already here is not fetched again, and says nothing on the install lines', async () => {
+  const b = box();
+  mkdirSync(b.dir, { recursive: true });
+  writeFileSync(join(b.dir, 'HackNerdFont-Regular.ttf'), '');
+  b.font.fetchImpl = () => assert.fail('the network');
+  delete b.env.LITGRAVITY_ICON_FONT_SOURCE;
+  const r = await b.go({ statusLine: true });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.text.split('\n').filter((l) => l.startsWith('icon font:')), []);
+  assert.deepEqual(walk(b.dir), ['HackNerdFont-Regular.ttf']);
+  assert.ok(!existsSync(b.p.iconFontManifest), 'nothing of ours was written');
+});
+
+test('--glyphs auto is accepted and quiet; round and square are no choice any more; nothing is saved', async () => {
+  const quiet = box();
+  const r = await quiet.go({ statusLine: true, glyphs: 'auto' });
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.text, /glyphs/i);
+  assert.ok(!existsSync(quiet.p.litgravityConfig) || !('glyphs' in JSON.parse(readFileSync(quiet.p.litgravityConfig, 'utf8'))));
+  const bin = join(ROOT, 'bin', 'litgravity.mjs');
+  for (const word of ['round', 'square', 'nerd']) {
+    const out = spawnSync(process.execPath, [bin, 'install', '--yes', '--glyphs', word], { env: quiet.env, cwd: quiet.cwd, encoding: 'utf8' });
+    assert.equal(out.status, 2, word);
+    assert.match(out.stdout, /--glyphs takes auto/);
+  }
+  const ok = spawnSync(process.execPath, [bin, 'install', '--dry-run', '--glyphs', 'auto'], { env: { ...quiet.env, LITGRAVITY_SKIP_HOST_TOOLS: '1' }, cwd: quiet.cwd, encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const help = spawnSync(process.execPath, [bin, '--help'], { env: quiet.env, encoding: 'utf8' }).stdout;
+  assert.doesNotMatch(help, /--glyphs|--round/);
+});
+
+test('an install keeps no glyphs choice, and one an older install saved is left alone and read as auto', async () => {
+  const b = box();
+  mkdirSync(join(b.p.litgravityConfig, '..'), { recursive: true });
+  writeFileSync(b.p.litgravityConfig, `${JSON.stringify({ glyphs: 'square', mark: 'meta' })}\n`);
+  const r = await b.go({ statusLine: true });
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(b.p.litgravityConfig, 'utf8')), { glyphs: 'square', mark: 'meta' });
+  assert.match(r.last, /^ROUND_ENDS: check \(/, 'the saved square did not hold the font back');
+  assert.match(draw({ ...b.env, TERM_PROGRAM: 'ghostty' }), /\ue0b6/u, 'the status line draws round');
+  assert.doesNotMatch(draw({ ...b.env, LITGRAVITY_HUD_GLYPHS: 'square', TERM_PROGRAM: 'ghostty' }), /\ue0b6/u, 'the escape still draws plain');
 });
 
 test('ROUND_ENDS names the one state and one fix', () => {
@@ -352,8 +393,8 @@ test('ROUND_ENDS names the one state and one fix', () => {
   settings({ type: 'command', command: `node "${join(b.p.userPlugin, 'hud', 'statusline.mjs')}"`, enabled: false });
   assert.match(say(), /no surface enabled/);
   settings({ type: 'command', command: `node "${join(b.p.userPlugin, 'hud', 'statusline.mjs')}"`, enabled: true });
-  assert.match(say(), /^ROUND_ENDS: square \(no icon font; .*--round\)$/);
-  assert.match(say({ SSH_CONNECTION: 'x' }), /^ROUND_ENDS: square \(SSH; .*--glyphs round.*\)$/);
+  assert.match(say(), /^ROUND_ENDS: square \(no icon font; .*update --yes adds it.*\)$/);
+  assert.match(say({ SSH_CONNECTION: 'x' }), /^ROUND_ENDS: square \(SSH; .+\)$/);
   for (const own of [{ WT_SESSION: 'x' }, { TERM_PROGRAM: 'vscode' }, { TERM_PROGRAM: 'WezTerm' }, { TERM_PROGRAM: 'ghostty' }, { TERM: 'xterm-kitty' }, { KITTY_WINDOW_ID: '1' }]) {
     assert.equal(say(own), 'ROUND_ENDS: ready in a dark full-colour terminal');
     assert.equal(say({ ...own, COLORTERM: 'truecolor' }, { tty: true }), 'ROUND_ENDS: ready');
@@ -368,19 +409,20 @@ test('ROUND_ENDS names the one state and one fix', () => {
   assert.match(say({ TERM: 'dumb' }, { tty: true }), /^ROUND_ENDS: square \(TERM=dumb/);
   assert.match(say({ TERM: 'xterm-256color' }, { tty: true }), /^ROUND_ENDS: square \(fewer colours/);
   assert.match(say({ COLORTERM: 'truecolor', COLORFGBG: '0;15' }, { tty: true }), /^ROUND_ENDS: square \(light background/);
-  assert.match(say({ LITGRAVITY_HUD_GLYPHS: 'square' }), /^ROUND_ENDS: square \(choice is square; unset LITGRAVITY_HUD_GLYPHS\)$/);
-  assert.match(say({ LITGRAVITY_HUD_GLYPHS: 'round' }), /^ROUND_ENDS: check \(LITGRAVITY_HUD_GLYPHS/, 'only a saved round was confirmed');
+  assert.match(say({ LITGRAVITY_HUD_GLYPHS: 'square' }), /^ROUND_ENDS: square \(LITGRAVITY_HUD_GLYPHS=square; unset LITGRAVITY_HUD_GLYPHS\)$/);
+  for (const word of ['round', 'nerd', 'basic', 'auto']) assert.match(say({ LITGRAVITY_HUD_GLYPHS: word }), /^ROUND_ENDS: check \(/, `${word} is only auto, which cannot see the screen`);
+  assert.doesNotMatch(say(), /--glyphs|--round/, 'the line names no flag that is gone');
 });
 
 test('doctor ends with the ROUND_ENDS line above its verdict, and carries it in --json', async () => {
   const b = box();
-  await b.go({ statusLine: true, glyphs: 'round' });
+  await b.go({ statusLine: true });
   const env = { ...b.env, LITGRAVITY_SKIP_HOST_TOOLS: '1' };
   const out = collect();
   await doctor({ env, cwd: b.cwd, print: out.print, font: b.font });
-  assert.equal(out.lines.at(-2), 'ROUND_ENDS: shown');
+  assert.match(out.lines.at(-2), /^ROUND_ENDS: check \(/, 'the install added the font, and only the user can see it');
   assert.match(out.lines.at(-1), /^LitGravity: ready/);
   const json = collect();
   await doctor({ env, flags: { json: true }, cwd: b.cwd, print: json.print, font: b.font });
-  assert.equal(JSON.parse(json.text()).roundEnds, 'shown');
+  assert.match(JSON.parse(json.text()).roundEnds, /^check \(/);
 });

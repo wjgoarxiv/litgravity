@@ -155,7 +155,7 @@ test('the mark never reaches model-visible or status-line surfaces: nothing unde
 
 test('the E badge: a Tokyo Night pill on truecolor only (on a dark or a light ground), same width as the bracketed mark, inside every width budget', () => {
   const { home } = sandbox();
-  const base = { HOME: home, XDG_STATE_HOME: join(home, 'state'), PATH: process.env.PATH, LITGRAVITY_HUD_GLYPHS: 'basic' };
+  const base = { HOME: home, XDG_STATE_HOME: join(home, 'state'), PATH: process.env.PATH, LITGRAVITY_HUD_GLYPHS: 'square' };
   const input = { cwd: home, model: { display_name: 'Gemini 3.8 Flash (Medium)' }, context_window: { used_percentage: 42, context_window_size: 1048576 } };
   const pill = /^\u001b\[0m\u001b\[1m\u001b\[38;2;\d+;\d+;\d+;48;2;125;207;255m \u001b\[38;2;\d+;\d+;\d+;48;2;\d+;\d+;\d+m🔥/;
   const light = renderStatus(input, { env: { ...base, COLORTERM: 'truecolor', COLORFGBG: '0;15' }, width: 120 });

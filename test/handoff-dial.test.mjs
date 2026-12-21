@@ -23,7 +23,7 @@ import { ROOT, basePayload, collect, injected, runHook, sandbox, turn, walk, wor
 // the product asks for the threshold (environment, then the folder's typed setting, then the user default, then off).
 
 const CLI = join(ROOT, 'bin', 'litgravity.mjs');
-const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'basic' };
+const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'square' };
 const [UP, DOWN, LEFT, RIGHT, ENTER, CTRL_C] = ['\x1b[A', '\x1b[B', '\x1b[D', '\x1b[C', '\r', '\x03'];
 const bare = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replaceAll('\r', '');
 const CARD = { tag: 'LIT 1/3', title: 'Auto handoff', note: 'When the chat fills up, LIT writes a handoff note so nothing is lost. At how much context?', honest: 'agy cannot compact a chat from a plugin. At this point LIT writes the note and tells you to open a fresh conversation, which picks it up.', brief: { note: 'At how much context should LIT write a handoff note?', honest: 'agy cannot compact: you open a fresh chat.' }, good: 40, start: null };
@@ -119,7 +119,7 @@ test('the knob moves right with the value and the track fills up to it', async (
 });
 
 test('the card fits from 40 to 120 columns, down to 12 rows, in colour, 256, no colour and ASCII; no row overflows', async () => {
-  const modes = { truecolor: COLOUR, 256: { ...COLOUR, COLORTERM: '' }, none: { ...COLOUR, NO_COLOR: '1' }, ascii: { TERM: 'xterm', LANG: 'C', LITGRAVITY_HUD_GLYPHS: 'basic' } };
+  const modes = { truecolor: COLOUR, 256: { ...COLOUR, COLORTERM: '' }, none: { ...COLOUR, NO_COLOR: '1' }, ascii: { TERM: 'xterm', LANG: 'C', LITGRAVITY_HUD_GLYPHS: 'square' } };
   for (const [name, env] of Object.entries(modes)) {
     for (const [columns, rows] of [[40, 12], [40, 16], [64, 24], [90, 40], [120, 40]]) {
       for (const start of [null, 50]) {

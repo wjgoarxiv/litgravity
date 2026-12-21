@@ -2,12 +2,12 @@
 // the route record the hooks keep per conversation, and the goal, plan, evidence and team files a lit route writes into
 // the workspace. Pure apart from those reads and one cached `git status`; statusline.mjs owns stdin and stdout.
 //
-//   [🔥LIT v0.1.0] | GF3.8 [medium] │ ctx [█▎░] 42%/1049k │ quota [▌░]28% ↻ 2h5m │ litwork 14:03 │
+//   [🔥LIT v0.1.0] | GF3.8 [medium] │ ctx █▎░ 42%/1049k │ quota ▌░ 28% ↻ 2h5m │ litwork 14:03 │
 //     PIN ✓ ━ RED ✓ ━  GREEN  ━ VERIFY · ─ REVIEW · ─ RECORD · · goal 1/3 │ git feat/hud +3 ✓
 //
 // The look is the family's: the bold `[🔥LIT v…]` mark (on truecolor the ` 🔥LIT v… ` pill on the blue chrome), then every
 // segment in ONE product accent (LitGravity's flame orange, 255 99 55 from the v7 armory), `|` after the mark and `│`
-// between segments, bracketed block gauges, model [effort] first, then context, then quota. Colour means something
+// between segments, block gauges without brackets, model [effort] first, then context, then quota. Colour means something
 // only in the warning bands (context and quota at 70% and 90%), the pink IGNITED word and the current-stage chip. The mark
 // is the row's one LIT badge: the route is shown by its name, and the mark keeps its version while a route runs.
 //
@@ -827,10 +827,11 @@ function segments(input, ctx) {
   if (quota) {
     const used = Math.round(100 - quota.left);
     const band = bandOf(used, 'green');
+    const gap = ctx.caps ? [] : [sp(' ')]; // the round caps close a gauge; bare cells need the space
     const reset = quota.reset && quota.reset > 0 ? [sp(` ${g.reset} ${resetIn(quota.reset)}`)] : [];
     segs.push({ id: 'quota', prio: 6, forms: [
-      [sp('quota '), ...gauge(used, 2, band, ctx), sp(`${used}%`, band), ...reset],
-      [sp('quota '), ...gauge(used, 2, band, ctx), sp(`${used}%`, band)],
+      [sp('quota '), ...gauge(used, 2, band, ctx), ...gap, sp(`${used}%`, band), ...reset],
+      [sp('quota '), ...gauge(used, 2, band, ctx), ...gap, sp(`${used}%`, band)],
       [sp('quota '), sp(`${used}%`, band)],
     ] });
   }
@@ -934,11 +935,11 @@ function blockBar(pct, cells, role, g) {
   return [[whole, ...(lead ? [lead] : [])], { t: g.empty.repeat(cells - full - (part ? 1 : 0)), role: 'empty' }];
 }
 
-// A gauge between its brackets, or with round caps in the same cells where the terminal draws them: the caps take the
-// colour of the end they close and the unfilled cells become one smooth track.
+// A gauge of bare cells, or with round caps in the same cells where the terminal draws them (the auto rule found a font):
+// the caps take the colour of the end they close and the unfilled cells become one smooth track. Never a bracket.
 function gauge(pct, cells, role, { g, caps }) {
   const [fill, rest] = blockBar(pct, cells, role, g);
-  if (!caps) return [{ t: '[', role: 'accent' }, ...fill, rest, { t: ']', role: 'accent' }];
+  if (!caps) return [...fill, rest];
   return [
     { t: caps[0], role: pct > 0 ? role : 'track' },
     ...fill.map((span) => ({ ...span, bg: 'track' })),

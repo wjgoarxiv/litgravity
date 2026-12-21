@@ -14,8 +14,8 @@ import { displayWidth } from '../plugin/hooks/lib/rewind/gauge.mjs';
 import { BRAND, contrast, xterm256 } from '../plugin/hud/card.mjs';
 import { ROOT, agyCalls, sandbox } from './helpers.mjs';
 
-const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'basic' };
-const ROUND = { ...COLOUR, LITGRAVITY_HUD_GLYPHS: 'round' };
+const COLOUR = { TERM: 'xterm-256color', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8', LITGRAVITY_HUD_GLYPHS: 'square' };
+const ROUND = { ...COLOUR, LITGRAVITY_HUD_GLYPHS: 'auto', KITTY_WINDOW_ID: '1' };
 const QUESTION = { tag: 'LIT 1/2', title: 'Install', note: 'Copies the plugin; No writes nothing.', yes: 'copy it', no: 'not installed' };
 const [UP, LEFT, RIGHT, TAB, ENTER, ESC, CTRL_C, CTRL_D, CTRL_Z] = ['\x1b[A', '\x1b[D', '\x1b[C', '\t', '\r', '\x1b', '\x03', '\x04', '\x1a'];
 const bare = (text) => text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replaceAll('\r', '');
@@ -280,7 +280,8 @@ function answering(...answers) {
   const asked = [];
   return { d, asked, cards: { ...d.cards, ask: async (plain, card) => { asked.push({ plain, ...card }); return answers.shift(); } } };
 }
-const run = (box, a, more = {}) => install({ env: box.env, interactive: true, ask: a.cards.ask, cwd: box.home, print: () => {}, cards: a.cards, ...more });
+// The font step is the same on every host here: a Linux home with no icon font, and no archive (the suite's source is no file).
+const run = (box, a, more = {}) => install({ env: box.env, interactive: true, ask: a.cards.ask, cwd: box.home, print: () => {}, cards: a.cards, font: { platform: 'linux', folders: [], fetchImpl: () => assert.fail('the network') }, ...more });
 
 test('an install asks the released questions in order, and each answer does what it did', async () => {
   const yes = sandbox();
@@ -290,7 +291,7 @@ test('an install asks the released questions in order, and each answer does what
   assert.match(a.asked[0].plain, /^Install LitGravity [\d.]+ at user scope\? \[y\/N\] $/);
   assert.ok(existsSync(join(yes.home, '.gemini/config/rules/litgravity.md')));
   const screen = a.d.text();
-  for (const part of [/Installs into ~\/\.gemini\/config\/plugins\/litgravity, only after/, /install plan/, /Approvals +none: agy loads/, /✓ Install steps +5 of 5 checked/, /✓ Agent file +created ~\//, /is installed/, /Installed[^]*Settings[^]*Next/, /run agy in a project/, /Skipped\. Add them any time with: npx @litfamily\/litgravity extensions install --all/]) assert.match(screen, part);
+  for (const part of [/Installs into ~\/\.gemini\/config\/plugins\/litgravity, only after/, /install plan/, /Approvals +none: agy loads/, /✓ Install steps +6 of 6 checked/, /! Icon font +not added: /, /✓ Agent file +created ~\//, /is installed/, /Installed[^]*Settings[^]*Next/, /run agy in a project/, /Skipped\. Add them any time with: npx @litfamily\/litgravity extensions install --all/]) assert.match(screen, part);
   assert.doesNotMatch(screen, /git clone https/, 'the command list is not the first thing the install shows');
 
   const again = answering(true);
@@ -334,17 +335,18 @@ test('the first card carries the agent pointer in an empty row: no card grows an
   assert.deepEqual(a.asked.map((q) => [q.tag, q.hint]), [['LIT 1/2', AGENT_POINTER], ['LIT 2/2', undefined], ['LIT EXT', undefined]]);
 });
 
-test('with cards, --round shows its plan, its step and its row, and ROUND_ENDS is the last line', async () => {
+test('with cards, the font comes with the install: its plan, its step and its row, no question, and ROUND_ENDS is the last line', async () => {
   const box = sandbox();
   delete box.env.LITGRAVITY_HUD_GLYPHS;
   const dir = join(box.home, 'fonts');
   box.env.LITGRAVITY_ICON_FONT_SOURCE = join(box.home, 'none.zip');
   const a = answering(true, true);
-  assert.equal(await run(box, a, { flags: { round: true, statusLine: true, glyphs: 'round' }, font: { platform: 'linux', folders: [dir], fetchImpl: () => assert.fail('the network') } }), 0);
+  assert.equal(await run(box, a, { flags: { statusLine: true }, font: { platform: 'linux', folders: [dir], fetchImpl: () => assert.fail('the network') } }), 0);
   const screen = a.d.text();
-  for (const part of [/Icon font +add SymbolsNerdFontMono-Regular\.ttf/, /Glyphs +save round/, /✓ Install steps +7 of 7 checked/, /! Icon font +not added: .*none\.zip/, /Glyphs +round \(change/]) assert.match(screen, part);
-  assert.equal(screen.trimEnd().split('\n').at(-1), ' ROUND_ENDS: shown');
-  assert.deepEqual(a.asked.map((q) => q.tag), ['LIT 1/2', 'LIT 2/2', 'LIT EXT']);
+  for (const part of [/Icon font +add SymbolsNerdFontMono-Regular\.ttf/, /✓ Install steps +7 of 7 checked/, /! Icon font +not added: .*none\.zip/]) assert.match(screen, part);
+  assert.doesNotMatch(screen, /Glyphs/);
+  assert.match(screen.trimEnd().split('\n').at(-1), /^ ROUND_ENDS: square \(font not installed \(.*none\.zip.*\); /);
+  assert.deepEqual(a.asked.map((q) => q.tag), ['LIT 1/2', 'LIT 2/2', 'LIT EXT'], 'no font question');
 });
 
 test('warnings and failures stay in full view, and a remedy prints below the card as plain text', async () => {

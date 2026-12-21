@@ -36,7 +36,9 @@ export function scene(name, { hostile = false, glyphs = 'round', at = null } = {
   mkdirSync(ws);
   // `at` pins the scene's clock, so a test that steps the injected clock does not depend on the wall-clock phase it runs in.
   const now = at ?? Date.now();
-  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: glyphs };
+  // `glyphs`: 'round' is auto on a terminal that draws the caps itself (no test reads this machine's fonts); anything else
+  // is the one escape, LITGRAVITY_HUD_GLYPHS=square.
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, COLORTERM: 'truecolor', ...(glyphs === 'round' ? { KITTY_WINDOW_ID: '1' } : { LITGRAVITY_HUD_GLYPHS: 'square' }) };
   const s = {
     ws, env, now,
     text: (t) => (hostile ? `${t} ${HOSTILE}` : t),

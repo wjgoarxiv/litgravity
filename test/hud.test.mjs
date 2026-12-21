@@ -30,7 +30,7 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'litgravity-hud-'));
   const ws = join(root, 'ws');
   mkdirSync(ws);
-  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'basic' };
+  const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'square' };
   return { root, ws, env };
 }
 
@@ -83,11 +83,11 @@ test('one accent: every word after the mark is LitGravity orange, between neon s
   for (const s of cells) assert.equal(s.codes, '38;5;238', 'empty gauge cells');
 });
 
-test('order, separators and bracketed gauges follow the family line: model [effort] │ ctx [..] n%/size │ quota [..]n%', () => {
+test('order, separators and bracket-free gauges follow the family line: model [effort] │ ctx .. n%/size │ quota .. n%', () => {
   const f = fixture();
   const text = strip(render(f, { quota: [{ model: 'Gemini 3.8 Flash', remaining_fraction: 0.72, reset_in_seconds: 7500 }], vcs: { branch: 'feat/hud', modified: 3 } }));
-  assert.match(text, /^ 🔥LIT v[\d.]+  \| GF3\.8 \[medium\] │ ctx \[█▎░\] 42%\/1049k │ quota \[▌░\]28% ↻ 2h5m │ git feat\/hud \+3 ✓$/);
-  assert.match(strip(render(f, { context_window: { used_percentage: 7, context_window_size: 1000000 } })), /ctx \[▎░░\] 7%\/1m/);
+  assert.match(text, /^ 🔥LIT v[\d.]+  \| GF3\.8 \[medium\] │ ctx █▎░ 42%\/1049k │ quota ▌░ 28% ↻ 2h5m │ git feat\/hud \+3 ✓$/);
+  assert.match(strip(render(f, { context_window: { used_percentage: 7, context_window_size: 1000000 } })), /ctx ▎░░ 7%\/1m/);
 });
 
 test('colour carries only the bands: context and quota turn yellow at 70% and red at 90%', () => {
@@ -187,7 +187,7 @@ test('host extras: waiting state as YOUR TURN in amber, quota reset, cost, git f
   const text = strip(out);
   assert.ok(out.includes('\u001b[1;38;2;255;176;32m⚠ YOUR TURN\u001b[0m'), 'the waiting label in amber');
   assert.ok(out.includes('\u001b[38;2;255;176;32mgit feat/hud'), 'the whole row takes the amber paint');
-  assert.match(text, /quota \[▌░\]28% ↻ 2h5m/);
+  assert.match(text, /quota ▌░ 28% ↻ 2h5m/);
   assert.match(text, /\$0\.43/);
   assert.match(text, /git feat\/hud \+3 ↑1/);
   assert.match(text, /HUD polish/);
@@ -237,7 +237,7 @@ test('colour off and ASCII fallbacks', () => {
   assert.doesNotMatch(plain, ESC);
   const ascii = render(f, { vcs: { branch: 'main' }, quota: { used_percentage: 20 } }, { env: { ...f.env, LITGRAVITY_HUD_ASCII: '1' } });
   assert.match(ascii, /^[\x20-\x7e\u001b]*$/, ascii);
-  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx \[#\.-\] 42%\/1049k \| quota \[:-\]20% \| litwork 10:00/);
+  assert.match(strip(ascii), /^ LIT v[\d.]+  \| GF3\.8 \[medium\] \| ctx #\.- 42%\/1049k \| quota :- 20% \| litwork 10:00/);
   const c256 = render(f, {}, { env: { ...f.env, COLORTERM: '', TERM: 'xterm-256color' } });
   assert.match(c256, /\u001b\[38;5;202m/, '256-colour accent');
   assert.doesNotMatch(c256, /38;2;/);
@@ -253,7 +253,7 @@ test('A4 the Unicode context gauge differs at every whole percent from its neigh
   const f = fixture();
   const at = (pct, env = f.env) => gaugeOnly(render(f, { context_window: { used_percentage: pct, context_window_size: 200000 } }, { env }));
   for (let p = 0; p < 100; p += 1) assert.notEqual(at(p), at(p + 1), `${p}% and ${p + 1}% render the same gauge`);
-  const glyphs = (pct) => strip(at(pct)).match(/ctx \[([^\]]+)\]/)[1];
+  const glyphs = (pct) => strip(at(pct)).match(/ctx (\S+) %/)[1];
   for (let p = 0; p <= 100; p += 1) assert.match(glyphs(p), /^[█▏▎▍▌▋▊▉░]{3}$/u, `${p}%: three cells of the same glyph set`);
   assert.equal(glyphs(42), '█▎░', 'the glyphs a percent draws stay');
 });
@@ -264,7 +264,7 @@ test('A4 the ASCII gauge has a partial-cell ramp of printable characters, more t
   const states = new Set();
   for (let p = 0; p <= 100; p += 1) {
     const line = ascii(p);
-    const cells = line.match(/ctx \[([^\]]+)\] (\d+)%/);
+    const cells = line.match(/ctx (\S+) (\d+)%/);
     assert.ok(cells, line);
     assert.equal(Number(cells[2]), p, 'the percent number stays');
     assert.match(cells[1], /^[\x21-\x7e]{3}$/, `${p}%: printable ASCII, three cells`);
@@ -278,7 +278,7 @@ test('A4 NO_COLOR, 256 and 16 colours, a light ground and a narrow window keep t
   for (const mode of [{ NO_COLOR: '1' }, { COLORTERM: '', TERM: 'xterm-256color' }, { LITGRAVITY_HUD_COLOR: '16' }, { COLORFGBG: '0;15' }]) {
     for (let p = 0; p <= 100; p += 7) {
       const text = strip(render(f, { context_window: { used_percentage: p, context_window_size: 200000 } }, { env: { ...f.env, ...mode } }));
-      assert.match(text, /ctx \[[█▏▎▍▌▋▊▉░]{3}\] \d+%/u, `${JSON.stringify(mode)} ${p}%: ${text}`);
+      assert.match(text, /ctx [█▏▎▍▌▋▊▉░]{3} \d+%/u, `${JSON.stringify(mode)} ${p}%: ${text}`);
     }
   }
   const narrow = strip(render(f, { context_window: { used_percentage: 42, context_window_size: 200000 } }, { width: 59 }));

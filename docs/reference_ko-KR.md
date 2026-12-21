@@ -54,8 +54,6 @@ agy에는 플러그인 마켓플레이스가 없습니다. 설치기가 유일�
 | `--yes` | 터미널 없는 셸(에이전트, CI)은 미리 보기만 하는데, 이때도 설치합니다 |
 | `--no-agent-file` | 전역 규칙 파일을 한 번만 건너뜁니다 |
 | `--status-line` | 백업 뒤 agy 사용자 설정에 선택형 상태 표시줄을 더합니다 |
-| `--round` | 아이콘 글꼴이 하나도 없을 때 둥근 끝에 쓸 글꼴 하나를 더합니다([자세히](#상태-표시줄)) |
-| `--glyphs round` | 알약과 게이지의 둥근 끝을 저장합니다(`square`, `auto`도 됩니다) |
 | `--permission-mode safe\|balanced\|yolo` | agy 권한에 대해 LitGravity가 알려 주는 내용을 저장합니다(`--yolo`는 `yolo`의 줄임). agy 권한 규칙은 쓰지 않고, 다시 설치해도 고른 값이 남습니다 |
 | `--agent` | 코딩 에이전트용 설치 안내만 출력합니다 |
 
@@ -99,27 +97,24 @@ LitGravity는 agy용 플러그인 하나이고 별도의 앱 판은 없습니다
 Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 공식 npm 패키지 @litfamily/litgravity만 쓰고 다른 출처는 더하지 마. 훅 승인, 신뢰, 로그인은 나 대신 하지 마.
 1. Node.js 20 이상과 agy가 PATH에 있는지 확인해 (`agy --version`).
-2. 미리 보기: npx --yes @litfamily/litgravity@latest install --dry-run --round --status-line
+2. 미리 보기: npx --yes @litfamily/litgravity@latest install --dry-run --status-line
    무엇이 바뀌는지 보여 줘. FAIL로 끝난 미리 보기는 아무것도 바꾸지 않은 거야.
 3. 아래를 기본값과 함께 나에게 물어봐.
    - 모두 기본값으로 할까? (그렇다면 5번 설치 줄 그대로)
    - 어디에서 쓸까? 기본값은 모든 프로젝트. 한 프로젝트에서만 쓰려면 그 폴더에서 모든 명령에 --scope project를 붙이고 --status-line은 빼.
    - agy 규칙 폴더에 짧은 규칙 파일을 더할까? 기본값은 예. 아니면 아래의 모든 install, update 명령에 --no-agent-file을 붙여. 아예 끄는 것은 나중에 내가 고를 수 있어: npx --yes @litfamily/litgravity@latest config agentFile off
    - agy 프롬프트 아래에 상태 표시줄을 보일까? 내가 보는 부분이고 둥근 끝도 여기에 나오며, --status-line을 줄 때만 켜져. 기본값은 예. agy에 이미 다른 상태 표시줄이 있으면 --status-line을 뺄지 --replace-status-line을 더할지 내가 골라(옛것은 저장되고 uninstall이 되돌려 놔).
-   - 둥근 끝에 쓸 아이콘 글꼴을 더할까? --round는 아이콘 글꼴이 하나도 없을 때만 SymbolsNerdFontMono-Regular.ttf와 라이선스 파일을 macOS는 ~/Library/Fonts, Linux는 ~/.local/share/fonts($XDG_DATA_HOME이 있으면 $XDG_DATA_HOME/fonts)에 넣어. 공식 Nerd Fonts 릴리스에서 받아 SHA-256을 확인해. Windows에서는 아무것도 넣지 않아. 아니면 --round를 빼.
    - 대화창이 차오르면 컨텍스트가 몇 퍼센트일 때 LitGravity가 인계 문서를 쓰게 할까? 기본값은 끔이고 40이 무난한 시작이야. agy는 플러그인이 대화를 압축하게 두지 않으니 기록을 쓴 뒤에는 내가 새 대화를 열어. 숫자를 주려면 아래의 모든 install, update 명령에 --auto-handoff <퍼센트>를 붙여. 모든 프로젝트에 저장되고, 나중에 내가 바꿀 수 있어: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
    - 파일을 만드는 LitFamily 확장 10개(문서, 슬라이드, 시트, 그림, 디자인, 영상 표지)를 wjgoarxiv-skills에서 더할까? 기본값은 아니요. 예라면 5번이 끝난 뒤 한 번 실행해: npx --yes @litfamily/litgravity@latest extensions install --all --yes
-   - 둥근 끝과 네모난 끝은 나중에 고를 수 있어: npx --yes @litfamily/litgravity@latest update --yes --glyphs auto|round|square
 4. 내 승인을 기다려.
-5. 설치: npx --yes @litfamily/litgravity@latest install --yes --round --status-line
-   나중에 업데이트할 때: npx --yes @litfamily/litgravity@latest update --yes --round
+5. 설치: npx --yes @litfamily/litgravity@latest install --yes --status-line
+   설치는 아이콘 글꼴이 하나도 없을 때만 SymbolsNerdFontMono-Regular.ttf와 라이선스 파일(Nerd Fonts v3.5.1, 기호만)을 macOS는 ~/Library/Fonts, Linux는 ~/.local/share/fonts($XDG_DATA_HOME이 있으면 $XDG_DATA_HOME/fonts)에 묻지 않고 함께 넣어. 공식 Nerd Fonts 릴리스에서 받아 SHA-256을 확인해. Windows에서는 아무것도 넣지 않아. 내려받기가 실패하면 그 사실을 한 줄로 알리고 설치는 그대로 성공해.
+   나중에 업데이트할 때: npx --yes @litfamily/litgravity@latest update --yes
 6. 확인: npx --yes @litfamily/litgravity@latest doctor
    마지막 줄이 "LitGravity: ready"로 시작해야 하고, 설치 출력에 ROUND_ENDS:로 시작하는 줄이 있어야 해. 실패한 단계가 있으면 그 줄을 보여 주고 멈춰.
 7. 이것을 보여 주고 양쪽 끝이 둥근지 물어봐:  LIT 
-   둥글면: npx --yes @litfamily/litgravity@latest update --yes --glyphs round
-   상자로 보이면: npx --yes @litfamily/litgravity@latest update --yes --glyphs square
-   거기서도 둥근 끝을 보려면 내가 터미널 글꼴을 온전한 Nerd Font로 바꾸거나 기호 글꼴을 대체 글꼴로 더해야 해(Terminal.app에는 대체 글꼴 설정이 없어).
-   SSH나 휴대폰이면 둥글게 보일 때만 바꾸고 그대로 둬. 되돌리기: npx --yes @litfamily/litgravity@latest update --yes --glyphs auto
+   상자로 보이면 터미널이 그 글꼴을 쓰지 않는 거야. 내가 터미널 글꼴을 온전한 Nerd Font로 바꾸거나 기호 글꼴을 대체 글꼴로 더해야 해(iTerm2 Non-ASCII Font, VS Code terminal.integrated.fontFamily, kitty symbol_map. Terminal.app에는 대체 글꼴 설정이 없어).
+   SSH나 휴대폰에서는 상태 표시줄이 끝 모양 없이 평평한 칸으로 그려져.
 8. 무엇이 쓰였는지("Written:" 목록), 설치기가 거부한 것, 그리고 나만 할 수 있는 일을 알려 줘: agy가 열려 있으면 끄고 다시 시작하기, agy에 한 번 로그인하기. agy에서 승인을 기다리는 것은 없어.
 ```
 
@@ -140,7 +135,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 | 확장 | `npx @litfamily/litgravity extensions list` (그다음 `install`, `update`, `remove`, `check`, `prune-backups`) |
 | 제거 | `npx @litfamily/litgravity uninstall --yes` |
 
-설치기는 자기 플러그인 폴더, 데이터 디렉터리, 규칙 파일, 그리고 요청했을 때 상태 표시줄 키와 `--round`의 아이콘 글꼴 파일만 쓰며, agy 자격 증명 파일은 읽지 않습니다.
+설치기는 자기 플러그인 폴더, 데이터 디렉터리, 규칙 파일, 그리고 요청했을 때 상태 표시줄 키와 설치가 더하는 아이콘 글꼴 파일만 쓰며, agy 자격 증명 파일은 읽지 않습니다.
 
 명령 몇 개는 읽기만 하거나 LitGravity 자신의 폴더 밖에는 아무것도 쓰지 않습니다. 하나씩 자세한 내용은 [설정과 작은 명령](#설정과-작은-명령)에 있습니다.
 
@@ -152,7 +147,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 <details>
 <summary>각 부분이 쓰는 곳과 남기는 것</summary>
 
-- 설치기는 자기 플러그인 폴더, 데이터 디렉터리(`$XDG_DATA_HOME/litgravity`), agy 전역 규칙 폴더의 전용 규칙 파일, 그리고 요청했을 때 agy 사용자 설정의 상태 표시줄 키와 글꼴 폴더의 아이콘 글꼴 파일 두 개(`--round`)만 씁니다. 설정 파일은 먼저 백업합니다. agy 자격 증명 파일은 읽지 않습니다. 설치기가 쓰지 않은 규칙 파일은 합치지 않고 첫 쓰기 전에 설치를 멈춥니다.
+- 설치기는 자기 플러그인 폴더, 데이터 디렉터리(`$XDG_DATA_HOME/litgravity`), agy 전역 규칙 폴더의 전용 규칙 파일, 그리고 요청했을 때 agy 사용자 설정의 상태 표시줄 키와 글꼴 폴더의 아이콘 글꼴 파일 두 개(설치가 더하는 파일)만 씁니다. 설정 파일은 먼저 백업합니다. agy 자격 증명 파일은 읽지 않습니다. 설치기가 쓰지 않은 규칙 파일은 합치지 않고 첫 쓰기 전에 설치를 멈춥니다.
 - 심볼릭 링크이거나, 남의 파일이거나, 설치 뒤 수정된 대상은 첫 쓰기 전에 설치를 멈춥니다. 수정한 사본을 남기고 싶으면 설치기가 알려 주는 명령으로 `~/.local/share/litgravity/saved/<범위>-<날짜>`에 옮깁니다. 이 폴더를 agy 플러그인 폴더 밖에 둔 데는 이유가 있습니다. agy는 플러그인 폴더에 있는 폴더를 모두 불러오므로, 플러그인 옆에 둔 사본은 두 번째 LitGravity로 돌아갑니다. `doctor`는 그런 사본이 남아 있으면 경고합니다. `--dry-run`은 아무것도 바꾸지 않습니다.
 - `extensions`는 범위에 맞는 agy 스킬 폴더(`~/.gemini/config/skills/<id>` 또는 `.agents/skills/<id>`), `~/.gemini/extension-backups/`, 자기 원본 클론 `~/.cache/litgravity/extensions-src`에만 씁니다. 터미널이 없고 `--yes`도 없으면 계획만 출력하고, 터미널에서는 계획 뒤에 y/N을 묻습니다. 다른 곳에 둔 같은 이름의 스킬은 옮기지 않고, 영수증 없는 폴더는 제거하지 않으며, 지우는 일은 `prune-backups --yes`로 `~/.gemini/extension-backups/` 안에서만 합니다.
 - 0.1.8까지의 릴리스는 엔진 캐시를 `~/.local/share/litgravity/runtime/`(`$XDG_DATA_HOME/litgravity/runtime/`)에 두었고, 150 MB가 넘기도 합니다. 이제 확장을 포함해 그곳을 읽거나 쓰는 것은 없고 `uninstall`도 남겨 두므로, 공간이 필요하면 그 폴더를 지우세요. 폴더가 남아 있는 동안은 `doctor`가 알려 줍니다.
@@ -176,7 +171,6 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 | `motion` | full, subtle, off | 카드 노을 움직임: full, subtle(느리게), off(정지) |
 | `accent` | flame, cyan, violet, green, gold | 상태 표시줄과 카드의 강조 색 |
 | `appearance` | auto, dark, light | 카드의 터미널 배경 판단: auto(COLORFGBG), dark, light(한 줄) |
-| `glyphs` | auto, round, square | 상태 표시줄 알약과 게이지의 끝 모양 |
 | `club` | on, off | `invite` 뒤의 클럽 모양 |
 | `style` | default, eli5, eli5-ko, concise | 세션 시작에 넣는 출력 스타일(영어 ELI5, 한국어 ELI5, 간결, 없음) |
 | `autoUpdate` | on, off | 세션 시작에 더 새 레지스트리 버전을 기록합니다. 업데이트는 설치 명령으로 합니다. off는 그 단계를 건너뜁니다 |
@@ -352,20 +346,22 @@ agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽�
 
 ### 칸 하나하나
 
-상태 표시줄은 프롬프트 아래 한 줄이고(256색이나 트루컬러 터미널에서는 카드, 아래 참고), LitFamily 상태 표시줄 모양을 따릅니다. `[🔥LIT v…]` 표시(트루컬러에서는 ` 🔥LIT v… ` 알약) 뒤의 모든 칸은 LitGravity의 불꽃 주황 한 가지 색입니다. 순서는 `model [effort] │ ctx [█▎░] 42%/1049k │ quota [▌░]28% ↻ 2h5m`이고, 그 뒤에 지금 도는 lit 경로를 이름과 시계로(처음 90초는 앞에 분홍 `IGNITED`가 붙습니다. 맨 앞의 표시가 LIT 배지 하나이고, 경로가 도는 동안에도 버전을 유지합니다), 그 경로가 지도에서 어디쯤인지를 보여 줍니다. litwork와 lit-loop는 열린 기준의 증거 파일을 읽어 PIN, RED, GREEN, VERIFY, REVIEW, RECORD 중 하나를, 계획과 start-work는 interview, plan, work, review, done 중 하나를 계획 행 수와 함께 보여 줍니다. lit-team은 레인을 보여 주고, agy가 함께 넘겨주는 비용, 백그라운드 작업, 브랜치, 제목이 이어집니다. 컨텍스트와 쿼터 게이지는 70%에서 노랑, 90%에서 빨강이 됩니다. `lit-handoff auto on <N>`을 켜 두면 컨텍스트 게이지는 정해 둔 인계 시점을 따라 N-10부터 노랑, N부터 빨강이 됩니다. 터미널이 좁으면 덧붙인 정보부터 빠지고 경로와 컨텍스트 게이지는 남습니다. `NO_COLOR`는 색을 끄고, `LITGRAVITY_HUD_ASCII=1`은 모든 기호를 ASCII로 바꿉니다. agy에 이미 다른 상태 표시줄이 있으면 설치기는 손대지 않습니다. `install --status-line --replace-status-line`을 쓰면 원래 값을 저장한 뒤 바꾸고, `uninstall`이 그 값을 되돌려 놓습니다.
+상태 표시줄은 프롬프트 아래 한 줄이고(256색이나 트루컬러 터미널에서는 카드, 아래 참고), LitFamily 상태 표시줄 모양을 따릅니다. `[🔥LIT v…]` 표시(트루컬러에서는 ` 🔥LIT v… ` 알약) 뒤의 모든 칸은 LitGravity의 불꽃 주황 한 가지 색입니다. 순서는 `model [effort] │ ctx █▎░ 42%/1049k │ quota ▌░ 28% ↻ 2h5m`이고, 그 뒤에 지금 도는 lit 경로를 이름과 시계로(처음 90초는 앞에 분홍 `IGNITED`가 붙습니다. 맨 앞의 표시가 LIT 배지 하나이고, 경로가 도는 동안에도 버전을 유지합니다), 그 경로가 지도에서 어디쯤인지를 보여 줍니다. litwork와 lit-loop는 열린 기준의 증거 파일을 읽어 PIN, RED, GREEN, VERIFY, REVIEW, RECORD 중 하나를, 계획과 start-work는 interview, plan, work, review, done 중 하나를 계획 행 수와 함께 보여 줍니다. lit-team은 레인을 보여 주고, agy가 함께 넘겨주는 비용, 백그라운드 작업, 브랜치, 제목이 이어집니다. 컨텍스트와 쿼터 게이지는 70%에서 노랑, 90%에서 빨강이 됩니다. `lit-handoff auto on <N>`을 켜 두면 컨텍스트 게이지는 정해 둔 인계 시점을 따라 N-10부터 노랑, N부터 빨강이 됩니다. 터미널이 좁으면 덧붙인 정보부터 빠지고 경로와 컨텍스트 게이지는 남습니다. `NO_COLOR`는 색을 끄고, `LITGRAVITY_HUD_ASCII=1`은 모든 기호를 ASCII로 바꿉니다. agy에 이미 다른 상태 표시줄이 있으면 설치기는 손대지 않습니다. `install --status-line --replace-status-line`을 쓰면 원래 값을 저장한 뒤 바꾸고, `uninstall`이 그 값을 되돌려 놓습니다.
 
 256색이나 트루컬러의 어두운 터미널에서는 같은 내용을 더 넉넉하게 담은 테두리 카드가 됩니다(256색에서는 가장 가까운 색으로 똑같은 카드를 그립니다. 256색만 알리는 터미널, 예를 들어 기본 tmux는 이제 한 줄 대신 카드를 받습니다. macOS Terminal.app은 256색과 배경 정보 없음만 알리고 기본 프로필이 밝아서, `COLORFGBG`가 어두운 배경이라고 알리거나 `LITGRAVITY_HUD_COLOR=256`으로 요청하지 않으면 한 줄로 남습니다). 위쪽 테두리에는 마크, 시계가 달린 경로, 상태 낱말 하나(READY, 현재 단계, YOUR TURN, DONE, REVIEW, REWIND, ERROR)가 있습니다. 안쪽에는 줄이지 않은 단계 지도와 오른쪽 끝의 마지막 도구와 지난 시간, 목표나 계획의 게이지와 `next ▸`, 열을 맞춘 스레드와 레인, 경로의 스킬이 차례로 놓입니다. 아래쪽 테두리에는 모델, 컨텍스트와 쿼터 게이지와 초기화까지 남은 시간, 브랜치, 비용이 있습니다. 버전은 카드가 충분히 넓을 때 위쪽 테두리의 마크 안에 나오고, 한 줄 모양에서는 맨 앞 표시에 나옵니다. 플러그인의 매니페스트를 읽지 못하면 둘 다 버전을 뺍니다. 테두리는 분홍에서 보라를 지나 LitGravity의 주황으로 물들고, 답을 기다릴 때는 호박색, 오류에서는 빨강이 됩니다. 모든 칸은 파일이나 agy가 넘겨준 값에서 읽고, 근거가 없는 칸은 비웁니다. 글자가 쓰지 않는 칸에는 반쯤 잠긴 해와 반짝이는 바다가 있습니다. 자리가 있으면 해는 세 줄이고, 없으면 한두 줄입니다. 해가 설 자리를 내려고 일하는 중과 기다리는 중 카드에서는 `next ▸` 뒤의 말을 앞부분만 남길 수 있습니다. YOUR TURN에서는 노을이 호박색이 되고, `lit adhd`에서는 무지개와 함께 색이 돕니다.
 
 카드는 폭이 60칸 이상이고, 터미널이 높이를 알려 줄 때는 20줄 이상이어야 나옵니다. 24줄부터는 한 줄이 더 생겨 해가 온전히 보입니다. 레인이 있으면 카드가 더 커집니다. 창이 낮으면 레인보다 스킬을 먼저 숨기고, 실패했거나 막힌 레인은 숨기지 않습니다. 그 밖에는 간결한 한 줄입니다. 좁거나 낮은 창(노을 색은 그대로), `NO_COLOR`, 16색(`LITGRAVITY_HUD_COLOR=16`으로 고를 수 있고, `=256`은 256색 카드를 고릅니다), `LITGRAVITY_HUD_ASCII=1`, `COLORFGBG`가 밝은 배경이라고 알리는 터미널이 그렇습니다. 한 줄이 된 이유는 `litgravity doctor`가 알려 줍니다. doctor에 `status line form` 행(이 터미널에서 카드인지 한 줄인지와 이유, 예: `card needs 60x20, terminal is 50x15`), `status line` 행(설정 전에는 `install --scope user --status-line`이 설정을 쓸 때까지 agy가 스크립트를 실행하지 않음), `status line draws` 행(예시 payload를 그릴 수 있는지와 스크립트가 기록한 그리기 실패. 그 뒤 agy에는 브랜드만 보였고, 스크립트는 그 줄을 출력한 뒤 0으로 끝나 agy가 상태 표시줄을 끄지 않습니다)이 있습니다. 노을은 시계를 따라 200 ms 단위로 움직입니다. 바다 위로 반짝임이 흐르고, 별이 가끔 깜빡이고, 해의 틈이 내려갔다 올라옵니다. 해가 선 자리는 그대로입니다. agy가 줄을 다시 그리는 동안 움직이고, 다시 그리지 않으면 쉽니다. 다시 그리는 빈도는 agy가 정합니다. 매번 그 순간의 장면을 그리므로 빈도가 달라도 움직이는 속도는 같습니다.
 
-알약과 게이지의 끝은 상태 표시줄, 카드, 설치기 어디서나 똑같이 둥글거나 똑같이 네모입니다. `LITGRAVITY_HUD_GLYPHS=round`(또는 `nerd`)는 둥근 끝을, `square`(또는 `basic`)는 네모난 끝을 고릅니다. `install --glyphs round`나 `update --glyphs square`는 같은 선택을 저장해 다음 세션부터, SSH에서도 그대로 씁니다. 그냥 다시 설치해도 선택은 남고, `--glyphs auto`가 선택을 지웁니다. 환경 변수가 먼저이고 저장한 선택이 그다음입니다. 둘 다 없거나 `auto`이면 Windows Terminal, VS Code, WezTerm, Ghostty, kitty에서는 둥글고, SSH로 접속한 창에서는 네모이며, 그 밖에는 Nerd Font가 깔려 있는지로 정합니다. 글꼴은 파일 이름만 하루에 한 번 봅니다.
+알약과 게이지의 끝은 상태 표시줄, 카드, 설치기 어디서나 똑같이 둥글거나 똑같이 평평하며, 고를 것은 없습니다. Windows Terminal, VS Code, WezTerm, Ghostty, kitty에서는 둥글고, SSH로 접속한 창에서는 끝 모양이 없으며, 그 밖에는 Nerd Font가 깔려 있는지로 정합니다. 글꼴은 파일 이름만 하루에 한 번 봅니다. 글꼴이 없으면 끝 모양을 그리지 않고, 게이지도 대괄호 없이 칸만 그립니다(`ctx █▎░ 42%`). 예전 `install --glyphs`가 저장한 선택은 `auto`로 읽고, `--glyphs auto`는 받아들이되 아무 일도 하지 않습니다.
 
-`install`이나 `update`에 `--round`를 주면 아이콘 글꼴이 하나도 없을 때 글꼴 하나를 더합니다. 기호만 담은 Nerd Font v3.5.1(`SymbolsNerdFontMono-Regular.ttf`와 라이선스 파일)을 `~/Library/Fonts`에, Linux에서는 `${XDG_DATA_HOME:-~/.local/share}/fonts`에 넣습니다. 압축 파일과 두 파일의 SHA-256을 확인하고, 있던 파일은 덮어쓰지 않으며, 무엇이든 실패하면 글꼴 없이 설치를 마칩니다. `LITGRAVITY_ICON_FONT_SOURCE=<zip>`을 주면 그 압축 파일의 로컬 사본을 읽습니다. `uninstall`은 자기가 더한 파일이 그대로일 때만 지웁니다. 설치의 마지막 줄과 doctor 판정 바로 윗줄이 지금 상태를 알려 줍니다. `ROUND_ENDS: shown`은 상태 표시줄이 켜져 있고 둥근 끝을 저장했다는 뜻, `ready`는 이 터미널이 둥근 끝을 직접 그린다는 뜻, `check`는 아이콘 글꼴이 있지만 터미널이 그 글꼴을 쓰는지는 눈으로 봐야 안다는 뜻이고, `square`에는 이유와 고치는 방법 하나가 붙습니다. 상자가 보이면 터미널 글꼴을 온전한 Nerd Font로 바꾸거나, 기호 글꼴을 대체 글꼴로 더하거나(iTerm2 Non-ASCII Font, VS Code `terminal.integrated.fontFamily`, kitty `symbol_map`), `--glyphs square`를 저장하세요. Terminal.app에는 대체 글꼴 설정이 없어 온전한 Nerd Font가 필요합니다.
+`install`과 `update`는 macOS와 Linux에서 아이콘 글꼴이 하나도 없을 때 묻지 않고 글꼴 하나를 더합니다. 기호만 담은 Nerd Font v3.5.1(`SymbolsNerdFontMono-Regular.ttf`와 라이선스 파일)을 `~/Library/Fonts`에, Linux에서는 `${XDG_DATA_HOME:-~/.local/share}/fonts`에 넣습니다. 압축 파일과 두 파일의 SHA-256을 확인하고, 있던 파일은 덮어쓰지 않으며, 무엇이든 실패하면 이유를 한 줄로 알리고 글꼴 없이 설치를 마칩니다(종료 코드 0). Windows는 그대로입니다. Windows Terminal과 VS Code가 끝 모양을 직접 그리기 때문입니다. 자동 업데이트는 내려받지 않습니다. 대신 아이콘 글꼴이 없는 컴퓨터에서 세션이 시작되면 같은 설치를 분리된 자식 프로세스로 하루에 한 번까지, 60초 안에 끝나게 시작하고 기다리지 않습니다(하루 한 번의 기록은 상태 폴더의 `font-install.json`). `LITGRAVITY_ICON_FONT_SOURCE=<zip>`을 주면 그 압축 파일의 로컬 사본을 읽습니다. `uninstall`은 자기가 더한 파일이 그대로일 때만 지웁니다. 설치의 마지막 줄과 doctor 판정 바로 윗줄이 지금 상태를 알려 줍니다. `ROUND_ENDS: ready`는 이 터미널이 둥근 끝을 직접 그린다는 뜻, `check`는 아이콘 글꼴이 있지만 터미널이 그 글꼴을 쓰는지는 눈으로 봐야 안다는 뜻이고, `square`에는 이유와 고치는 방법 하나가 붙습니다.
+
+상자가 보일 때: 터미널 글꼴을 온전한 Nerd Font로 바꾸거나, 기호 글꼴을 대체 글꼴로 더하세요(iTerm2 Non-ASCII Font, VS Code `terminal.integrated.fontFamily`, kitty `symbol_map`). Terminal.app에는 대체 글꼴 설정이 없어 온전한 Nerd Font가 필요합니다. 그동안 끝 모양을 끄려면 `LITGRAVITY_HUD_GLYPHS=square`를 설정하세요. 이것이 유일한 탈출구이며 어디서나 평평한 형태로 그립니다.
 
 색이 꺼진 곳에서는 같은 줄이 다음처럼 평문으로 나옵니다.
 
 ```text
-[LIT] | GF3.8 | ctx [#--] 42%/1049k | [LIT] . lit-loop 2:20 | [PIN] = RED . - GREEN . - VERIFY . - REVIEW . - RECORD .
+[LIT] | GF3.8 | ctx #-- 42%/1049k | [LIT] . lit-loop 2:20 | [PIN] = RED . - GREEN . - VERIFY . - REVIEW . - RECORD .
 ```
 
 몇몇 순간에는 줄의 모양이 바뀝니다. `lit adhd`가 경로일 때는 칸마다 색이 다른 느린 무지개가 됩니다. `lit-rewind`로 부르든, 스킬 이름을 그대로 치거나 `/` 뒤에 치든, 모델이 스스로 스킬을 불러오든 똑같습니다. 턴이 질문, 승인 요청, BLOCKED 보고로 끝나거나 목표가 결정을 기다리면, 줄이 호박색이 되고 다시 입력할 때까지 `⚠ YOUR TURN · <이유>`를 띄웁니다. `lit review work`가 도는 동안에는 다섯 레인(goal, qa, quality, security, context)이 보고하는 대로 레인마다 제 색과 판정 표시를 달고 나타나며, `2/5` 같은 수도 함께 보입니다. 경로가 도는 사이 계획이나 목표가 끝나면 `✦ DONE ✦`이 20초 동안 뜹니다. 같은 워크스페이스의 다른 대화는 `+2 running · 1 idle` 같은 수 하나로 보이고(줄이 좁으면 `+3 others`로 줄어듭니다), 각 대화의 훅이 남기는 작은 liveness 기록에서 읽습니다. 방금 끝난 start-work는 1분 동안 끝난 것으로 셉니다. agy는 줄을 다시 그리는 때를 스스로 정하므로 어떤 모양도 다시 그려지기를 기다려야 뜻이 통하는 일은 없습니다. 글자는 그대로 있고 노을만 다시 그릴 때 움직이며, `NO_COLOR`에서도 표시 글자는 평문으로 남습니다.

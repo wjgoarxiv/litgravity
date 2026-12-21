@@ -16,7 +16,7 @@ function env() {
   const root = mkdtempSync(join(tmpdir(), 'litgravity-hud-models-'));
   const ws = join(root, 'ws');
   mkdirSync(ws);
-  return { ws, env: { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, NO_COLOR: '1', LITGRAVITY_HUD_GLYPHS: 'basic' } };
+  return { ws, env: { HOME: root, XDG_STATE_HOME: join(root, 'state'), PATH: process.env.PATH, NO_COLOR: '1', LITGRAVITY_HUD_GLYPHS: 'square' } };
 }
 
 // The model segment of the plain row: the text between the mark's `| ` and the next separator.
@@ -79,7 +79,7 @@ const draw = (input, card = false) => {
 };
 
 test('a quota bucket map shows the fullest bucket of the running model, never the other pool', () => {
-  const quota = (name, buckets = BUCKETS) => /quota \[[^\]]*\](\d+%(?: ↻ \w+)?)/.exec(draw({ model: { display_name: name }, quota: buckets }))?.[1] ?? null;
+  const quota = (name, buckets = BUCKETS) => /quota \S+ ?(\d+%(?: ↻ \w+)?)/.exec(draw({ model: { display_name: name }, quota: buckets }))?.[1] ?? null;
   assert.equal(quota('Gemini 4 Neon (High)'), '20% ↻ 3h3m');
   assert.equal(quota('Orchestrator (Neon)'), '20% ↻ 3h3m');
   assert.equal(quota('Claude Sonnet 5.5 (Low)'), '55% ↻ 4d19h');

@@ -38,8 +38,8 @@ test('the guide keeps the contract order and says what only the user can do', ()
     'LitGravity install guide for coding agents',
     'If you are a coding agent and your user asked you to install LitGravity, follow these steps. They are written for your user to read too.',
     `${COMMAND} install --dry-run`, 'Show your user what it would change.', 'Keep every default', "Wait for your user's yes. Use only this package; add no other source, and do not approve hooks, trust or sign-in for your user.",
-    `${COMMAND} install --yes --round`, `${COMMAND} update --yes --round`, `${COMMAND} doctor`, 'LitGravity: ready', 'ROUND_ENDS:', 'If a step fails, show your user the lines and stop.',
-    `Show your user this and ask if both ends are round: ${PILL}`, '--glyphs round', '--glyphs square', '--glyphs auto', 'Only your user can', 'start it again', 'sign in',
+    `${COMMAND} install --yes --status-line`, 'The install also adds one icon font', `${COMMAND} update --yes`, `${COMMAND} doctor`, 'LitGravity: ready', 'ROUND_ENDS:', 'If a step fails, show your user the lines and stop.',
+    `Show your user this and ask if both ends are round: ${PILL}`, 'If your user sees boxes there', 'Only your user can', 'start it again', 'sign in',
   ];
   let at = -1;
   for (const part of order) {
@@ -69,7 +69,7 @@ test('drift: the guide, the parser, the questions install asks and both referenc
   for (const title of asked) assert.ok(titles.includes(title), `install asks "${title}", the guide does not`);
 
   const commands = commandsIn(guide);
-  assert.ok(commands.length >= 7, commands.join('\n'));
+  assert.ok(commands.length >= 6, commands.join('\n'));
   for (const c of commands) assert.equal(parse(c.replace(`${COMMAND} `, '').replace('auto|round|square', 'auto').split(' ')).error, undefined, c);
   for (const [file, heading, words] of [
     ['docs/reference.md', '## Let a coding agent install it', ['Show me what it would change', 'Wait for my yes', 'show me the lines and stop', 'start it again', 'sign in']],
@@ -80,7 +80,7 @@ test('drift: the guide, the parser, the questions install asks and both referenc
     for (const flag of flagsIn(guide)) assert.ok(prompt.includes(flag), `${file}: ${flag}`);
     for (const flag of flagsIn(prompt)) assert.ok(flagsIn(guide).includes(flag) || flag === '--version', `${file}: ${flag} is not in the guide`);
     for (const part of [...words, PILL, 'ROUND_ENDS:', 'LitGravity: ready', ICON_FONT.files[0].name, '~/Library/Fonts', '~/.local/share/fonts', '$XDG_DATA_HOME/fonts']) assert.ok(prompt.includes(part), `${file}: ${part}`);
-    const at = ['install --dry-run', words[1], 'install --yes --round', 'update --yes --round', ' doctor', PILL, words[3]].map((part) => prompt.indexOf(part));
+    const at = ['install --dry-run', words[1], 'install --yes --status-line', 'update --yes', ' doctor', PILL, words[3]].map((part) => prompt.indexOf(part));
     assert.deepEqual(at, [...at].sort((a, b) => a - b), `${file}: ${at}`);
     assert.ok(at.every((i) => i >= 0), `${file}: ${at}`);
   }

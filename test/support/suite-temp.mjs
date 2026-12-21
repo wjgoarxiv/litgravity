@@ -14,3 +14,6 @@ if (!process.env.LITGRAVITY_SUITE_TMP) {
   process.env.LITGRAVITY_SUITE_TMP = suite;
   process.on('exit', () => rmSync(suite, { recursive: true, force: true }));
 }
+// The install and a session start fetch the icon font; a test that forgot its own archive finds no file here and never
+// the network. A test that wants the font sets its own source.
+process.env.LITGRAVITY_ICON_FONT_SOURCE ??= join(process.env.LITGRAVITY_SUITE_TMP, 'no-such-font.zip');

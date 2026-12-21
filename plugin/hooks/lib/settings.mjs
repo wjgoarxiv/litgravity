@@ -16,7 +16,6 @@ export const SETTINGS = Object.freeze({
   motion: { values: ['full', 'subtle', 'off'], fallback: 'full', what: 'card sunset motion: full, subtle (slower), or off (still)' },
   accent: { values: ['flame', 'cyan', 'violet', 'green', 'gold'], fallback: 'flame', what: 'accent colour on the status line and card (flame, cyan, violet, green, gold)' },
   appearance: { values: ['auto', 'dark', 'light'], fallback: 'auto', what: 'terminal ground for the card: auto (from COLORFGBG), dark, or light (one row)' },
-  glyphs: { values: ['auto', 'round', 'square'], fallback: 'auto', what: 'pill and gauge ends on the status line (install --glyphs saves the same key)' },
   // C05: the club look a recorded `invite` earns; off hides it and keeps the record.
   club: { values: ['on', 'off'], fallback: 'on', what: 'the club look on the card after litgravity invite' },
   // H07: output style injected at SessionStart when non-default.

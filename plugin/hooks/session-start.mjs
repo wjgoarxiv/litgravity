@@ -10,6 +10,7 @@ import { noticeOnce } from './lib/shown.mjs';
 import { sweepGoal } from './lib/goal.mjs';
 import { readSetting } from './lib/settings.mjs';
 import { autoUpdate } from './lib/auto-update.mjs';
+import { startFontInstall } from './lib/font-start.mjs';
 import { archiveIdleSessions } from './lib/session-archive.mjs';
 import { ensureStateIgnore } from './lib/project-state.mjs';
 
@@ -65,6 +66,8 @@ run(async (payload) => {
       if (latest && newerThan(latest, version)) await autoUpdate({ env, latest });
     }
   } catch { /* a failed record must not block the session */ }
+  // No icon font here: one detached try a day (60 s, its own throttle file). It is never waited for.
+  try { if (payload.conversationId) startFontInstall({ env }); } catch { /* the session starts without it */ }
   const wsEarly = workspaceOf(payload);
   try { if (wsEarly) archiveIdleSessions({ cwd: wsEarly, env, currentId: payload.conversationId }); } catch { /* leave the folders */ }
   try { if (wsEarly) ensureStateIgnore(wsEarly); } catch { /* state writes stay as they were */ }

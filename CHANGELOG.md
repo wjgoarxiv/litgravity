@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Round gauges are the default. `install` and `update` add the pinned symbols-only icon font on macOS and Linux when no icon font is here, with no question and no `--round`; a failed or offline download prints one line and the install still exits 0. Windows is unchanged. A session start on a machine with no icon font starts the same install in a detached child, at most once a day with 60 seconds to finish, and never waits for it.
+- Auto is the only choice. A saved `square` or `round` is read as `auto`; `--glyphs auto` is accepted and quiet, `--glyphs round|square` and the `glyphs` setting are gone, and `LITGRAVITY_HUD_GLYPHS=square` is the one escape (it no longer takes `round`, `nerd` or `basic`). `--round` is still accepted and does nothing new.
+- Gauges have no brackets: `ctx █▎░ 42%` and `quota ▌░ 28%`, with the same cells and colours, in every colour depth and in ASCII. With no icon font nothing draws a cap glyph.
+- `ROUND_ENDS:` no longer says `shown`, and its fixes name no flag that is gone; doctor, `--help`, the agent install guide and the reference pages follow.
+
 ## 1.1.9 — 2026-12-20
 
 - A route word inside a path or file name no longer picks a route: `lit.md`, `lit-loop.md`, `litwork.mjs` and `config.lit` are file names, so `lit continue plans/2026-12-19-recap.md` carries on as before. A dot joins a name only when a letter, digit, `_` or `-` follows it, so `lit review.고쳐줘` and `lit... fix this` still route.

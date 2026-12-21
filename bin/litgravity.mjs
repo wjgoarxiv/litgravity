@@ -41,7 +41,7 @@ Commands
                show their plan and ask y/N; without a terminal they are a dry run until --yes.
                litgravity extensions help explains each verb
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
-               motion, accent, appearance, glyphs, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
+               motion, accent, appearance, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
                config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
                config autonomy [zero-touch|ask]: show or set how start-work runs (zero-touch: nobody is asked)
   evidence     Read-only view of criteria & evidence, helper lanes (with quiet warnings) and gates (--session ID, --json)
@@ -63,10 +63,9 @@ Options
   --no-agent-file  install: skip the global rule file for this run (stored setting untouched)
   --yes, -y        Allow writes from a shell without a terminal (agents, CI)
   --scope <s>      user (default): ~/.gemini/config/plugins/litgravity, or project: ./.agents/plugins/litgravity
-  --status-line    install: also set the LitGravity status line in agy's user settings (opt-in, user scope only)
+  --status-line    install: also set the LitGravity status line in agy's user settings (opt-in, user scope only);
+                   install and update also add the icon font for round ends when none is here (macOS and Linux)
   --replace-status-line  install: replace a status line LitGravity did not write (saved first; uninstall puts it back)
-  --round          install, update: add one icon font for round ends when no icon font is here (nothing on Windows)
-  --glyphs <g>     install, update: save auto (default), round or square ends for pills and gauges
   --auto-handoff <p>  install, update: the context percent (1-99) at which LitGravity writes a handoff note, or off; kept for every
                    project (the installer asks when you give none; a folder's own lit-handoff auto setting wins)
   --permission-mode <m>  install, update: safe (default), balanced or yolo: what LitGravity tells you about agy's

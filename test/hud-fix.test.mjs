@@ -147,7 +147,7 @@ test('in the working state the effort tag and the stage words of the released ro
   for (const width of [100, 120, 160]) assert.match(row(width), /GF3\.8 \[medium\]/, String(width));
   assert.match(row(120), /PIN ✓ RED ✓/);
   assert.match(row(160), /PIN ✓ ━ RED ✓ ━ {2}GREEN/);
-  assert.match(row(80), /ctx \[█▎░\] 42%\/1049k/);
+  assert.match(row(80), /ctx █▎░ 42%\/1049k/);
   assert.match(row(160), /LIT v\d+\.\d+\.\d+/, 'the version shows where the released row had it');
 });
 

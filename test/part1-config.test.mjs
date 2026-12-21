@@ -11,7 +11,7 @@ import { renderStatus, hudForm } from '../plugin/hud/render.mjs';
 
 const CLI = join(ROOT, 'bin', 'litgravity.mjs');
 const run = (env, cwd, ...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, NO_COLOR: '1' }, cwd, encoding: 'utf8' });
-const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'glyphs', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'autoHandoffDefault', 'permissionMode'];
+const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'autoHandoffDefault', 'permissionMode'];
 
 test('C15 bare config lists every key with its default and choices, and writes nothing', () => {
   const { env, home } = sandbox();
@@ -22,6 +22,7 @@ test('C15 bare config lists every key with its default and choices, and writes n
   assert.match(r.stdout, /^autonomy\s+zero-touch\s+\(zero-touch, ask\)/mu);
   assert.match(r.stdout, /^mark\s+on\s+\(on, meta, off\)/mu);
   assert.match(r.stdout, /^look\s+on\s+\(on, still, off\)/mu);
+  assert.doesNotMatch(r.stdout, /^glyphs /mu, 'auto is the only choice, so there is no setting for it');
   assert.match(r.stdout, /^notice\s+.*host-no: /mu);
   assert.match(r.stdout, /^permissionMode\s+safe\s+\(safe, balanced, yolo\)/mu);
   assert.match(r.stdout, /Change one with: litgravity config <key> <value>/u);
@@ -80,7 +81,7 @@ test('C08 must never: a config file that is not writable leaves the old value re
 test('C15 look off gives the one-row status line, still keeps the card without motion', () => {
   const { env } = sandbox();
   const ws = workspace();
-  const hud = { ...env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'round' };
+  const hud = { ...env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'auto', KITTY_WINDOW_ID: '1' };
   run(env, ws.dir, 'config', 'look', 'off');
   const off = hudForm({ env: hud, width: 120, rows: 40 });
   assert.equal(off.form, 'row');

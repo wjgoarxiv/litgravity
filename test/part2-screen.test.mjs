@@ -101,7 +101,7 @@ test('H04 X34 motion, accent and appearance settings work via config and env; co
   // motion off holds the card frame still
   const s = scene('working');
   runCli(s.env, s.ws, 'config', 'motion', 'off');
-  const hud = { ...s.env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'round', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+  const hud = { ...s.env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'auto', KITTY_WINDOW_ID: '1', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
   const f1 = renderStatus(s.payload, { env: hud, width: 120, rows: 40, now: 1_000_000 });
   const f2 = renderStatus(s.payload, { env: hud, width: 120, rows: 40, now: 1_000_000 + 37_777 });
   assert.equal(f1, f2, 'motion off keeps the card still');
@@ -230,7 +230,7 @@ test('H06 notice cannot be set and a waiting card says YOUR TURN instead of a no
 test('X33 look still holds the terminal card, look off is the one row, and neither writes an agy theme', () => {
   const s = scene('working');
   const agySettings = join(s.env.HOME, '.gemini', 'antigravity-cli', 'settings.json');
-  const hud = { ...s.env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'round', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+  const hud = { ...s.env, COLORTERM: 'truecolor', LITGRAVITY_HUD_GLYPHS: 'auto', KITTY_WINDOW_ID: '1', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
   assert.equal(runCli(s.env, s.ws, 'config', 'look', 'still').status, 0);
   const held = renderStatus(s.payload, { env: hud, width: 120, rows: 40, now: 1_000_000 });
   const later = renderStatus(s.payload, { env: hud, width: 120, rows: 40, now: 1_000_000 + 37_777 });

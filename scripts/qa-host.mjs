@@ -900,7 +900,7 @@ async function rejudge(opts) {
 // `shape` is what the product must draw there: the framed card, or the one row. A capture whose shape is the row on the card
 // surface (`noop` says why) is the compact form: the card is too big for the window, and the row says nothing about it. The
 // reason is in `litgravity doctor` ("status line form"), not in the row.
-// The `no-icon-font` mode is the product's own switch for basic glyphs (LITGRAVITY_HUD_GLYPHS=basic).
+// The `no-icon-font` mode is the product's one escape for plain glyphs (LITGRAVITY_HUD_GLYPHS=square); `round` is auto on a terminal that draws the caps (KITTY_WINDOW_ID).
 const SILENT_NO_OPS = [
   'The card needs a dark ground, 256 colours or truecolor and 60 columns by 20 rows; below that, with 16 colours, NO_COLOR, ASCII mode or a light ground the status line prints the one-row form and the row itself says nothing about why. `litgravity doctor` names the reason in its "status line form" row.',
   'agy turns a status line off after repeated failures, so plugin/hud/statusline.mjs always exits 0 and prints one line; when drawing throws it prints the brand alone (fallbackLine) and records the failure, which `litgravity doctor` reports in its "status line draws" row.',
@@ -1000,7 +1000,7 @@ async function hud(opts) {
     // agy sends the real terminal_width, so each pane gets the payload with its own width (a narrow pane must not be told 120).
     const sized = join(shotDir, `payload-${n}.json`);
     writeFileSync(sized, JSON.stringify({ ...JSON.parse(readFileSync(payloadFile, 'utf8')), terminal_width: c.cols }));
-    const run = `env -u NO_COLOR -u FORCE_COLOR -u COLORFGBG -u COLORTERM ${colorEnv}TERM=xterm-256color LITGRAVITY_HUD_GLYPHS=${c.glyphs} HOME=${sh(home)} XDG_STATE_HOME=${sh(stateDir)} ${sh(process.execPath)} ${sh(STATUSLINE)} < ${sh(sized)}; sleep 30`;
+    const run = `env -u NO_COLOR -u FORCE_COLOR -u COLORFGBG -u COLORTERM ${colorEnv}TERM=xterm-256color ${c.glyphs === 'round' ? 'LITGRAVITY_HUD_GLYPHS=auto KITTY_WINDOW_ID=1' : 'LITGRAVITY_HUD_GLYPHS=square'} HOME=${sh(home)} XDG_STATE_HOME=${sh(stateDir)} ${sh(process.execPath)} ${sh(STATUSLINE)} < ${sh(sized)}; sleep 30`;
     const tmux = (...a) => spawnSync('tmux', ['-L', sock, '-f', '/dev/null', ...a], { encoding: 'utf8' });
     tmux('new-session', '-d', '-s', name, '-x', String(c.cols), '-y', String(c.rows), run);
     let text = '';

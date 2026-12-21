@@ -78,5 +78,5 @@ test('auto handoff on at 40: the card gauge cells take the bad colour at 45', ()
 test('a narrow row with auto handoff on keeps the context and gives up the handoff mark first', () => {
   const on = setup(40);
   const narrow = strip(on(45, { width: 30, ...ONE_ROW }));
-  assert.match(narrow, /ctx 45%/u);
+  assert.match(narrow, /ctx (?:\S+ )?45%/u, 'the gauge has no brackets now, so it may fit where the words alone fit before');
 });
