@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.11 — 2026-12-22
+
+- A parked step that timed out on an earlier answer is held with that reason instead of running again, and the steps after it still run.
+- A finished run whose `## Done when` check timed out at the stop says so once. At the next stop in the same state the run closes and asks you to run the check yourself, so it no longer stays open.
+
 ## 1.1.10 — 2026-12-21
 
 - Round gauges are the default. `install` and `update` add the pinned symbols-only icon font on macOS and Linux when no icon font is here, with no question and no `--round`; a failed or offline download prints one line and the install still exits 0. Windows is unchanged. A session start on a machine with no icon font starts the same install in a detached child, at most once a day with 60 seconds to finish, and never waits for it.
