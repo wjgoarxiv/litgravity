@@ -892,6 +892,13 @@ export async function replay(payload, run, tier) {
     const changed = changedTargets(stepOf(shown)?.targets);
     if (changed.length) stale.set(shown.id, changed);
   }
+  // On disk the listed steps go before any of them runs, so a write that is lost later can never run one a second time.
+  if (snap.length) {
+    const taken = { ...run, parked: run.parked.filter((s) => !snap.some((shown) => shown.id === s.id)), snapshot: null };
+    writeRun(payload, taken);
+    // The write took a cancel that landed meanwhile: nothing runs, and the caller's own write takes it too.
+    if (taken.cancelled && !run.cancelled) return ['nothing ran: the run was cancelled meanwhile'];
+  }
   const root = (() => { try { return realpathSync(workspaceOf(payload)); } catch { return workspaceOf(payload); } })();
   const failedPrompts = new Set();
   const failed = [];

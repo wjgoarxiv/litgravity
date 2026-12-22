@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -480,6 +480,35 @@ test('D-GV2 one lit approve x turn shows the inbox once: the same turn\'s Stop s
   assert.deepEqual(sameTurn.json, {}, reason(sameTurn));
   writeFileSync(plan, `${readFileSync(plan, 'utf8')}- [ ] 3. three\n  BLOCKED: waiting\n`);
   assert.match(reason(stop(ws, env, { executionNum: 2 })), /git add keep\.txt/, 'a later state change draws the inbox again');
+});
+
+test('an approved step runs once at most, also when the run record cannot be saved', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  const lock = `${runFile(ws, env)}.lock`;
+  const held = `${process.pid} ${Date.now() + 3600_000} another-hook`;
+  // The step itself makes the record busy, so what it did cannot be saved after it.
+  writeFileSync(join(ws.dir, 'go.mjs'), `import { appendFileSync, writeFileSync } from 'node:fs';\nappendFileSync('runs.txt', 'x');\nwriteFileSync(${JSON.stringify(lock)}, ${JSON.stringify(held)});\n`);
+  const runs = () => (existsSync(join(ws.dir, 'runs.txt')) ? readFileSync(join(ws.dir, 'runs.txt'), 'utf8') : '');
+  park(ws, 'node go.mjs 2>&1');
+  say(stop(ws, env));
+  assert.match(injected(say(turn(ws, env, 'lit approve x', 10))), /hooks failed while answering/);
+  assert.equal(runs(), 'x');
+  rmSync(lock);
+  assert.deepEqual(readRunFile(ws, env).parked, [], 'the step left the record before it ran');
+  for (const at of [12, 14]) { say(stop(ws, env, { executionNum: at })); say(turn(ws, env, 'lit approve x', at)); }
+  assert.equal(runs(), 'x', 'neither the used list nor one drawn again runs the step again');
+});
+
+test('no approved step runs while the run record is busy', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  park(ws, 'node w.mjs busy 2>&1');
+  say(stop(ws, env));
+  const lock = `${runFile(ws, env)}.lock`;
+  writeFileSync(lock, `${process.pid} ${Date.now() + 3600_000} another-hook`);
+  assert.match(injected(say(turn(ws, env, 'lit approve x', 10))), /hooks failed while answering/);
+  rmSync(lock);
+  assert.ok(!existsSync(join(ws.dir, 'busy.done')));
+  assert.equal(readRunFile(ws, env).parked.length, 1, 'it stays parked');
 });
 
 test('B6 a failed step is counted as not run: ran 1 of 3, and the steps after it did not run', () => {
@@ -1261,22 +1290,23 @@ test('fail-closed: an error while answering runs nothing and approves nothing', 
   assert.equal(existsSync(join(ws.dir, 'harmless.txt')), false);
 });
 
-test('fail-closed: a snapshot runs once even when the run state write after it is lost', () => {
+test('fail-closed: a snapshot runs nothing when the run state cannot be written, and that list stays spent', () => {
   const { env, ws } = setup(OPEN, OK);
   park(ws, 'node ok.mjs && touch once.txt');
   say(stop(ws, env));
   say(stop(ws, env));
   say(stop(ws, env));
-  // The state folder turns read-only, so the run state cannot be saved after the replay.
+  // The state folder turns read-only, so the step cannot leave the run state before it runs.
   const dir = dirname(runFile(ws, env));
   chmodSync(dir, 0o500);
   let first;
   try { first = injected(say(turn(ws, env, 'lit approve x', 10))); } finally { chmodSync(dir, 0o700); }
   assert.match(first, /approves nothing else/);
-  assert.equal(existsSync(join(ws.dir, 'once.txt')), true);
+  assert.equal(existsSync(join(ws.dir, 'once.txt')), false);
   const again = injected(say(turn(ws, env, 'lit approve x', 12)));
   assert.match(again, /nothing ran/);
-  assert.equal(readFileSync(join(ws.dir, 'ran-check.txt'), 'utf8'), 'x', 'the step ran exactly once');
+  assert.equal(existsSync(join(ws.dir, 'once.txt')), false);
+  assert.equal(readRunFile(ws, env).parked.length, 1, 'the step stays parked for the next list');
 });
 
 test('cross-port: after lit approve x runs a BLOCKED row\'s step, the next Stop says to clear BLOCKED, tick the row and go on', () => {

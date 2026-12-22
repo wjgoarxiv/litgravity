@@ -158,7 +158,7 @@ function startPlanRun(payload, workspace, turnId, plan, { charterHash = null } =
 // continues the route, and the older typed-approval note covers the other two). A repeated call for the same turn
 // repeats its answer.
 const UNREADABLE = 'LitGravity: this conversation\'s start-work run state could not be read (damaged, the wrong shape or too large), so nothing ran and nothing is approved. The file is left as it is, and the run stays quiet. Tell the user this in one line.';
-const FAILED = 'LitGravity: the start-work hooks failed while answering, so nothing more runs from this answer and it approves nothing else; any step it already ran is in the ledger and cannot run again from this inbox. Tell the user this in one line.';
+const FAILED = 'LitGravity: the start-work hooks failed while answering, so nothing more runs from this answer and it approves nothing else; any step it already ran is in the ledger and cannot run again from this inbox. Tell the user this in one line. A listed step that failed or was not reached may be off the list; it parks again when it is needed.';
 
 // Fails closed: an unreadable run state or any error while answering runs nothing more and approves nothing, and the
 // approval word never falls through to its older typed-approval meaning.
