@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.13 — 2026-12-23
 
 - Evidence and questions added to one goal record at the same moment are all kept. Before, a later save could write over an earlier one that had already said it worked.
 - Notes saved by several sessions or lanes at the same moment all succeed. The first notes of a project could be refused before, and a waiting save could stop with an error.
