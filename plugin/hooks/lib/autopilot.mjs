@@ -871,7 +871,7 @@ function runShell(step, deadline) {
     const ended = (code) => finish(killed ? { timedOut: true, output: out } : { status: code ?? 1, output: out });
     const timer = setTimeout(() => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } drain ??= setTimeout(ended, DRAIN_MS); }, left);
     child.on('error', (e) => finish({ status: 1, output: String(e.message) }));
-    child.on('exit', (code) => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } drain ??= setTimeout(ended, DRAIN_MS, code); });
+    child.on('exit', (code) => { clearTimeout(timer); try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } drain ??= setTimeout(ended, DRAIN_MS, code); });
     child.on('close', ended);
   });
 }
