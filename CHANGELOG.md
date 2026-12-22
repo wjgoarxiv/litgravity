@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Hooks that run at the same time no longer lose each other's records: a waiting hook never deletes a lock that another hook has just taken.
+
 ## 1.1.11 — 2026-12-22
 
 - A parked step that timed out on an earlier answer is held with that reason instead of running again, and the steps after it still run.

@@ -69,11 +69,11 @@ function capped(lanes) {
   return lanes.filter((l) => !drop.has(l));
 }
 
-function locked(cwd, conversationId, env, fn) {
+function locked(cwd, conversationId, env, fn, options) {
   const path = laneFilePath(cwd, conversationId, env);
   if (!path) return [];
   mkdirSync(dirname(path), { recursive: true });
-  return withFileLock(path, fn);
+  return withFileLock(path, fn, options);
 }
 
 const callIdOf = (payload) => {
@@ -97,7 +97,8 @@ export const openLane = (cwd, conversationId, payload, env = process.env) => loc
 
 // Called from PostToolUse when invoke_subagent is seen. PostToolUse is the tool's return, so its result or its error
 // ends the lane: the one with the same call id, else the oldest open lane of that TypeName. A return with no open
-// lane opens nothing.
+// lane opens nothing. A lost close holds a finished run open, so it waits up to 7 s of the hook's 10 s limit: past the
+// 5 s after which any holder's lock is taken over.
 export const recordLane = (cwd, conversationId, payload, env = process.env) => locked(cwd, conversationId, env, () => {
   const id = callIdOf(payload);
   const name = laneNameOf(payload);
@@ -110,7 +111,7 @@ export const recordLane = (cwd, conversationId, payload, env = process.env) => l
   lanes[existing].at = new Date().toISOString();
   writeLanes(cwd, conversationId, lanes, env);
   return readLanes(cwd, conversationId, env);
-});
+}, { waitMs: 7000 });
 
 // The user's `lit lane-finalize <name>`: closes the oldest active lane of that name in this conversation's own lane
 // file, for a lane whose return was lost. Lanes are per conversation, so another conversation never reaches it.

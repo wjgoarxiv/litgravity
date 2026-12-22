@@ -29,14 +29,14 @@ function holder(lock) {
 
 function stale(lock, now) {
   let stat;
-  try { stat = lstatSync(lock); } catch { return true; }
+  try { stat = lstatSync(lock); } catch { return false; } // Gone is not stale: the next one there may be a live caller's.
   const owner = holder(lock);
   // A lock file that is half written (made, its pid not yet in it) is judged by its own age alone.
   if (!owner) return now - stat.mtimeMs > STALE_MS;
   return !alive(owner.pid) || now - owner.ms > STALE_MS;
 }
 
-// True when the lock is gone (stale and removed by this caller, or released); the caller then tries O_EXCL again.
+// True when this caller removed a stale lock; the caller then tries O_EXCL again at once.
 // Removal happens under a second O_EXCL file, `<file>.lock.break`, with the staleness read again inside it: two callers
 // that both judged the old lock stale would otherwise let the slower one delete the lock the faster one just made.
 // The break file is held for one check and one delete, so one older than STALE_MS belongs to a dead caller.
