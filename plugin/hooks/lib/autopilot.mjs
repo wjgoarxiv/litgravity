@@ -896,14 +896,18 @@ export async function replay(payload, run, tier) {
   if (snap.length) {
     const taken = { ...run, parked: run.parked.filter((s) => !snap.some((shown) => shown.id === s.id)), snapshot: null };
     writeRun(payload, taken);
-    // The write took a cancel that landed meanwhile: nothing runs, and the caller's own write takes it too.
-    if (taken.cancelled && !run.cancelled) return ['nothing ran: the run was cancelled meanwhile'];
+    // The write took a cancel that landed meanwhile: nothing runs.
+    keepCancel(run, taken);
+    if (run.cancelled) return ['nothing ran: the run was cancelled meanwhile'];
   }
   const root = (() => { try { return realpathSync(workspaceOf(payload)); } catch { return workspaceOf(payload); } })();
   const failedPrompts = new Set();
   const failed = [];
   const heldBack = [];
   for (const shown of snap) {
+    // A cancel from another conversation does not wait for this answer, so the run file is read again before each step.
+    keepCancel(run, readRun(payload));
+    if (run.cancelled) { report.push('the run was cancelled meanwhile: no later step was started and none is parked any more'); break; }
     const step = stepOf(shown);
     if (!step || step.held) continue;
     if (failedPrompts.has(step.prompt ?? null)) { heldBack.push(step); report.push(`not run, parked by the same prompt as a step that failed; stays parked: ${codeSpan(step.command)}`); continue; }
@@ -939,6 +943,7 @@ export async function replay(payload, run, tier) {
     report.push(`ran: ${codeSpan(step.command)}${r.output ? `\n  output (${UNTRUSTED}): ${codeSpan(tail(r.output))}` : ''}`);
   }
   run.snapshot = null;
+  keepCancel(run, readRun(payload));
   return Object.assign(report, { failed, heldBack });
 }
 
@@ -1055,6 +1060,7 @@ export async function answer(payload, run, parsed, rows) {
       const report = listed.length ? await replay(payload, run, tier) : [];
       // The first sentence says what ran and what did not, before the list is drawn again.
       const ran = report.filter((r) => r.startsWith('ran: ')).length;
+      if (run.cancelled) return `LitGravity start-work answer: ran ${ran} of ${listed.length} listed [${tier}] ${listed.length === 1 ? 'step' : 'steps'}; the run was cancelled from another conversation meanwhile, so nothing is parked any more.\n${report.map((r) => `- ${r}`).join('\n')}\nTell the user this and do no further row of its plan.`;
       const staleN = report.filter((r) => r.startsWith('stale: ')).length;
       const ids = new Set(listed.map((s) => s.id));
       const unlisted = run.parked.filter((s) => !s.held && s.tier === tier && !ids.has(s.id));

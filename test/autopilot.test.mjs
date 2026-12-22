@@ -499,6 +499,21 @@ test('an approved step runs once at most, also when the run record cannot be sav
   assert.equal(runs(), 'x', 'neither the used list nor one drawn again runs the step again');
 });
 
+test('a cancel from another conversation while a step runs stops the next step and brings none back', () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  // The first step leaves the record as that cancel leaves it.
+  const file = JSON.stringify(runFile(ws, env));
+  writeFileSync(join(ws.dir, 'cancel.mjs'), `import { readFileSync, writeFileSync } from 'node:fs';\nconst run = JSON.parse(readFileSync(${file}, 'utf8'));\nwriteFileSync(${file}, JSON.stringify({ ...run, parked: [], snapshot: null, completed: true, cancelled: { at: new Date().toISOString(), by: 'other' } }));\n`);
+  park(ws, 'node cancel.mjs 2>&1');
+  park(ws, 'node w.mjs later 2>&1');
+  say(stop(ws, env));
+  const text = injected(say(turn(ws, env, 'lit approve x', 10)));
+  assert.match(text, /ran 1 of 2 listed \[X\] steps; the run was cancelled from another conversation/);
+  assert.doesNotMatch(text, /continue with the next open row/);
+  assert.equal(existsSync(join(ws.dir, 'later.done')), false, 'no later step starts');
+  assert.deepEqual(readRunFile(ws, env).parked, []);
+});
+
 test('no approved step runs while the run record is busy', () => {
   const { env, ws } = setup(WAIT, WRITE);
   park(ws, 'node w.mjs busy 2>&1');
