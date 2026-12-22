@@ -5,6 +5,7 @@
 - Hooks that run at the same time no longer lose each other's records: a waiting hook never deletes a lock that another hook has just taken.
 - A step you approve with `lit approve` or `lit approve x` runs once at most: it leaves the list before it runs, and nothing runs while the run record is busy.
 - When the run is cancelled from another conversation while an approved step runs, no later step starts and none comes back to the list.
+- An approved step that leaves a background process holding its output no longer hangs the answer and loses the steps after it.
 
 ## 1.1.11 — 2026-12-22
 

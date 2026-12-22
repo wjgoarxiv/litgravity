@@ -512,6 +512,35 @@ test('a cancel from another conversation while a step runs stops the next step a
   assert.doesNotMatch(text, /continue with the next open row/);
   assert.equal(existsSync(join(ws.dir, 'later.done')), false, 'no later step starts');
   assert.deepEqual(readRunFile(ws, env).parked, []);
+  assert.equal(JSON.parse(readFileSync(sessionPath(ws.dir, CONV, env), 'utf8')).route, null, 'the cancelled run leaves no route behind');
+});
+
+test('a step that leaves a process holding its output does not cost the other listed steps', { skip: process.platform === 'win32' }, () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  // The process it leaves has a group of its own, so the group kill does not reach it.
+  writeFileSync(join(ws.dir, 'leave.mjs'), "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setTimeout(() => {}, 12000)'], { detached: true, stdio: 'inherit' }).unref();\n");
+  park(ws, 'node leave.mjs 2>&1');
+  park(ws, 'node w.mjs after 2>&1');
+  say(stop(ws, env));
+  const started = Date.now();
+  assert.match(injected(say(turn(ws, env, 'lit approve x', 10))), /ran 2 of 2 listed \[X\] steps/);
+  assert.ok(Date.now() - started < 9000, 'the answer does not wait for that process');
+  assert.equal(existsSync(join(ws.dir, 'after.done')), true);
+});
+
+test('a ledger that cannot be written does not cost the other listed steps', { skip: process.platform === 'win32' }, () => {
+  const { env, ws } = setup(WAIT, WRITE);
+  const ledger = join(ws.dir, '.litgravity', 'ledger', `${CONV}.jsonl`);
+  writeFileSync(join(ws.dir, 'shut.mjs'), `import { chmodSync } from 'node:fs';\nchmodSync(${JSON.stringify(ledger)}, 0o400);\n`);
+  park(ws, 'node shut.mjs 2>&1');
+  park(ws, 'node w.mjs after 2>&1');
+  say(stop(ws, env));
+  try {
+    assert.match(injected(say(turn(ws, env, 'lit approve x', 10))), /ran 2 of 2 listed \[X\] steps/);
+    assert.deepEqual(readRunFile(ws, env).parked, []);
+  } finally {
+    chmodSync(ledger, 0o600);
+  }
 });
 
 test('no approved step runs while the run record is busy', () => {

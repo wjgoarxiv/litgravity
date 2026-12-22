@@ -202,8 +202,9 @@ function answerReadable(payload, request, parsed) {
     run.answeredTurn = turnId;
     run.lastAnswer = note;
     writeRun(payload, run);
-    appendLedger(payload, { kind: 'answer', word: parsed.word, plan: run.plan });
-    writeSession(payload, { ...(previous && !previous.corrupt ? previous : {}), route: 'start-work', turnId, activatedAt: previous?.activatedAt ?? Date.now(), pauseRequested: parsed.word === 'pause', lastKind: 'continue', planPath: run.plan });
+    try { appendLedger(payload, { kind: 'answer', word: parsed.word, plan: run.plan }); } catch { /* the run file holds the answer */ }
+    // A run cancelled while its steps ran leaves no route behind, as the cancel itself wrote it.
+    writeSession(payload, { ...(previous && !previous.corrupt ? previous : {}), route: run.cancelled ? null : 'start-work', turnId, activatedAt: previous?.activatedAt ?? Date.now(), pauseRequested: parsed.word === 'pause', lastKind: 'continue', planPath: run.cancelled ? null : run.plan });
     return inject(note);
   });
 }

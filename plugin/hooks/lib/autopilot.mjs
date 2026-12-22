@@ -852,7 +852,9 @@ function runLocal(step, deadline) {
 }
 
 // Runs one X step through /bin/sh in its own process group; at the deadline the whole group is killed, so the later
-// parts of a killed command never run.
+// parts of a killed command never run. A process that left the group can hold the output open, so the step is over
+// shortly after its shell ends or its time runs out, whatever still holds the pipes.
+const DRAIN_MS = 300;
 function runShell(step, deadline) {
   return new Promise((done) => {
     if (process.platform === 'win32') { done({ status: 1, output: 'replay needs a POSIX shell' }); return; }
@@ -864,10 +866,13 @@ function runShell(step, deadline) {
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
     let killed = false;
-    const timer = setTimeout(() => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } }, left);
-    child.on('error', (e) => { clearTimeout(timer); done({ status: 1, output: String(e.message) }); });
-    child.on('exit', () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } });
-    child.on('close', (code) => { clearTimeout(timer); done(killed ? { timedOut: true, output: out } : { status: code ?? 1, output: out }); });
+    let drain;
+    const finish = (result) => { clearTimeout(timer); clearTimeout(drain); child.stdout?.destroy(); child.stderr?.destroy(); done(result); };
+    const ended = (code) => finish(killed ? { timedOut: true, output: out } : { status: code ?? 1, output: out });
+    const timer = setTimeout(() => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } drain ??= setTimeout(ended, DRAIN_MS); }, left);
+    child.on('error', (e) => finish({ status: 1, output: String(e.message) }));
+    child.on('exit', (code) => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } drain ??= setTimeout(ended, DRAIN_MS, code); });
+    child.on('close', ended);
   });
 }
 
@@ -884,6 +889,8 @@ export async function replay(payload, run, tier) {
   if (snap.length) consumeSeal(payload);
   const deadline = Date.now() + replayCapMs();
   const report = [];
+  // A ledger line that cannot be written must not end the replay before the caller saves the run.
+  const note = (entry) => { try { appendLedger(payload, { kind: 'replayed', ...entry }); } catch { /* the run file is the record */ } };
   const stepOf = (shown) => run.parked.find((s) => s.id === shown.id && s.command === shown.command && s.cwd === shown.cwd && s.tier === shown.tier);
   // Staleness is judged for the whole list before any step runs, so a file an earlier step of this list changes does
   // not make a later step stale.
@@ -919,13 +926,13 @@ export async function replay(payload, run, tier) {
     if (stale.has(step.id)) {
       run.parked = run.parked.filter((s) => s !== step);
       const files = stale.get(step.id).map((t) => codeSpan(whereText(t.path, root) || t.path)).join(', ');
-      appendLedger(payload, { kind: 'replayed', id: step.id, tier, command: step.command, result: 'stale' });
+      note({ id: step.id, tier, command: step.command, result: 'stale' });
       report.push(`stale: ${codeSpan(step.command)} (${files})`);
       continue;
     }
     let r;
     try { r = tier === 'B' ? runLocal(step, deadline) : await runShell(step, deadline); } catch (e) { r = { status: 1, output: String(e.message) }; }
-    appendLedger(payload, { kind: 'replayed', id: step.id, tier, command: step.command, result: r.timedOut ? 'timed out' : `exit ${r.status}` });
+    note({ id: step.id, tier, command: step.command, result: r.timedOut ? 'timed out' : `exit ${r.status}` });
     if (r.timedOut) {
       step.last_result = 'timed out';
       report.push(`timed out and stays parked: ${codeSpan(step.command)}`);
@@ -1060,7 +1067,7 @@ export async function answer(payload, run, parsed, rows) {
       const report = listed.length ? await replay(payload, run, tier) : [];
       // The first sentence says what ran and what did not, before the list is drawn again.
       const ran = report.filter((r) => r.startsWith('ran: ')).length;
-      if (run.cancelled) return `LitGravity start-work answer: ran ${ran} of ${listed.length} listed [${tier}] ${listed.length === 1 ? 'step' : 'steps'}; the run was cancelled from another conversation meanwhile, so nothing is parked any more.\n${report.map((r) => `- ${r}`).join('\n')}\nTell the user this and do no further row of its plan.`;
+      if (run.cancelled) return `LitGravity start-work answer: ran ${ran} of ${listed.length} listed [${tier}] ${listed.length === 1 ? 'step' : 'steps'}; the run was cancelled from another conversation meanwhile, so nothing is parked any more, also where a line below says it stays parked.\n${report.map((r) => `- ${r}`).join('\n')}\nTell the user this and do no further row of its plan.`;
       const staleN = report.filter((r) => r.startsWith('stale: ')).length;
       const ids = new Set(listed.map((s) => s.id));
       const unlisted = run.parked.filter((s) => !s.held && s.tier === tier && !ids.has(s.id));
