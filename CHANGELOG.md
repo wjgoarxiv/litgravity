@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.12 — 2026-12-22
 
 - Hooks that run at the same time no longer lose each other's records: a waiting hook never deletes a lock that another hook has just taken.
 - A step you approve with `lit approve` or `lit approve x` runs once at most: it leaves the list before it runs, and nothing runs while the run record is busy.
