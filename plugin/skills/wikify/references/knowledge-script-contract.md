@@ -55,7 +55,8 @@ The patterns are a safety net. The agent screens the event before calling the sc
 
 - The file is read with `O_NOFOLLOW`, must be a regular file with a link count of 1, and must stay under 4 MiB.
 - Decoding is strict UTF-8; parsing is strict JSON with duplicate keys and trailing data refused.
-- Writes take a lock directory `.claims-lock` next to the file (owner pid and time inside). A lock whose owner is dead, or older than 60 seconds, is taken over; a live lock is waited on for up to 5 seconds, then the command exits 1 with reason `lock-busy`.
+- Writes take a lock file `claims.jsonl.lock` next to the file (owner pid and time inside). A lock whose owner is dead, or older than 5 seconds, is taken over; a live lock is waited on for up to 5 seconds, then the command exits 1 with reason `lock-busy`.
+- Several lanes may capture at the same moment, also the first notes of a project: each one waits its turn, and `written: true` means that note is in the file. On `lock-busy` nothing was written, so run the same command again; the id comes from the content, so a repeat never adds a second copy. `query`, `list` and `verify` take no lock, because a write replaces the file in one rename.
 - A write re-reads the store, appends the new line, writes the whole file to a temp file, fsyncs it, renames it over the original, fsyncs the directory, then reads back the new revision to confirm it.
 - An unterminated final line is an interrupted write: `verify` reports it, and the next write either completes it (when it parses) or drops it.
 - A malformed line anywhere else stops every command with exit 1 and reason `rejected-or-integrity`. The fix is a human decision; the agent reports the problem and leaves the file as it is.

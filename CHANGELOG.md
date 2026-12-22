@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Evidence and questions added to one goal record at the same moment are all kept. Before, a later save could write over an earlier one that had already said it worked.
+- Notes saved by several sessions or lanes at the same moment all succeed. The first notes of a project could be refused before, and a waiting save could stop with an error.
+
 ## 1.1.12 — 2026-12-22
 
 - Hooks that run at the same time no longer lose each other's records: a waiting hook never deletes a lock that another hook has just taken.

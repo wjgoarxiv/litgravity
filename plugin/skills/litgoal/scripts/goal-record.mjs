@@ -15,9 +15,10 @@
 // Exit codes: 0 done, 1 check found stale criteria, 2 usage or record error, 3 --run not available, 64 refused.
 
 import { createHash } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withFileLock } from '../../../hooks/lib/file-lock.mjs';
 
 const SECRET = /\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:password|passwd|token|secret|api[_-]?key)\s*[=:]\s*\S+/iu;
 const flag = (argv, name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -35,6 +36,10 @@ function save(file, rec) {
   writeFileSync(tmp, `${JSON.stringify({ ...rec, updated: new Date().toISOString() }, null, 2)}\n`);
   renameSync(tmp, resolve(file));
 }
+
+// Lanes add evidence to one record at the same time. Each read, change and save is one turn under the record's lock, so
+// no save writes over another one. A missing record is reported by its own read, with no lock made.
+const onRecord = (file, change) => (file && existsSync(resolve(file)) ? withFileLock(resolve(file), change, { waitMs: 4500 }) : change());
 
 /** The pinned hash of one input, or null when it is outside the root or unreadable. */
 export function inputHash(root, path) {
@@ -71,6 +76,16 @@ function nativeWorker(argv, out) {
 export function run(argv = process.argv.slice(2), out = process.stdout) {
   const [verb, sub] = argv;
   if (verb === 'native-worker') return nativeWorker(argv.slice(1), out);
+  const [file] = positional(argv.slice(verb === 'unknown' ? 2 : 1));
+  try {
+    return onRecord(file, () => change(argv, out));
+  } catch (error) {
+    return fail(2, `FAIL RECORD: ${error.message}`);
+  }
+}
+
+function change(argv, out) {
+  const [verb, sub] = argv;
   const root = resolve(flag(argv, '--root') ?? process.cwd());
   try {
     if (verb === 'unknown' && (sub === 'add' || sub === 'resolve')) {

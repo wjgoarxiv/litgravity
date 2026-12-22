@@ -666,8 +666,8 @@
         "sha256": "5ba8e0c15e4035d781ac532effe729c7876cfb762c30a881f4b541b3d9d655bb"
       },
       "files": 6,
-      "bytes": 43989,
-      "sha256": "21777a475d92bd09a2b40aec25ca444d59d4a409fb17ac09bc8ebfa1b227d6b3"
+      "bytes": 44694,
+      "sha256": "69290b62cd09b08fce0732a6993c8213b85e890850163d8a7d25798f4aa25396"
     },
     "litresearch": {
       "skillMd": {
@@ -796,8 +796,8 @@
         "sha256": "b9e5f5a130b3542503538fc477980f695e5d3b7eeb0ed39caf63cd27e2908db5"
       },
       "files": 22,
-      "bytes": 128771,
-      "sha256": "dc34a107a1936c6dd2dcb6b99c1bcb61044e50de1c6a47f5f62475ba30d3ceaf"
+      "bytes": 128488,
+      "sha256": "b0a2514c4754e91148a461dffd89aa3fe19c7237bd0dac1bf8f5e5dff03a2711"
     }
   },
   "pack": [
