@@ -105,7 +105,9 @@ test('READMEs: both languages, the seven-member cover, install line, no "X, not 
 test('READMEs: the showcase shows LitGravity own output, each image present, described and small, none orphaned', () => {
   const front = ['card-lanes', 'card-states', 'run-end-report'];
   const back = ['card-work', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
-  const moved = ['deck-themes', 'pid-dosing-skid', 'schematics', 'motion-film'];
+  const moved = ['deck-themes', 'pid-reactor-feed', '3d-lab-rig', 'motion-film'];
+  // The npm page of 1.1.15 loads these two from main. Remove both with the next release.
+  const published = ['pid-dosing-skid.webp', 'schematics.webp'];
   const pages = [['README.md', 'docs/reference.md', '#what-you-can-see', 'recap-en'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것', 'recap-ko']];
   for (const [f, ref, anchor, recap] of pages) {
     const text = readFileSync(join(ROOT, f), 'utf8');
@@ -119,7 +121,7 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
       assert.ok(statSync(join(ROOT, rel)).size < 100_000, `${rel} stays under 100 KB`);
     }
     assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
-    for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
+    for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase')).filter((name) => !published.includes(name))) {
       const shown = /^recap-(en|ko)\.webp$/.test(file) ? `${recap}.webp` : file; // each language shows its own map
       assert.ok(text.includes(`showcase/${shown}`) || detail.includes(`showcase/${shown}`), `${f} or ${ref}: showcase/${shown} is shown`);
     }
