@@ -11,6 +11,7 @@ import { extensions, RECEIPT, treeHash } from '../lib/extension-manager.mjs';
 import { install } from '../lib/install.mjs';
 import { doctor } from '../lib/doctor.mjs';
 import { MOVED_SKILLS, EXTENSIONS_CLI } from '../plugin/hooks/lib/routes.mjs';
+import { PACK_IDS } from '../plugin/hooks/lib/extensions.mjs';
 
 // `litgravity extensions <verb>` does the stubs' four lines in code: look for every same-name skill agy loads, move an
 // existing copy whole into ~/.gemini/extension-backups/<stamp>[-project]/<id>, copy into the emptied place, write the
@@ -18,7 +19,7 @@ import { MOVED_SKILLS, EXTENSIONS_CLI } from '../plugin/hooks/lib/routes.mjs';
 
 const IDS = Object.keys(MOVED_SKILLS);
 
-function fakeShelf(marker = 'v1', ids = IDS) {
+function fakeShelf(marker = 'v1', ids = PACK_IDS) {
   const root = mkdtempSync(join(tmpdir(), 'wjgoarxiv-skills-'));
   for (const id of ids) {
     const dir = join(root, 'variants', 'litgravity', id);
@@ -318,7 +319,7 @@ test('--family and --all pick ids from the family table; an unknown id is refuse
   assert.equal(bad.code, 2);
   assert.match(bad.text, /not a LitGravity extension: lit-plan/);
   const all = await ext(s, ['install'], { from: shelf, all: true });
-  assert.match(all.text, /Add --yes to install these 10/);
+  assert.match(all.text, /Add --yes to install these 17/);
 });
 
 test('a destination that is a symbolic link, or a skills root behind one, fails closed', async () => {

@@ -82,7 +82,7 @@ The installer writes in a few places outside your project, and the map shows the
 
 <table>
 <tr><td valign="top"><img src="./assets/litgravity/showcase/install-plan.webp" width="860" alt="The LIT synthwave mark, the install plan listing host, scope, plugin folder, agent file, receipt, validation and approvals, and the first question with Yes and No (default)." /><br /><b>install</b> · the plan, then one question</td></tr>
-<tr><td valign="top"><img src="./assets/litgravity/showcase/install-done.webp" width="860" alt="The last install card: what was installed and checked, the settings including permissions, and what to run next. Under it the LIT EXT card asks whether to add the 10 LitFamily extensions, with No as the default." /><br /><b>install</b> · what was written, then the extension question</td></tr>
+<tr><td valign="top"><img src="./assets/litgravity/showcase/install-done.webp" width="860" alt="The last install card: what was installed and checked, the settings including permissions, and what to run next. Under it the LIT EXT card asks whether to add the 17 LitFamily extensions, with No as the default." /><br /><b>install</b> · what was written, then the extension question</td></tr>
 </table>
 
 ### App and remote control
@@ -95,7 +95,7 @@ Paste this into a coding agent opened in any folder:
 
 ```text
 Install LitGravity, the LitFamily plugin for Google's Antigravity CLI.
-Use only the official npm package @litfamily/litgravity; add no other source, and do not approve hooks, trust or sign-in for me.
+Use only the official npm package @litfamily/litgravity; add no other source, except the pack from github.com/wjgoarxiv/wjgoarxiv-skills after my explicit yes to its question, and do not approve hooks, trust or sign-in for me.
 1. Check that Node.js 20+ and agy are on PATH (`agy --version`).
 2. Preview: npx --yes @litfamily/litgravity@latest install --dry-run --status-line
    Show me what it would change. A preview that ends with FAIL has changed nothing.
@@ -105,7 +105,7 @@ Use only the official npm package @litfamily/litgravity; add no other source, an
    - Add the short rule file to agy's rules folder? Default: yes. For no: add --no-agent-file to every install and update command below. For good, I can choose it later with: npx --yes @litfamily/litgravity@latest config agentFile off
    - Show the status line under agy's prompt? It is the part I see, round ends show there, and it is on only with --status-line. Default: yes. If agy already shows another status line, I choose between leaving out --status-line and adding --replace-status-line (the old one is saved and uninstall puts it back).
    - At how much context should LitGravity write a handoff note when the chat fills up? Default: off; 40 is a good start. agy lets no plugin compact a chat, so I open a fresh conversation after the note. For a number: add --auto-handoff <percent> to every install and update command below. It is saved for every project, and I can change it later with: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
-   - Add the 10 LitFamily extensions, the skills that make files (decks, documents, sheets, figures, design, video covers), from wjgoarxiv-skills? Default: no. For yes: once step 5 has finished, run npx --yes @litfamily/litgravity@latest extensions install --all --yes
+   - Add the 17 LitFamily extensions (skills that make decks, documents, workbooks, figures, web interfaces, covers and films, and 3D scenes) from github.com/wjgoarxiv/wjgoarxiv-skills? Default: no. No answer or "keep every default" means no: install nothing and say nothing more about it. My yes to step 4 or to the install's own --yes is not a yes to this. Rendering 3D scenes needs Blender, which it does not install. Only on an explicit yes, and only once step 5 has finished, run: npx --yes @litfamily/litgravity@latest extensions install --all --yes
 4. Wait for my yes.
 5. Install: npx --yes @litfamily/litgravity@latest install --yes --status-line
    The install also adds one icon font, SymbolsNerdFontMono-Regular.ttf with its licence file (Nerd Fonts v3.5.1, symbols only), to ~/Library/Fonts on macOS or ~/.local/share/fonts on Linux ($XDG_DATA_HOME/fonts when that is set), with no question and only when no icon font is here. It comes from the official Nerd Fonts release with its SHA-256 checked. Nothing on Windows. If the download fails, the install prints one line about it and still succeeds.
@@ -540,8 +540,9 @@ These 33 core skills ship in the npm package, and they need no extension to plan
 | `figures` | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |
+| `3dscenes` (3D scenes) | `3d-director`, `3d-build`, `3d-lookdev`, `3d-assets`, `3d-web`, `3d-review`, `3d-plant` |
 
-LitGravity keeps a short stub under each extension's old name, so `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` and the rest still land somewhere useful. The stub hands the turn to your installed copy. When the extension is not installed yet, the agent asks you one y/N question (No is the default), runs the install command itself on a clear yes and carries on with your request; on a no it installs nothing and does not ask again in that conversation. At the end of an interactive `install` or `update` the same offer comes once for the whole pack, a No is remembered so the next update stays quiet, and a run without a terminal prints one line and asks nothing.
+LitGravity keeps a short stub under the old name of the ten extensions that moved out of it. The seven 3D skills were never in LitGravity, so they have no stub, no `lit` word and no suggestion: they are installed from the pack's y/N, `extensions install --all` or `extensions install --family 3dscenes`, and rendering needs Blender, which the pack does not install. The stub of a moved extension so `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` and the rest still land somewhere useful. The stub hands the turn to your installed copy. When the extension is not installed yet, the agent asks you one y/N question (No is the default), runs the install command itself on a clear yes and carries on with your request; on a no it installs nothing and does not ask again in that conversation. At the end of an interactive `install` or `update` the same offer comes once for the whole pack, a No is remembered so the next update stays quiet, and a run without a terminal prints one line and asks nothing.
 
 The easiest way in is LitGravity's own `extensions` command. Every verb that changes anything prints its plan first. In a terminal, `install`, `update` and `remove` then ask `Install now? [y/N]` (Enter is No); without a terminal, or with `--dry-run` or `--json`, they stop after the plan, and `--yes` does it without asking. Either way you read exactly which folder moves where before it happens:
 

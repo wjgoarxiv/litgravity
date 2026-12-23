@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_POINTER, COMMAND, QUESTIONS, agentGuide } from '../lib/agent-guide.mjs';
+import { PACK_IDS } from '../plugin/hooks/lib/extensions.mjs';
 import { FLAGS, parse } from '../lib/args.mjs';
 import { ICON_FONT } from '../lib/icon-font.mjs';
 import { install } from '../lib/install.mjs';
@@ -37,7 +38,7 @@ test('the guide keeps the contract order and says what only the user can do', ()
   const order = [
     'LitGravity install guide for coding agents',
     'If you are a coding agent and your user asked you to install LitGravity, follow these steps. They are written for your user to read too.',
-    `${COMMAND} install --dry-run`, 'Show your user what it would change.', 'Keep every default', "Wait for your user's yes. Use only this package; add no other source, and do not approve hooks, trust or sign-in for your user.",
+    `${COMMAND} install --dry-run`, 'Show your user what it would change.', 'Keep every default', "Wait for your user's yes. Use only this package; add no other source, except the pack from github.com/wjgoarxiv/wjgoarxiv-skills after your user's explicit yes to its question", 'and do not approve hooks, trust or sign-in for your user.',
     `${COMMAND} install --yes --status-line`, 'The install also adds one icon font', `${COMMAND} update --yes`, `${COMMAND} doctor`, 'LitGravity: ready', 'ROUND_ENDS:', 'If a step fails, show your user the lines and stop.',
     `Show your user this and ask if both ends are round: ${PILL}`, 'If your user sees boxes there', 'Only your user can', 'start it again', 'sign in',
   ];
@@ -48,7 +49,29 @@ test('the guide keeps the contract order and says what only the user can do', ()
     at = next;
   }
   for (const part of [ICON_FONT.files[0].name, '~/Library/Fonts', '.local/share/fonts', '$XDG_DATA_HOME/fonts', '--status-line', '--replace-status-line']) assert.ok(text.includes(part), part);
-  assert.doesNotMatch(text, /github\.com|\bstar\b|do not ask|skip-permissions|finds (it|the font) by itself/i);
+  assert.doesNotMatch(text, /\bstar\b|do not ask|skip-permissions|finds (it|the font) by itself/i);
+  assert.deepEqual(text.match(/github\.com[^\s,;?]*/g).map((x) => x.replace(/\.$/, '')), ['github.com/wjgoarxiv/wjgoarxiv-skills', 'github.com/wjgoarxiv/wjgoarxiv-skills'], 'the pack source, in the question and in the one exception');
+});
+
+test('the pack is one question: what it adds, where from, No by default, the exact command only after an explicit yes', () => {
+  const q = QUESTIONS.find((x) => x.title === 'Extensions');
+  assert.ok(q, 'a question named Extensions');
+  const EXACT = `${COMMAND} extensions install --all --yes`;
+  assert.ok(q.line.startsWith(`Add the ${PACK_IDS.length} LitFamily extensions (skills that make decks, documents, workbooks, figures, web interfaces, covers and films, and 3D scenes) from github.com/wjgoarxiv/wjgoarxiv-skills?`), q.line);
+  assert.equal(PACK_IDS.length, 17);
+  assert.match(q.line, /Default: no\./);
+  assert.match(q.line, /No answer, or "keep every default", means no: install nothing and say nothing more about it\./);
+  assert.match(q.line, /Your yes to step 3 or to LitGravity's own --yes is not a yes to this\./);
+  assert.match(q.line, /Only on an explicit yes, and only once step 4 has finished, run: /);
+  assert.match(q.line, /Blender, which it does not install/);
+  assert.ok(q.line.endsWith(EXACT), 'the command is last on its line');
+  assert.equal(agentGuide().split(EXACT).length, 2, 'the one exact command appears once');
+  const { flags, error, command, args } = parse(EXACT.replace(`${COMMAND} `, '').split(' '));
+  assert.equal(error, undefined);
+  assert.equal(command, 'extensions');
+  assert.deepEqual(args, ['install']);
+  assert.equal(flags.all, true);
+  assert.equal(flags.yes, true);
 });
 
 test('drift: the guide, the parser, the questions install asks and both reference prompts name the same things', async () => {
@@ -71,11 +94,14 @@ test('drift: the guide, the parser, the questions install asks and both referenc
   const commands = commandsIn(guide);
   assert.ok(commands.length >= 6, commands.join('\n'));
   for (const c of commands) assert.equal(parse(c.replace(`${COMMAND} `, '').replace('auto|round|square', 'auto').split(' ')).error, undefined, c);
-  for (const [file, heading, words] of [
-    ['docs/reference.md', '## Let a coding agent install it', ['Show me what it would change', 'Wait for my yes', 'show me the lines and stop', 'start it again', 'sign in']],
-    ['docs/reference_ko-KR.md', '## 코딩 에이전트에게 설치 맡기기', ['무엇이 바뀌는지 보여 줘', '승인을 기다려', '그 줄을 보여 주고 멈춰', '다시 시작', '로그인']],
+  for (const [file, heading, words, packWords] of [
+    ['docs/reference.md', '## Let a coding agent install it', ['Show me what it would change', 'Wait for my yes', 'show me the lines and stop', 'start it again', 'sign in'],
+      [`Add the ${PACK_IDS.length} LitFamily extensions`, '3D scenes', 'github.com/wjgoarxiv/wjgoarxiv-skills', 'Default: no.', 'No answer or "keep every default" means no', 'Only on an explicit yes', 'except the pack from github.com/wjgoarxiv/wjgoarxiv-skills after my explicit yes', 'Blender']],
+    ['docs/reference_ko-KR.md', '## 코딩 에이전트에게 설치 맡기기', ['무엇이 바뀌는지 보여 줘', '승인을 기다려', '그 줄을 보여 주고 멈춰', '다시 시작', '로그인'],
+      [`LitFamily 확장 ${PACK_IDS.length}개`, '3D 장면', 'github.com/wjgoarxiv/wjgoarxiv-skills', '기본값은 아니요', '"모두 기본값"이면 아니요', '분명히 예라고 할 때만', '다만 아래 확장 묶음은', 'Blender']],
   ]) {
     const prompt = /```text\n([\s\S]*?)\n```/.exec(readFileSync(join(ROOT, file), 'utf8').split(heading)[1])[1];
+    for (const part of packWords) assert.ok(prompt.includes(part), `${file}: ${part}`);
     for (const c of commands) assert.ok(prompt.includes(c), `${file}: ${c}`);
     for (const flag of flagsIn(guide)) assert.ok(prompt.includes(flag), `${file}: ${flag}`);
     for (const flag of flagsIn(prompt)) assert.ok(flagsIn(guide).includes(flag) || flag === '--version', `${file}: ${flag} is not in the guide`);

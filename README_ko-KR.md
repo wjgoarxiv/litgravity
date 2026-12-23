@@ -111,7 +111,7 @@ agy에는 명령이나 파일 쓰기가 일어나기 전에 플러그인이 안�
 
 ## 확장
 
-발표자료, 워드 보고서, 엑셀, 그림, 웹 화면, 짧은 영상은 [wjgoarxiv-skills](https://github.com/wjgoarxiv/wjgoarxiv-skills)에 있는 스킬 열 개가 만듭니다. 미리 준비할 것은 없습니다. `lit deck` 뒤에 주제를 적으면 agy가 스킬을 설치할지 한 번 묻고, `y`라고 답하면 설치한 뒤 바로 만듭니다.
+발표자료, 워드 보고서, 엑셀, 그림, 웹 화면, 짧은 영상, 3D 장면은 [wjgoarxiv-skills](https://github.com/wjgoarxiv/wjgoarxiv-skills)에 있는 스킬 17개가 만듭니다. 미리 준비할 것은 없습니다. `lit deck` 뒤에 주제를 적으면 agy가 스킬을 설치할지 한 번 묻고, `y`라고 답하면 설치한 뒤 바로 만듭니다. 3D 스킬 7개에는 `lit` 낱말이 없으니, `install` 끝의 확장 묶음 y/N에서 더하거나 `npx @litfamily/litgravity extensions install --family 3dscenes`로 설치합니다.
 
 <table>
 <tr>
@@ -130,6 +130,7 @@ agy에는 명령이나 파일 쓰기가 일어나기 전에 플러그인이 안�
 | `figures` | 다이어그램, P&ID와 단면도, 논문용 그림 | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | 웹 화면, 다 만든 화면의 시각 검사 | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | 짧은 영상과 README 커버 | `lit-typographic-motion`, `readme-studio` |
+| `3dscenes` | 3D 장면, 렌더, 웹 뷰어(렌더에는 Blender가 필요하며 설치하지 않습니다) | `3d-director`, `3d-build`, `3d-lookdev`, `3d-assets`, `3d-web`, `3d-review`, `3d-plant` |
 
 [직접 설치하기, 업데이트, 제거](./docs/reference_ko-KR.md#확장)
 

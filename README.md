@@ -114,7 +114,7 @@ A plugin also cannot shorten a long conversation or type for you. When one gets 
 
 ## Extensions
 
-Slides, Word reports, Excel sheets, figures, web pages and short films come from ten extra skills on the [wjgoarxiv-skills](https://github.com/wjgoarxiv/wjgoarxiv-skills) shelf. You don't have to set anything up: type `lit deck` and your topic, agy asks once whether to install the skill, and after your `y` it installs it and makes the deck.
+Slides, Word reports, Excel sheets, figures, web pages, short films and 3D scenes come from 17 extra skills on the [wjgoarxiv-skills](https://github.com/wjgoarxiv/wjgoarxiv-skills) shelf. You don't have to set anything up: type `lit deck` and your topic, agy asks once whether to install the skill, and after your `y` it installs it and makes the deck. The seven 3D skills have no `lit` word; add them with the pack's y/N at the end of `install`, or with `npx @litfamily/litgravity extensions install --family 3dscenes`.
 
 <table>
 <tr>
@@ -133,6 +133,7 @@ Slides, Word reports, Excel sheets, figures, web pages and short films come from
 | `figures` | Diagrams, P&IDs and cutaways, journal figures | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | Web pages, and a visual check of a finished one | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | Short films and README covers | `lit-typographic-motion`, `readme-studio` |
+| `3dscenes` | 3D scenes, renders and web viewers (rendering needs Blender, which is not installed) | `3d-director`, `3d-build`, `3d-lookdev`, `3d-assets`, `3d-web`, `3d-review`, `3d-plant` |
 
 [Installing by hand, updating and removing them](./docs/reference.md#extensions)
 

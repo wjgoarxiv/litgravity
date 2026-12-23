@@ -7,14 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { sandbox, collect } from './helpers.mjs';
 import { extensions, RECEIPT } from '../lib/extension-manager.mjs';
 import { install, update } from '../lib/install.mjs';
-import { MOVED_SKILLS } from '../plugin/hooks/lib/routes.mjs';
+import { PACK_IDS } from '../plugin/hooks/lib/extensions.mjs';
 
 // One y/N answer installs an extension. Terminal verbs (`extensions install|update|remove`) show their plan and ask
 // `Install now? [y/N]` in an interactive terminal; the end of `install` and `update` offers the whole pack once; the
 // stubs, the notice and the skill-plan hint tell the agent to ask one question and to run the command itself on a yes.
 // --yes, --dry-run, --json, CI and a shell without a terminal never wait.
 
-const IDS = Object.keys(MOVED_SKILLS);
+const IDS = PACK_IDS;
 
 function fakeShelf(marker = 'v1', ids = IDS) {
   const root = mkdtempSync(join(tmpdir(), 'wjgoarxiv-skills-'));

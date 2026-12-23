@@ -9,6 +9,17 @@ import { MOVED_SKILLS, EXTENSIONS_CLI } from './routes.mjs';
 // flag, and the model asks the same one y/N.
 export const EXTENSION_SHELF = 'https://github.com/wjgoarxiv/wjgoarxiv-skills';
 
+// The extension pack is the ten moved skills (each has a same-name stub in this plugin: MOVED_SKILLS) plus the 3D
+// family, which was never in LitGravity and has no stub, route word or suggestion. Anything that lists, installs or
+// counts the pack reads this table; only the stub and route code reads MOVED_SKILLS.
+const THREE_D = ['3d-director', '3d-build', '3d-lookdev', '3d-assets', '3d-web', '3d-review', '3d-plant'];
+export const EXTENSION_PACK = Object.freeze({ ...MOVED_SKILLS, ...Object.fromEntries(THREE_D.map((id) => [id, '3dscenes'])) });
+export const PACK_IDS = Object.freeze(Object.keys(EXTENSION_PACK));
+const FAMILY_WORDS = { decks: 'decks', documents: 'documents', sheets: 'sheets', figures: 'figures', design: 'design', 'video-covers': 'video covers', '3dscenes': '3D scenes' };
+/** Reader words for the families of some ids, in pack order: "decks, documents, ... video covers, 3D scenes". */
+export const packKinds = (ids = PACK_IDS) => [...new Set(ids.map((id) => FAMILY_WORDS[EXTENSION_PACK[id]]))].join(', ');
+export const BLENDER_NOTE = 'Rendering 3D scenes needs Blender, which the pack does not install.';
+
 export function litgravityData(env = process.env) {
   return join(isAbsolute(env.XDG_DATA_HOME ?? '') ? env.XDG_DATA_HOME : join(env.HOME || homedir(), '.local', 'share'), 'litgravity');
 }
@@ -21,7 +32,7 @@ const flagFile = (data) => join(data, 'extensions-notice.json');
 function noticeParts(data, { findings = 0 } = {}) {
   const head = [
     'LitGravity is the LitFamily core for agy. It is complete and works on its own.',
-    `The ${Object.keys(MOVED_SKILLS).length} skills that make files (decks, documents, sheets, figures, design, video covers) are optional LitFamily extensions, kept on the extension shelf at ${EXTENSION_SHELF} and not installed yet.`,
+    `The ${PACK_IDS.length} skills (${packKinds()}) are optional LitFamily extensions, kept on the extension shelf at ${EXTENSION_SHELF}. ${BLENDER_NOTE}`,
     `Once, in your first reply and after answering the user, ask one short y/N question in the user's language (the ask_question tool, or a plain typed y/N if it is missing): add the extensions now? Say what they add, that they are copied from the shelf into ~/.gemini/config/skills, and that a same-name skill of theirs is moved aside, never deleted. On an explicit yes run \`${EXTENSIONS_CLI} install --all --yes\` yourself (one skill: \`${EXTENSIONS_CLI} install <id> --yes\`; never add --allow-shadow without asking) and show its real output; on a failure say so and never call it installed. On no, or any answer that is not a clear yes, install nothing and do not ask again.`,
   ];
   const tail = [];

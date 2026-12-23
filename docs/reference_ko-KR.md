@@ -82,7 +82,7 @@ agy에는 플러그인 마켓플레이스가 없습니다. 설치기가 유일�
 
 <table>
 <tr><td valign="top"><img src="./assets/litgravity/showcase/install-plan.webp" width="860" alt="신스웨이브 LIT 마크, 호스트·범위·플러그인 폴더·에이전트 파일·영수증·검증·승인을 나열한 설치 계획, 그리고 Yes와 No(기본값)가 있는 첫 질문." /><br /><b>install</b> · 계획을 보여 주고 질문 하나</td></tr>
-<tr><td valign="top"><img src="./assets/litgravity/showcase/install-done.webp" width="860" alt="설치기의 마지막 카드. 무엇을 설치하고 확인했는지, 저장된 설정, 그다음에 실행할 명령이 차례로 적혀 있습니다. 그 아래 LIT EXT 카드가 LitFamily 확장 10개를 더할지 묻고 기본값은 No입니다." /><br /><b>install</b> · 무엇을 썼는지, 그다음 확장 질문</td></tr>
+<tr><td valign="top"><img src="./assets/litgravity/showcase/install-done.webp" width="860" alt="설치기의 마지막 카드. 무엇을 설치하고 확인했는지, 저장된 설정, 그다음에 실행할 명령이 차례로 적혀 있습니다. 그 아래 LIT EXT 카드가 LitFamily 확장 17개를 더할지 묻고 기본값은 No입니다." /><br /><b>install</b> · 무엇을 썼는지, 그다음 확장 질문</td></tr>
 </table>
 
 ### 앱과 원격 제어
@@ -95,7 +95,7 @@ LitGravity는 agy용 플러그인 하나이고 별도의 앱 판은 없습니다
 
 ```text
 Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
-공식 npm 패키지 @litfamily/litgravity만 쓰고 다른 출처는 더하지 마. 훅 승인, 신뢰, 로그인은 나 대신 하지 마.
+공식 npm 패키지 @litfamily/litgravity만 쓰고 다른 출처는 더하지 마. 다만 아래 확장 묶음은 그 질문에 내가 분명히 예라고 한 뒤에 github.com/wjgoarxiv/wjgoarxiv-skills에서 받아도 돼. 훅 승인, 신뢰, 로그인은 나 대신 하지 마.
 1. Node.js 20 이상과 agy가 PATH에 있는지 확인해 (`agy --version`).
 2. 미리 보기: npx --yes @litfamily/litgravity@latest install --dry-run --status-line
    무엇이 바뀌는지 보여 줘. FAIL로 끝난 미리 보기는 아무것도 바꾸지 않은 거야.
@@ -105,7 +105,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
    - agy 규칙 폴더에 짧은 규칙 파일을 더할까? 기본값은 예. 아니면 아래의 모든 install, update 명령에 --no-agent-file을 붙여. 아예 끄는 것은 나중에 내가 고를 수 있어: npx --yes @litfamily/litgravity@latest config agentFile off
    - agy 프롬프트 아래에 상태 표시줄을 보일까? 내가 보는 부분이고 둥근 끝도 여기에 나오며, --status-line을 줄 때만 켜져. 기본값은 예. agy에 이미 다른 상태 표시줄이 있으면 --status-line을 뺄지 --replace-status-line을 더할지 내가 골라(옛것은 저장되고 uninstall이 되돌려 놔).
    - 대화창이 차오르면 컨텍스트가 몇 퍼센트일 때 LitGravity가 인계 문서를 쓰게 할까? 기본값은 끔이고 40이 무난한 시작이야. agy는 플러그인이 대화를 압축하게 두지 않으니 기록을 쓴 뒤에는 내가 새 대화를 열어. 숫자를 주려면 아래의 모든 install, update 명령에 --auto-handoff <퍼센트>를 붙여. 모든 프로젝트에 저장되고, 나중에 내가 바꿀 수 있어: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
-   - 파일을 만드는 LitFamily 확장 10개(문서, 슬라이드, 시트, 그림, 디자인, 영상 표지)를 wjgoarxiv-skills에서 더할까? 기본값은 아니요. 예라면 5번이 끝난 뒤 한 번 실행해: npx --yes @litfamily/litgravity@latest extensions install --all --yes
+   - LitFamily 확장 17개(문서, 슬라이드, 통합 문서, 그림, 웹 인터페이스, 표지와 영상, 3D 장면을 만드는 스킬)를 github.com/wjgoarxiv/wjgoarxiv-skills에서 더할까? 기본값은 아니요. 대답이 없거나 "모두 기본값"이면 아니요야: 아무것도 설치하지 말고 그것에 대해 더 말하지도 마. 4번의 승인이나 설치의 --yes는 이것에 대한 예가 아니야. 3D 장면을 렌더링하려면 Blender가 필요하고, 이 묶음은 그것을 설치하지 않아. 분명히 예라고 할 때만, 그리고 5번이 끝난 뒤에만 실행해: npx --yes @litfamily/litgravity@latest extensions install --all --yes
 4. 내 승인을 기다려.
 5. 설치: npx --yes @litfamily/litgravity@latest install --yes --status-line
    설치는 아이콘 글꼴이 하나도 없을 때만 SymbolsNerdFontMono-Regular.ttf와 라이선스 파일(Nerd Fonts v3.5.1, 기호만)을 macOS는 ~/Library/Fonts, Linux는 ~/.local/share/fonts($XDG_DATA_HOME이 있으면 $XDG_DATA_HOME/fonts)에 묻지 않고 함께 넣어. 공식 Nerd Fonts 릴리스에서 받아 SHA-256을 확인해. Windows에서는 아무것도 넣지 않아. 내려받기가 실패하면 그 사실을 한 줄로 알리고 설치는 그대로 성공해.
@@ -538,8 +538,9 @@ LitGravity는 agy용 LitFamily 코어이고, 그 자체로 완결되어 있습�
 | `figures` | `lit-diagram-drawer`, `lit-schematic`, `lit-scientific-visualization` |
 | `design` | `frontend-ui-ux`, `visual-qa` |
 | `video-covers` | `lit-typographic-motion`, `readme-studio` |
+| `3dscenes` (3D 장면) | `3d-director`, `3d-build`, `3d-lookdev`, `3d-assets`, `3d-web`, `3d-review`, `3d-plant` |
 
-LitGravity는 확장마다 옛 이름으로 짧은 스텁을 남겨 두므로, `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` 같은 요청은 여전히 쓸모 있는 곳에 닿습니다. 스텁은 설치된 사본이 있으면 턴을 그 사본에 넘깁니다. 아직 설치하지 않았으면 에이전트가 y/N을 한 번 묻고(기본값은 아니요), 분명한 yes가 오면 설치 명령을 직접 실행한 뒤 하던 요청을 이어 갑니다. no이면 아무것도 설치하지 않고 그 대화에서 다시 묻지 않습니다. 대화형 `install`이나 `update`의 끝에서도 같은 제안이 묶음 전체에 한 번 나오고, 거절은 기억되어 다음 업데이트는 조용하며, 터미널이 없으면 한 줄만 출력하고 묻지 않습니다.
+LitGravity는 옮겨 간 확장 10개마다 옛 이름으로 짧은 스텁을 남겨 두므로, `lit deck …`, `lit motion …`, `/litgravity:lit-pptx` 같은 요청은 여전히 쓸모 있는 곳에 닿습니다. 스텁은 설치된 사본이 있으면 턴을 그 사본에 넘깁니다. 아직 설치하지 않았으면 에이전트가 y/N을 한 번 묻고(기본값은 아니요), 분명한 yes가 오면 설치 명령을 직접 실행한 뒤 하던 요청을 이어 갑니다. no이면 아무것도 설치하지 않고 그 대화에서 다시 묻지 않습니다. 대화형 `install`이나 `update`의 끝에서도 같은 제안이 묶음 전체에 한 번 나오고, 거절은 기억되어 다음 업데이트는 조용하며, 터미널이 없으면 한 줄만 출력하고 묻지 않습니다. 3D 스킬 7개는 LitGravity에 있던 적이 없어 스텁도, `lit` 낱말도, 제안도 없고, 묶음 y/N, `extensions install --all`, `extensions install --family 3dscenes`로 설치합니다. 렌더에는 Blender가 필요하며 묶음은 그것을 설치하지 않습니다.
 
 가장 쉬운 길은 LitGravity의 `extensions` 명령입니다. 무언가를 바꾸는 동사는 먼저 계획을 출력합니다. 터미널에서는 `install`, `update`, `remove`가 그다음 `Install now? [y/N]`을 묻고(Enter는 아니요), 터미널이 없거나 `--dry-run`, `--json`이면 계획만 출력하고 멈추며, `--yes`는 묻지 않고 실행합니다. 어느 쪽이든 어떤 폴더가 어디로 옮겨지는지 미리 읽어 볼 수 있습니다.
 

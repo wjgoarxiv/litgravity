@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { sandbox, collect, workspace, runHook, basePayload, injected, PLUGIN } from './helpers.mjs';
 import { install } from '../lib/install.mjs';
 import { MOVED_SKILLS, EXTENSIONS_CLI } from '../plugin/hooks/lib/routes.mjs';
-import { extensionNoticeTail, extensionNoticeForModel } from '../plugin/hooks/lib/extensions.mjs';
+import { PACK_IDS, extensionNoticeTail, extensionNoticeForModel } from '../plugin/hooks/lib/extensions.mjs';
 import { skillPlanLine } from '../plugin/hooks/lib/skill-plan.mjs';
 import { activation } from '../plugin/hooks/lib/reentry.mjs';
 
@@ -25,7 +25,7 @@ const person = (answers = []) => {
 };
 function fakeShelf() {
   const root = mkdtempSync(join(tmpdir(), 'wjgoarxiv-skills-'));
-  for (const id of IDS) {
+  for (const id of PACK_IDS) {
     const dir = join(root, 'variants', 'litgravity', id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${id}\ndescription: "${id}"\n---\n`);
