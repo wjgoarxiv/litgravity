@@ -420,3 +420,21 @@ test('B12 install keeps its output: no registry line', async () => {
   assert.equal(r.code, 0);
   assert.doesNotMatch(r.text, /npm registry|CLI on PATH/);
 });
+
+test('an older copy does not replace a newer install unless --allow-downgrade says so', async () => {
+  const { env } = sandbox();
+  const cwd = project();
+  assert.equal((await run(env, { yes: true, scope: 'project' }, cwd)).code, 0);
+  const file = join(cwd, '.agents', 'plugins', 'litgravity', OWNER_FILE);
+  const newer = JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), version: '99.0.0' });
+  writeFileSync(file, newer);
+  for (const flags of [{ yes: true }, { dryRun: true }]) {
+    const r = await run(env, { ...flags, scope: 'project' }, cwd);
+    assert.equal(r.code, 1);
+    assert.match(r.text, /older than the installed 99\.0\.0/);
+    assert.match(r.text, /@litfamily\/litgravity@latest install/);
+  }
+  assert.equal(readFileSync(file, 'utf8'), newer);
+  assert.equal((await run(env, { yes: true, scope: 'project', allowDowngrade: true }, cwd)).code, 0);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).version, packageVersion());
+});

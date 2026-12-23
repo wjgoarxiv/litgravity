@@ -75,6 +75,7 @@ Options
   --project        extensions: ./.agents/skills in this workspace instead of ~/.gemini/config/skills
   --from <path>    extensions install|update: use this wjgoarxiv-skills clone instead of LitGravity's own
   --family <name>, --all, --allow-shadow, --older-than <days>   see: litgravity extensions help
+  --allow-downgrade  install: put this copy in place even when a newer LitGravity is installed
   --offline        Skip the npm update check
   --discard-modified  uninstall: also remove a copy edited after install
   --version        Print the version`;
