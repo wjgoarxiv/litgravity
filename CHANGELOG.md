@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.14 — 2026-12-23
 
 - `install` stops when the copy that runs is older than the installed LitGravity, says so and changes nothing. Before, `npx` could pick an old global copy and put it over a newer install. `--allow-downgrade` installs the older one on purpose.
 
