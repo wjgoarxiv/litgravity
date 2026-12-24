@@ -270,8 +270,8 @@ test('B7 a finished run whose only set-aside steps are plain reads closes; push,
   }
 });
 
-test('a parked read-only git remote form does not keep a finished, green run open; git remote show does', () => {
-  for (const [cmd, closes] of [['git remote -v', true], ['git remote get-url origin', true], ['git remote show origin', false], ['git fetch origin', false]]) {
+test('a parked read-only git remote form or plain fetch does not keep a finished, green run open; git remote show does', () => {
+  for (const [cmd, closes] of [['git remote -v', true], ['git remote get-url origin', true], ['git remote show origin', false], ['git fetch origin', true]]) {
     const { env, ws } = setup(TICKED, OK);
     park(ws, cmd);
     const r = reason(say(stop(ws, env)));

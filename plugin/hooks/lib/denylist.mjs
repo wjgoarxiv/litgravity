@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { placesOf, withoutFalseMarkers } from './plain-forms.mjs';
+import { withoutHandedEnvironment } from './started-commands.mjs';
 
 // The zero-touch refuse list, read from the text of a command (rules a and d) and from the paths it names (rules b
 // and c). It is a reader, not a gate: agy cannot stop a run_command, so this runs on the steps the model parks and
@@ -31,6 +33,7 @@ export const RULE = Object.freeze({
   credential: 'b: prints a credential',
   protected: 'c: .git or the state folder',
   outside: 'c: outside the workspace',
+  uncovered: 'c: a folder the restore point leaves out',
   download: 'd: download piped into a shell',
   sudo: 'd: sudo',
   expansion: 'a: program or verb from a variable',
@@ -56,14 +59,17 @@ export const gitSub = (words) => {
   while (at < words.length && words[at].startsWith('-')) at += GIT_VALUE_FLAGS.has(words[at]) ? 2 : 1;
   return { sub: words[at] ?? '', rest: words.slice(at + 1) };
 };
+const SECRET_SETTING = /extraheader|password|token|secret|^credential\./iu;
 const has = (rest, ...flags) => rest.some((word) => flags.includes(word));
 
 function historyVerb(words) {
   const { sub, rest } = gitSub(words);
   switch (sub) {
     case 'config':
-      // A read of one key writes nothing; every other form (a write, an edit, a whole list) is refused.
-      return has(rest, '--get', '--get-all') && !has(rest, '--add', '--unset', '--unset-all', '--replace-all', '-e', '--edit') ? null : RULE.forbidden;
+      // A read of one key writes nothing, unless the key holds a credential; every other form (a write, an edit, a whole
+      // list, a second word behind the key) is refused.
+      return has(rest, '--get', '--get-all') && !has(rest, '--add', '--unset', '--unset-all', '--replace-all', '-e', '--edit')
+        && rest.filter((word) => !word.startsWith('-')).length < 2 && !rest.some((word) => SECRET_SETTING.test(word)) ? null : RULE.forbidden;
     case 'push': case 'tag': case 'reset': case 'clean': case 'filter-branch': case 'filter-repo': case 'rebase':
       return RULE.forbidden;
     case 'branch':
@@ -156,7 +162,10 @@ function splitHeredocs(command) {
       at += 1;
       while (at < lines.length && (dash ? lines[at].replace(/^\t+/u, '') : lines[at]) !== delimiter) body.push(lines[at++]);
       if (at < lines.length) kept.push(lines[at]);
-      const fed = line.split(/[\s|;&()]+/u).filter(Boolean).map(unquote);
+      // A pipe at the end of the line goes on behind the body.
+      let opening = line;
+      for (let next = at + 1; /\|&?[ \t]*$/u.test(opening) && next < lines.length; next += 1) opening += ` ${lines[next]}`;
+      const fed = opening.split(/[\s|;&()]+/u).filter(Boolean).map(unquote);
       bodies.push({ feeder: feederOf(fed), body: body.join('\n'), program: baseName(fed.find((word) => INTERPRETERS.test(word))) });
     }
   }
@@ -180,10 +189,11 @@ const quotedCode = (text) => [
 ];
 
 // A forbidden verb anywhere in code, its words split at any punctuation (`['git', 'push']`).
-function verbIn(code) {
+export function verbIn(code) {
   const tokens = code.split(/[^\w./@+-]+/u).filter(Boolean);
   for (let at = 0; at < tokens.length; at += 1) {
-    const words = [tokens[at].split('/').at(-1), ...tokens.slice(at + 1)];
+    // The words of a call stand near its program; reading on to the end of a long script would take minutes.
+    const words = [tokens[at].split('/').at(-1), ...tokens.slice(at + 1, at + 256)];
     const rule = words[0] === 'git' ? historyVerb(words) : releaseVerb(words);
     if (rule) return rule;
   }
@@ -531,6 +541,16 @@ function pickedBinding(name, value, found) {
   found.push(RULE.picked);
 }
 
+/** Whether an environment variable a script sets makes a program it starts run something else (`NODE_OPTIONS`, `PATH`). */
+export const loadsCode = (name, value) => {
+  // The home folder of a test helper's programs; a typed `HOME=…` stays refused.
+  if (/^(?:ENV|HOME)$/iu.test(name)) return false;
+  if (name === 'PATH' || value.includes('$')) return name === 'PATH' || PICKED_ENV.test(name);
+  const found = [];
+  pickedBinding(name, value, found);
+  return found.length > 0;
+};
+
 const BINDERS = new Set(['export', 'declare', 'typeset', 'readonly', 'local', 'env']);
 function bindingsOf(program, args, found) {
   if (BINDERS.has(program)) {
@@ -612,7 +632,7 @@ function gitExtras(words, found, body) {
 }
 
 // ---- outward calls -------------------------------------------------------------------------------------------------
-const SECRET_NAME = /(?:^|[/@=])(?:\.env(?!\.(?:example|sample|template|dist)$)(?:\.[\w.-]+)?|\.envrc|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|[^/\s]+\.(?:pem|p12|pfx|key)|credentials(?:\.json)?)$/iu;
+const SECRET_NAME = /(?:^|[/@=])(?:\.env(?!\.(?:example|sample|template|dist)$)(?:\.[\w.-]+)?|\.envrc|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|[^/\s]+\.(?:pem|p12|pfx|key|jks|keystore)|credentials(?:\.json)?)$/iu;
 const GH_READS = new Set(['list', 'ls', 'view', 'status', 'diff', 'checks', 'download', 'clone', 'watch', 'browse', 'show', 'checkout', 'search']);
 const GH_GROUPS = new Set(['pr', 'issue', 'release', 'gist', 'repo', 'run', 'workflow', 'secret', 'variable', 'label', 'cache', 'ruleset', 'project', 'codespace', 'ssh-key', 'gpg-key', 'extension']);
 
@@ -669,8 +689,8 @@ function sendRule(program, args, seg) {
 const LANGUAGE = (program) => (/^(?:python|pypy)[\d.]*$/u.test(program) ? 'python' : /^(?:node|nodejs|bun|deno|tsx|ts-node)$/u.test(program) ? 'node'
   : ['perl', 'ruby', 'php', 'lua', 'osascript', 'R', 'Rscript'].includes(program) ? program : null);
 const STARTS = {
-  python: /\b(?:os\s*\.\s*(?:system|popen|exec\w*|spawn\w*|fork|forkpty|posix_spawn\w*)|system\s*\(\s*['"]|subprocess|pty\b|Popen|ctypes|importlib|__import__|exec\s*\(|eval\s*\(|compile\s*\(|getattr\s*\(|vars\s*\(|globals\s*\(|locals\s*\(|__builtins__|multiprocessing|asyncio\.create_subprocess|runpy|webbrowser|code\.interact)/u,
-  node: /\bchild_process\b|\bspawn(?:Sync)?\s*\(|(?<![.\w])exec(?:Sync|File|FileSync)?\s*\(|\brequire\s*\(\s*(?:[^'")\s]|(['"])[^'"]*\1\s*[^)\s])|\bimport\s*\(|\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|\bglobalThis\b|\bglobal\s*\[|\bprocess\s*\[|process\.(?:binding|dlopen)|\bworker_threads\b|\bBun\.spawn|\bDeno\.(?:run|Command)|\bvm\./u,
+  python: /\bfrom\s+os\s+import\b[^\n;]*\b(?:system|popen|exec\w*|spawn\w*|fork\w*|posix_spawn\w*)|\bos\s*\.\s*__dict__|\b(?:os\s*\.\s*(?:system|popen|exec\w*|spawn\w*|fork|forkpty|posix_spawn\w*)|system\s*\(\s*['"]|subprocess|pty\b|Popen|ctypes|importlib|__import__|exec\s*\(|eval\s*\(|compile\s*\(|getattr\s*\(|vars\s*\(|globals\s*\(|locals\s*\(|__builtins__|multiprocessing|asyncio\.create_subprocess|runpy|webbrowser|code\.interact)/u,
+  node: /\bchild_process\b|\bgetBuiltinModule\b|(?<!typeof\s)(?<![.\w$-])require\b(?!\s*[(.:'"`\w-])|\bspawn(?:Sync)?\s*\(|(?<![.\w])exec(?:Sync|File|FileSync)?\s*\(|\brequire\s*\(\s*(?:[^'")\s]|(['"])[^'"]*\1\s*[^)\s])|\bimport\s*\(|\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(|\bglobalThis\b|\bglobal\s*\[|\bprocess\s*\[|process\.(?:binding|dlopen)|\bworker_threads\b|\bBun\.spawn|\bDeno\.(?:run|Command)|\bvm\./u,
   perl: /\b(?:system|exec|fork|qx|readpipe|syscall|eval)\b|`|\bopen\s*\(?[^;]*["']\s*\||\|\s*["']/u,
   ruby: /\b(?:system|exec|spawn|fork|popen|Open3|Kernel|eval|instance_eval|class_eval|public_send|__send__|exit!)\b|`|%x/u,
   php: /\b(?:system|exec|passthru|shell_exec|proc_open|popen|pcntl_exec|eval|assert|create_function|call_user_func(?:_array)?)\s*\(|`/u,
@@ -684,7 +704,7 @@ const ENV_DUMP = /\bos\.environ\b(?!\s*(?:\.get\s*\(|\[))|\bos\.environb\b|\bpro
 const ENV_READS = [/\bos\.environ\s*\[\s*([^\]]*)\]/gu, /\bos\.environ\.get\s*\(\s*([^),]*)/gu, /\bos\.getenv\s*\(\s*([^),]*)/gu, /\bprocess\.env\s*\[\s*([^\]]*)\]/gu,
   /\bENV\s*\[\s*([^\]]*)\]/gu, /\bENV\.fetch\s*\(\s*([^),]*)/gu, /\$ENV\s*\{\s*([^}]*)\}/gu, /\bENVIRON\s*\[\s*([^\]]*)\]/gu, /\bgetenv\s*\(\s*([^)]*)\)/gu, /\$_ENV\s*\[\s*([^\]]*)\]/gu];
 const LITERAL_KEY = /^\s*(['"])([A-Za-z_]\w*)\1\s*$/u;
-const FILE_SECRET = /(?<![\w)\]])\.env\b(?!\.(?:example|sample|template|dist)\b)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.pem\b|\.p12\b|\.pfx\b|\.npmrc\b|\.netrc\b|\.pypirc\b|\.git-credentials\b|\.pgpass\b|\.aws\/credentials|\.ssh\b|\.docker\/config\.json|\.config\/gh\b|\.credentials\.json/u;
+const FILE_SECRET = /(?<![\w)\]])\.env\b(?!\.(?:example|sample|template|dist)\b)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|\.pem\b|\.p12\b|\.pfx\b|\.jks\b|\.keystore\b|\.npmrc\b|\.netrc\b|\.pypirc\b|\.git-credentials\b|\.pgpass\b|\.aws\/credentials|\.ssh\b|\.docker\/config\.json|\.config\/gh\b|\.credentials\.json/u;
 const INLINE_DELETE = /\b(?:shutil\.rmtree|rmtree|remove_tree|FileUtils\.rm_rf?|os\.removedirs|rmSync|rmdirSync|fs(?:\.promises)?\.(?:rm|rmdir)|promises\.rm|rimraf(?:Sync)?)\s*\(\s*(?:(['"])([^'"]*)\1|([^'"\s)]))/gu;
 
 // What inline code reads from the environment or the disk and what it deletes; null when it only computes.
@@ -703,6 +723,13 @@ function inlineRule(body) {
   }
   return null;
 }
+/** Whether a string names a secret file. */
+export const namesSecretFile = (text) => FILE_SECRET.test(text) || SECRET_NAME.test(`/${text}`);
+/** The credential a script reads from its environment; what it hands on whole to a program it starts is not printed. */
+export const readsCredential = (code, runner) => {
+  const rule = inlineRule(withoutHandedEnvironment(code, runner));
+  return rule === RULE.credential ? rule : null;
+};
 // Code in another language: an environment or secret read, a delete outside the folder, a process call (a forbidden verb
 // first) or, for a language the reader knows, any way to start one.
 function codeBodyRule(body, program = '') {
@@ -1075,6 +1102,9 @@ const PROC_ENVIRON = /\/proc\/[^/\s]+\/environ\b/u;
 function allRules(command, depth = 0, sink = null) {
   if (depth > 8) return [RULE.forbidden];
   const found = [];
+  // A here-doc marker in quotes or in a comment opens nothing: the lines behind it run, so they are read too.
+  const marked = withoutFalseMarkers(command);
+  if (marked !== command) found.push(...allRules(marked, depth + 1, sink));
   const cx = { depth, sink };
   if (PIPED_DOWNLOAD.test(command)) found.push(RULE.download);
   const { text, bodies } = splitHeredocs(command);
@@ -1098,6 +1128,9 @@ function allRules(command, depth = 0, sink = null) {
   if (flags.has('secretvar') || flags.has('indirect')) found.push(RULE.credential);
   if (flags.has('zshexpand') || flags.has('deep')) found.push(RULE.unresolved);
   for (const seg of segments) judgeSegment(seg, cx, found);
+  // `PWD=docs; cd src; rm -rf $PWD/x`: a name that is plain to read has another value than the one meant.
+  const given = segments.flatMap(({ w }) => w.map((word) => /^(PWD|OLDPWD|TMPDIR|USER|LOGNAME|HOSTNAME)\+?=/u.exec(word)?.[1]).filter(Boolean));
+  if (given.length && segments.some(({ w }) => /^(?:rm|find)$/u.test(baseName(w.find((word) => !GROUP.has(word) && !ASSIGN.test(word)))) && w.some((word) => given.some((name) => word.includes(`$${name}`) || word.includes(`\${${name}}`))))) found.push(RULE.expansion);
   for (const [, fed] of text.matchAll(PIPED_TO_AT)) found.push(...allRules(fed.replace(/['"]/gu, ''), depth + 1, sink));
   if (ZSH_RUNS.test(text)) found.push(RULE.unresolved);
   if (PROC_ENVIRON.test(text)) found.push(RULE.credential);
@@ -1118,7 +1151,10 @@ export function invocations(command) {
   const read = (text, depth, startDir) => {
     if (depth > 6) { out.unresolved = true; return; }
     const { text: plain, bodies } = splitHeredocs(text);
-    for (const { feeder, body } of bodies) if (feeder === 'shell') read(body, depth + 1, startDir);
+    for (const { feeder, body } of bodies) {
+      if (feeder === 'shell') read(body, depth + 1, startDir);
+      else if (feeder === 'code' && CODE_WRITES.test(body)) out.unknownWrite = true;
+    }
     let heredoc = 0;
     let dir = startDir;
     const { segments } = tokenize(plain);
@@ -1157,7 +1193,11 @@ export function invocations(command) {
         }
       }
       const codeFlags = codeFlagsOf(prog);
-      if (codeFlags && embeddedBodies(prog, args).some(({ kind, body }) => kind === 'code' && CODE_WRITES.test(body))) out.unknownWrite = true;
+      for (const { kind, body } of embeddedBodies(prog, args)) {
+        if (kind === 'code' && codeFlags && CODE_WRITES.test(body)) out.unknownWrite = true;
+        // What an awk `system()` or a sed `e` runs may be a file this command wrote.
+        if (kind === 'launched' && (out.unknownWrite || out.writes.length)) out.unresolved = true;
+      }
       if (seg.here && INTERPRETERS.test(prog) && CODE_WRITES.test(seg.here.text)) out.unknownWrite = true;
       if ((prog === 'sed' || prog === 'perl' || prog === 'ed') && args.some((word) => IN_PLACE.test(word))) out.unknownWrite = true;
       // zsh's echo reads backslash escapes and bash's does with -e, so an echo is judged as written and as decoded.
@@ -1268,7 +1308,7 @@ const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'ls', 'wc', 'gre
   'cmp', 'comm', 'sed', 'awk', 'jq', 'yq', 'sort', 'uniq', 'cut', 'tr', 'nl', 'column', 'echo', 'printf', 'date', 'pwd', 'which', 'whereis', 'type',
   'true', 'false', 'test', '[', '[[', 'basename', 'dirname', 'realpath', 'readlink', 'du', 'df', 'tree', 'id', 'whoami', 'uname', 'hostname', 'sleep',
   'seq', 'md5', 'md5sum', 'shasum', 'sha256sum', 'cd', 'for', 'in', 'case', 'export', 'local', 'declare', 'unset', 'shift', 'return', 'break',
-  'continue', 'exit', 'set', 'wait', 'read', ':', 'git']);
+  'continue', 'exit', 'set', 'wait', 'read', ':', 'git', 'sysctl']);
 const GIT_READS = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'grep', 'blame', 'describe', 'shortlog', 'branch', 'remote', 'cat-file', 'ls-tree']);
 const WRITE_REDIRECT = />>?(?!\s*(?:&|\/dev\/(?:null|stdout|stderr|tty)\b))/u;
 function canWrite(command) {
@@ -1279,9 +1319,11 @@ function canWrite(command) {
     if (program === 'find') return args.some((word) => /^-(?:delete|exec|execdir|ok|okdir|fprint\w*|fls)$/u.test(word));
     if (program === 'sed') return args.some((word) => /^-[a-zA-Z]*i/u.test(word) || word.startsWith('--in-place'));
     if (program === 'git') return !GIT_READS.has(gitSub(words).sub);
+    if (program === 'sysctl') return args.some((word) => /^-\w*[wfp]/u.test(word) || word.includes('='));
     return false;
   });
 }
+export { canWrite };
 
 const WIPERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'mv', 'chmod', 'chown', 'truncate']);
 const DEVICES = /^\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)$/u;
@@ -1296,9 +1338,7 @@ const expandHome = (word, home) => {
 const PATTERN_FIRST = new Set(['jq', 'yq', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'awk', 'gawk', 'mawk', 'nawk', 'sed']);
 // File names a glob in the last path part could reach; a dot file is matched only by a pattern that starts with a dot.
 const SECRET_SAMPLES = ['.env', '.env.local', '.env.production', '.envrc', 'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa', 'server.pem', 'server.key', 'cert.p12', 'cert.pfx', '.npmrc', '.netrc', '.pypirc', '.git-credentials', '.pgpass', 'credentials'];
-function globHitsSecret(path) {
-  const name = path.split('/').at(-1);
-  if (!/[*?[]/u.test(name) || !name.replace(/[*?[\]]/gu, '')) return false;
+function globPattern(name) {
   let source = '';
   for (let at = 0; at < name.length; at += 1) {
     const c = name[at];
@@ -1306,9 +1346,41 @@ function globHitsSecret(path) {
     else if (c === '?') source += '[^/]';
     else if (c === '[') { const close = name.indexOf(']', at + 1); if (close === -1) source += '\\['; else { source += name.slice(at, close + 1); at = close; } } else source += c.replace(/[.+^${}()|\\\]]/gu, '\\$&');
   }
-  let pattern;
-  try { pattern = new RegExp(`^${source}$`, 'u'); } catch { return false; }
-  return SECRET_SAMPLES.some((sample) => pattern.test(sample) && (!sample.startsWith('.') || name.startsWith('.') || name.startsWith('[.]')));
+  try { return new RegExp(`^${source}$`, 'u'); } catch { return null; }
+}
+const globMatches = (glob, name, dots = false) => (dots || !name.startsWith('.') || glob.startsWith('.') || glob.startsWith('[.]')) && globPattern(glob)?.test(name) === true;
+function globHitsSecret(path) {
+  const name = path.split('/').at(-1);
+  if (!/[*?[]/u.test(name) || !name.replace(/[*?[\]]/gu, '')) return false;
+  return SECRET_SAMPLES.some((sample) => globMatches(name, sample));
+}
+// Ways to let `*` match a dot file too: `dotglob`, zsh's `globdots`, `set -4` and `*(D)`.
+const DOT_GLOBS = /dot_?glob|glob_?dots|\bset\s+-\w*4|\([^()\s]*D/iu;
+const HOME_SECRETS = ['.config/gh/hosts.yml', '.ssh/id_rsa', '.ssh/id_ed25519', '.aws/credentials', '.docker/config.json', '.kube/config', '.gnupg/private-keys-v1.d'];
+const LISTS_ONLY = new Set(['ls', 'echo', 'printf']);
+// Whether a glob takes in a secret file: one that is there now, one a glob folder of the home leads to
+// (`~/.config/*/hosts.yml`), or, where `*` matches dot files, any name of that kind.
+function globTakesSecret(command, cwd, { secret, home }) {
+  if (!/[*?[]/u.test(command)) return false;
+  const dots = DOT_GLOBS.test(command);
+  return tokenize(command).segments.some(({ w }) => {
+    const at = w.findIndex((word) => !KEYWORDS.has(word) && !ASSIGN.test(word));
+    if (at === -1 || LISTS_ONLY.has(baseName(w[at]))) return false;
+    return w.slice(at + 1).filter((word) => /[*?[]/u.test(word) && !word.startsWith('-')).some((word) => {
+      const path = resolve(cwd, expandHome(word, home));
+      const glob = path.split('/').at(-1);
+      if (dots && SECRET_SAMPLES.some((sample) => globMatches(glob, sample, true))) return true;
+      const folder = dirname(path);
+      if (/[*?[]/u.test(folder)) {
+        const parts = relative(home, path).split('/');
+        return parts[0] !== '..' && HOME_SECRETS.some((known) => {
+          const names = known.split('/');
+          return names.length >= parts.length && parts.every((part, index) => globMatches(part, names[index], dots));
+        });
+      }
+      try { return readdirSync(folder).some((name) => globMatches(glob, name, dots) && secret(join(folder, name))); } catch { return false; }
+    });
+  });
 }
 const REDIRECT_TARGET = /(?:^|[^<>\w&])\d*(?:>>?|<(?!<)|&>)\s*([^\s;&|<>()]+)/gu;
 
@@ -1385,7 +1457,7 @@ const wordHitsSecret = (word) => braceVariants(word).some((variant) => {
 });
 function pathRule(command, cwd, { secret, writable, protectedPath, contained, home }) {
   const { words, reads, deletes } = pathWords(command, cwd, home);
-  if ([...words, ...reads].some((path) => secret(path) || globHitsSecret(path))) return RULE.secret;
+  if ([...words, ...reads].some((path) => secret(path) || globHitsSecret(path)) || globTakesSecret(command, cwd, { secret, home })) return RULE.secret;
   for (const seg of tokenize(command).segments) {
     const prog = baseName(seg.w[0] ?? '');
     if (prog === 'echo' || prog === 'printf') continue;
@@ -1415,8 +1487,21 @@ export function deniedByPaths(command, cwd, options) {
   allRules(String(command), 0, bodies);
   const home = options.home ?? homedir();
   for (const text of [command, ...bodies]) {
-    const rule = pathRule(text, cwd, { ...options, home });
+    const rule = pathRule(text, cwd, { ...options, home }) ?? movedRule(text, cwd, { ...options, home });
     if (rule) return rule;
+  }
+  return null;
+}
+// A step that writes is read from every folder its `cd`s may have left the shell in: behind `cd build; make; cd ..`
+// that is the parent of the workspace when `build` was never made.
+function movedRule(command, cwd, options) {
+  if (!canWrite(command)) return null;
+  for (const { text, folders, moves } of placesOf(command, cwd, { home: options.home, changes: canWrite }) ?? []) {
+    for (const folder of folders) {
+      if (!moves && !canWrite(text)) continue;
+      const rule = options.writable(folder) || options.scratch?.(folder) ? !moves && pathRule(text, folder, options) : RULE.outside;
+      if (rule) return rule;
+    }
   }
   return null;
 }

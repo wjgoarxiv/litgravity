@@ -756,8 +756,8 @@
         "sha256": "9abfa4e5e541491d61678019097d6ae9305f108b140febd03cfaca74fd1f067d"
       },
       "files": 9,
-      "bytes": 96803,
-      "sha256": "9890510b37fdaaac28b1f6edabed6af1323b8c988dcd84e9a11d03c060416f57"
+      "bytes": 96999,
+      "sha256": "c17eb10b513446347764136d0fd34ee7d481caa2787d8a24fe1300265f6db44e"
     },
     "structural-search": {
       "skillMd": {
@@ -870,6 +870,8 @@
     "plugin/hooks/lib/invite.mjs",
     "plugin/hooks/lib/lanes.mjs",
     "plugin/hooks/lib/liveness.mjs",
+    "plugin/hooks/lib/named-reads.mjs",
+    "plugin/hooks/lib/plain-forms.mjs",
     "plugin/hooks/lib/policy.mjs",
     "plugin/hooks/lib/project-state.mjs",
     "plugin/hooks/lib/prose.mjs",
@@ -896,6 +898,7 @@
     "plugin/hooks/lib/shown.mjs",
     "plugin/hooks/lib/skill-cores.mjs",
     "plugin/hooks/lib/skill-plan.mjs",
+    "plugin/hooks/lib/started-commands.mjs",
     "plugin/hooks/lib/steps.mjs",
     "plugin/hooks/lib/suggest.mjs",
     "plugin/hooks/lib/transcript.mjs",

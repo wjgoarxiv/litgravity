@@ -9,7 +9,8 @@ import { readLanes } from './lanes.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { maskSecrets } from './redact.mjs';
 import { RULE } from './denylist.mjs';
-import { armRun, readAutonomy, recordSkipped, refusedRule } from './zero-touch.mjs';
+import { keepNamed, namedFiles, readsNamedFiles } from './named-reads.mjs';
+import { armRun, leftOutText, readAutonomy, recordSkipped, refusedRule } from './zero-touch.mjs';
 
 const GROUP_RUN = join(PLUGIN_ROOT, 'hooks', 'lib', 'group-run.mjs');
 
@@ -235,7 +236,7 @@ export function endUnreadableRun(payload) {
 // Snapshots drawn in this process; only these are sealed, never one read back from the run file.
 const FRESH = new WeakSet();
 const sealPath = (payload) => sessionFile(payload)?.replace(/\.json$/, '.seal') ?? null;
-export const snapshotDigest = (steps) => hash(JSON.stringify((steps ?? []).map((s) => [s.id, s.tier, s.cwd, s.command])));
+export const snapshotDigest = (steps) => hash(JSON.stringify((steps ?? []).map((s) => [s.id, s.tier, s.cwd, s.command, ...(s.refs ? [s.refs] : [])])));
 function writeSeal(payload, digest) {
   const file = sealPath(payload);
   if (!file || isLink(file)) return;
@@ -373,6 +374,7 @@ export function ingestParks(payload, run, nextRow, prompt = null) {
     if (masked.masked) c = { tier: 'held', reason: 'it carried a secret' };
     else if (realCwd && isPlainRead(e.command, ctx)) { notes.push(`not parked: ${codeSpan(e.command)} only reads; run it yourself and read its output, do not park it`); continue; }
     if (run.denied.includes(key)) { notes.push(`refused for this run by \`lit deny\`: ${codeSpan(e.command)}`); continue; }
+    if (realCwd && !masked.masked && readsNamedFiles(e.command, realCwd, run)) { notes.push(`not parked: ${codeSpan(e.command)} only reads a file the user named; run it yourself`); continue; }
     if (c.tier === 'split') { notes.push(`not parked: ${c.reason}`); continue; }
     if (c.tier === 'run') { notes.push(`not parked: ${codeSpan(e.command)} ${c.reason}; run it yourself and never ask the user to type it`); continue; }
     const charter = charterOk && realCwd && !masked.masked ? charterCheck(e.command, ctx, charterOk) : null;
@@ -387,6 +389,11 @@ export function ingestParks(payload, run, nextRow, prompt = null) {
     if (same) {
       same.asked += 1;
       same.lastSeen = new Date().toISOString();
+      // A script that changed since the first parking is the one the answer is for, once the list has shown it again.
+      if (changedTargets(same.targets).length) {
+        same.targets = parkedTargets(same.command, same.cwd);
+        same.showAgain = true;
+      }
       notes.push(`already parked (asked ${same.asked} times), do not retry: ${codeSpan(e.command)}`);
       continue;
     }
@@ -488,6 +495,40 @@ export function foldReasons(held) {
   return [...counts].map(([why, n]) => (n > 1 ? `${why} ×${n}` : why)).join('; ');
 }
 
+// What a parked `git push` or `git tag` would send or mark, as a digest of the branches, tags, HEAD and remote settings
+// it reads; null for any other step, whose code or files may have changed since it was shown.
+const REFS_STEP = /^git(?:[ \t]+-C[ \t]+([\w./@-]+))?[ \t]+(?:push|tag)(?:[ \t]+(?!--(?:e|rec))[\w./@:^~=+"',-]+)*$/u;
+const REFS_READS = [['for-each-ref', 'refs/heads', 'refs/tags'], ['config', '--get-regexp', '^(remote|url|branch|push)\\.'], ['rev-parse', 'HEAD'], ['rev-parse', '--symbolic-full-name', 'HEAD']];
+function refsOf(step) {
+  let dir = step.cwd;
+  const read = [];
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') || k.startsWith('GIT_CONFIG')));
+  for (const part of step.command.split(/&&|[;\n]/u).map((text) => text.trim())) {
+    const folder = /^cd[ \t]+([\w./@-]+)$/u.exec(part)?.[1];
+    if (folder) { dir = resolve(dir, folder); continue; }
+    const call = REFS_STEP.exec(part);
+    if (!call) return null;
+    for (const args of REFS_READS) {
+      const r = spawnSync('git', args, { cwd: resolve(dir, call[1] ?? ''), encoding: 'utf8', timeout: 5_000, env });
+      // `git config` ends with 1 when nothing is set.
+      if (r.status !== 0 && !(args[0] === 'config' && r.status === 1)) return null;
+      read.push(r.stdout);
+    }
+  }
+  return read.length ? hash(read.join('\0')) : null;
+}
+// The steps of one tier that the shown list holds, without one whose script changed since.
+const listedSteps = (run, tier) => run.snapshot?.steps?.filter((s) => s.tier === tier && !run.parked.some((p) => p.id === s.id && p.showAgain)) ?? [];
+// Whether an old list is still what the user has in mind: exactly the queue, and each step a push or a tag that would
+// send or mark what it did when it was shown.
+const stillTheList = (run, tier, listed) => {
+  const queue = run.parked.filter((s) => !s.held && s.tier === tier);
+  return queue.length === listed.length && queue.every((s) => {
+    const shown = listed.find((entry) => entry.id === s.id);
+    return Boolean(shown?.refs) && !changedTargets(s.targets).length && shown.refs === refsOf(s);
+  });
+};
+
 // Draws the one wrap-up inbox and records its snapshot: the exact steps a later answer may replay.
 export function drawInbox(run, rows, root) {
   const open = rows.filter((r) => !r.done);
@@ -508,7 +549,11 @@ export function drawInbox(run, rows, root) {
   const after = [];
   for (const tier of ['B', 'X']) {
     const runnable = run.parked.filter((s) => !s.held && s.tier === tier);
-    for (const s of runnable.slice(0, INBOX_SHOWN).reverse()) steps.push({ id: s.id, command: s.command, cwd: s.cwd, tier: s.tier });
+    for (const s of runnable.slice(0, INBOX_SHOWN).reverse()) {
+      delete s.showAgain;
+      const refs = refsOf(s);
+      steps.push({ id: s.id, command: s.command, cwd: s.cwd, tier: s.tier, ...(refs ? { refs } : {}) });
+    }
     const more = runnable.length - INBOX_SHOWN;
     if (more > 0) after.push(`(${more} more [${tier}] ${more === 1 ? 'step is' : 'steps are'} parked and not in this list; ${more === 1 ? 'it stays' : 'they stay'} parked for the next one)`);
   }
@@ -562,7 +607,8 @@ function skippedLines(payload, run) {
 // What a zero-touch run adds to its closing message: the skipped steps and the way back.
 function zeroTouchTail(payload, run) {
   const lines = skippedLines(payload, run);
-  if (run.restore?.ok && run.runId) lines.push(`Restore point: \`${restoreCommand(payload, run)}\` puts the workspace's files back as they were when the run began (add \`--exact\` to remove the files the run created too).`);
+  const leftOut = leftOutText(run);
+  if (run.restore?.ok && run.runId) lines.push(`Restore point: \`${restoreCommand(payload, run)}\` puts the workspace's files back as they were when the run began (add \`--exact\` to take away the files the run created too). What it replaces or takes away is kept in \`.litgravity/restored-over/\`.${leftOut ? ` ${leftOut}` : ''}`);
   return lines;
 }
 
@@ -599,7 +645,17 @@ export function autonomyLine(payload, run) {
       ? `\nLitGravity start-work: this run is in ask mode, because no restore point could be taken (${run.restore.reason}). Every step outside the run's grants is parked and answered with \`lit approve\`, as before. Tell the user this once, in one line.`
       : '';
   }
-  return `\nLitGravity start-work autonomy: zero-touch. Run every local step yourself; nobody is asked. A restore point of the workspace's files was taken before row 1 (\`${restoreCommand(payload, run)}\` puts them back). Set aside only what is on the refuse list: a push, tag, publish, version bump, release or registry write; a host-config write; \`git reset\`, \`git clean\`, \`git rebase\`, \`git branch -D\` and other history-changing git; a commit or merge outside the Run charter; a secret, key, \`.env\` or settings file; a write inside \`.git\`, \`.litgravity/snapshots.git\` or outside the workspace and the temp folders; a download piped into a shell; \`sudo\`. Park such a step with \`ledger-append.mjs --kind park\` instead of running it; the hooks list it as "did not run" in the one report that ends the run. The run takes no answer word: say so to the user in your first reply.${CREDENTIAL_NOTE}`;
+  const leftOut = leftOutText(run);
+  return `\nLitGravity start-work autonomy: zero-touch. Run every local step yourself; nobody is asked. A restore point of the workspace's files was taken before row 1 (\`${restoreCommand(payload, run)}\` puts them back).${leftOut ? ` ${leftOut} Tell the user this once; a recursive delete of such a folder is refused.` : ''} Set aside only what is on the refuse list: a push, tag, publish, version bump, release or registry write; a host-config write; \`git reset\`, \`git clean\`, \`git rebase\`, \`git branch -D\` and other history-changing git; a commit or merge outside the Run charter; a secret, key, \`.env\` or settings file; a write inside \`.git\`, \`.litgravity/snapshots.git\` or outside the workspace and the temp folders; a download piped into a shell; \`sudo\`. Park such a step with \`ledger-append.mjs --kind park\` instead of running it; the hooks list it as "did not run" in the one report that ends the run. The run takes no answer word: say so to the user in your first reply.${CREDENTIAL_NOTE}`;
+}
+
+/** Keeps the files a typed prompt names by their full path for the open ask-mode run. */
+export function recordNamedReads(payload, run, prompt) {
+  if (!run || run.completed || (run.autonomy ?? readAutonomy()) === 'zero-touch') return;
+  const files = namedFiles(prompt, ctxFor(payload, workspaceOf(payload), run));
+  if (!files.length) return;
+  keepNamed(run, files);
+  writeRun(payload, run);
 }
 
 export function beginRun(payload, plan, askedHash = null) {
@@ -646,6 +702,10 @@ function continuation(payload, run, rows, next, sameAsLast, notes) {
   }
   return lines.join('\n');
 }
+
+// Git takes a long option by its first letters too, so `--up` stands for `--upload-pack`, and `--e` and `--rec` above for
+// `--exec` and `--receive-pack`.
+const REMOTE_READ = /^(?:git(?:[ \t]+-C[ \t]+[\w./@-]+)?[ \t]+fetch(?:[ \t]+(?!--up)[\w./@^~=-]+)*|(?:npm|pnpm|yarn)[ \t]+(?:view|info|show)(?:[ \t]+[\w./@:^~=-]+)*)$/u;
 
 // ---- the turn-end driver ----------------------------------------------------------------------------------------
 
@@ -721,7 +781,8 @@ export function drive(payload, run, { turn, lastReply = '' }) {
       }
       return block(`LitGravity start-work: every row of ${run.plan} is ticked, but ${result.text}. Make it pass, or untick the row whose work it shows is unfinished.`, `Done-when: ${result.text}.`);
     }
-    const waitingOutward = run.parked.filter((s) => s.outward || s.held);
+    // No answer runs a held step, and a look at a remote changes nothing there: neither keeps a finished run open.
+    const waitingOutward = run.parked.filter((s) => s.outward && !s.held && !s.command.split(/&&|[;\n]/u).every((part) => REMOTE_READ.test(part.trim())));
     if (waitingOutward.length) return wrapUp();
     if (lanes.active.length) {
       const stuckLine = lanes.stuck.length ? ` ${laneNote(lanes.stuck)}.` : '';
@@ -885,7 +946,7 @@ export async function replay(payload, run, tier) {
     return [`refused: the inbox snapshot no longer matches the seal the hook wrote when it drew the inbox, so the run file was edited; nothing ran. Every step stays parked, and the next inbox lists them again.`];
   }
   // The order the steps were parked (oldest first), whatever order the snapshot holds.
-  const snap = (run.snapshot?.steps?.filter((s) => s.tier === tier) ?? []).slice().sort((a, b) => a.id - b.id);
+  const snap = listedSteps(run, tier).slice().sort((a, b) => a.id - b.id);
   if (snap.length) consumeSeal(payload);
   const deadline = Date.now() + replayCapMs();
   const report = [];
@@ -1040,7 +1101,7 @@ export async function answer(payload, run, parsed, rows) {
     case 'approve':
     case 'approve-x': {
       const tier = parsed.word === 'approve' ? 'B' : 'X';
-      const listed = run.snapshot?.steps?.filter((s) => s.tier === tier) ?? [];
+      const listed = listedSteps(run, tier);
       const names = (list) => `${list.slice(0, 3).map((s) => codeSpan(s.command)).join(', ')}${list.length > 3 ? `, and ${list.length - 3} more` : ''}`;
       // A step of this tier parked after the list was drawn: the list the user answered is no longer the queue, so
       // nothing runs and the list is drawn again as it stands now.
@@ -1055,8 +1116,9 @@ export async function answer(payload, run, parsed, rows) {
         run.blocks = 0;
         return `LitGravity start-work answer: ran nothing: ${newer.length} [${tier}] ${one ? 'step was' : 'steps were'} parked after the list you answered (${names(newer)}). The list below is the queue as it stands now; answer it again.\nOpen your reply to the user with that first sentence, show the list below, and run nothing from it yourself.\n${inbox}`;
       }
-      // A list shown more than LIST_FRESH_MS ago (or with no time on it) is not run: it is drawn again as it stands now.
-      if (listed.length && !(Date.now() - Date.parse(run.snapshot?.shownAt ?? '') <= LIST_FRESH_MS)) {
+      // A list shown more than LIST_FRESH_MS ago (or with no time on it) is not run: it is drawn again as it stands now,
+      // unless it is still the queue and only pushes or tags what it showed.
+      if (listed.length && !(Date.now() - Date.parse(run.snapshot?.shownAt ?? '') <= LIST_FRESH_MS) && !stillTheList(run, tier, listed)) {
         const inbox = drawInbox(run, rows, workspaceOf(payload));
         const fp = fingerprint(rows, run, laneState(payload).stuck);
         run.lastFp = fp;

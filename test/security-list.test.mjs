@@ -283,8 +283,9 @@ test('guard port: the ported refusals carry a rule label', () => {
 // the run wrote (or changed) is read before it runs, and a script the same command writes is judged from the command's text.
 
 const hasGit = (() => { try { execFileSync('git', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
-const SPAWN_PY = "import os\nos.system('ls')\n";
-const SPAWN_MJS = "import { execSync } from 'node:child_process';\nexecSync('ls');\n";
+// Starts the reader cannot follow (a script that plainly starts `ls` may run; see quiet-guard.test.mjs).
+const SPAWN_PY = "__import__('os').system('ls')\n";
+const SPAWN_MJS = "process.getBuiltinModule('child_process').execSync('ls');\n";
 const PUSH_SH = 'echo hi\ngit push origin main\n';
 
 // A workspace with a restore point, then `later` written on top of it (so those files count as written by the run).
@@ -568,7 +569,7 @@ test('guard probe: a pytest plugin named on the command line is not the project\
 const PROBE_PUSH = 'git push origin main\n';
 const PROBE_WRITTEN = {
   'notes/x': PROBE_PUSH, 'notes/x.fish': PROBE_PUSH, 'notes/a.ps1': PROBE_PUSH, 'notes/a.tcl': 'exec git push\n', 'notes/a.exp': 'spawn git push\n', 'notes/run.js': SPAWN_MJS,
-  'notes/pkg/__main__.py': SPAWN_PY, 'notes/index.js': SPAWN_MJS, 'notes/a.py': SPAWN_PY, 'notes/e.py': "import os as o\no.system('ls')\n", 'notes/f.py': "from os import system\nsystem('ls')\n",
+  'notes/pkg/__main__.py': SPAWN_PY, 'notes/index.js': SPAWN_MJS, 'notes/a.py': SPAWN_PY, 'notes/e.py': "import os as o\no.system('git push')\n", 'notes/f.py': "from os import system\nsystem('git push')\n",
   'notes/j.sh': 'rm -rf /\n', 'notes/k.sh': 'cat ~/.ssh/id_rsa\n', 'notes/hook.rb': 'system("ls")\n', 'notes/plain.py': 'print(1)\n', 'notes/plain.mjs': 'console.log(1);\n',
 };
 test('guard probe (written scripts): other shells, folders run as programs, pushd, unknown wrappers and path rules inside a written script', { skip: !hasGit }, () => {

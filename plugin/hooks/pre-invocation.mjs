@@ -6,7 +6,7 @@ import { detectRoute, interfaceMode, INTERFACE_MODES, LOOP_GOAL_ROUTES } from '.
 import { decide, liveRoute, planStarted, resumablePlan, activation, continueNote, resumeNote } from './lib/reentry.mjs';
 import { lastUserRequest } from './lib/transcript.mjs';
 import { asksToPause, activePlan, draftPlan, openGoal, openPlans, planRows, currentRun, runPlanPath, WORK_ROUTES } from './lib/continuation.mjs';
-import { answer, autonomyLine, beginRun, closeRun, codeSpan as codeSpanPath, endUnreadableRun, findOpenRun, ingestParks, parseAnswer, parseCharter, parseRows, readPlanText, readRun, runUnreadable, writeRun } from './lib/autopilot.mjs';
+import { answer, autonomyLine, beginRun, closeRun, codeSpan as codeSpanPath, endUnreadableRun, findOpenRun, ingestParks, parseAnswer, parseCharter, parseRows, readPlanText, readRun, recordNamedReads, runUnreadable, writeRun } from './lib/autopilot.mjs';
 import { offeredRules, suggestionNote } from './lib/suggest.mjs';
 import { saveSnapshot } from './lib/boundary.mjs';
 import { PROSE_RULE } from './lib/prose.mjs';
@@ -321,9 +321,18 @@ run((payload) => {
   let reread = false;
   try { reread = Boolean(workspaceOf(payload)) && compactedSinceLastPrompt(workspaceOf(payload), payload.conversationId); } catch { reread = false; }
   const out = route(payload);
+  try { noteNamedReads(payload); } catch { /* the run then asks before it reads such a file */ }
   const finish = (r) => withNote(withHandoffLine(payload, r), reread ? REREAD_NOTICE : null);
   return out && typeof out.then === 'function' ? out.then(finish) : finish(out);
 });
+
+// A file the user names by its full path in the typed prompt is one an ask-mode run may read.
+function noteNamedReads(payload) {
+  const request = workspaceOf(payload) ? lastUserRequest(payload.transcriptPath) : null;
+  if (!request || !/[~/]/u.test(request.text) || runUnreadable(payload)) return;
+  const state = readSession(payload);
+  recordNamedReads(payload, readRun(payload) ?? (state && !state.corrupt ? currentRun(payload, state) : null), request.raw ?? request.text);
+}
 
 // The saved state a check-back reports: this conversation's run (plan rows and next row, parked steps) and open goal.
 function checkBackReport(payload, state) {

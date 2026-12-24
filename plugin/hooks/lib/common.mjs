@@ -94,7 +94,7 @@ const realOrResolved = (p) => {
 
 const within = (base, target) => {
   const rel = relative(base, target);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (!/^\.\.(?:[\\/]|$)/u.test(rel) && !isAbsolute(rel));
 };
 
 // True when `dir` is the plugin's own install folder or lies inside it: the running plugin root, the user-scope copy

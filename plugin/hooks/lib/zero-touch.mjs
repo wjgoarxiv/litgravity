@@ -6,8 +6,10 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import { inflateSync } from 'node:zlib';
 import { workspaceOf, safeId } from './common.mjs';
 import { litgravityData } from './extensions.mjs';
-import { LANGUAGE, RULE, SAFE_MODULES, commitsIn, deniedByPaths, deniedByText, invocations, scriptTextRule } from './denylist.mjs';
+import { LANGUAGE, RULE, SAFE_MODULES, canWrite, commitsIn, deniedByPaths, deniedByText, invocations, loadsCode, namesSecretFile, readsCredential, scriptTextRule, verbIn } from './denylist.mjs';
+import { inMadeFolder, plainForms } from './plain-forms.mjs';
 import { SNAPSHOT_STORE, takeSnapshot } from './run-snapshot.mjs';
+import { newStep, startedCommands } from './started-commands.mjs';
 import { charterCheck, protectedReason, realTarget } from './steps.mjs';
 import { maskSecrets } from './redact.mjs';
 
@@ -63,10 +65,22 @@ export function armRun(payload, run, { userInvoked = true, env = process.env, ta
   return run;
 }
 
+// The folders of a workspace over the restore point's limits that it does not hold, and those where only the files over
+// 5 MB are missing.
+const leftOutFolders = (run) => [...new Set([...(run?.restore?.leftOut ?? []), ...(run?.restore?.largeIn ?? [])])];
+const LEFT_OUT_NAMED = 5;
+/** What the restore point leaves out, for the start note and the end report; '' when it holds the whole workspace. */
+export function leftOutText(run) {
+  const folders = leftOutFolders(run);
+  if (!folders.length) return '';
+  const named = folders.slice(0, LEFT_OUT_NAMED).map((folder) => `${run.restore.leftOut?.includes(folder) ? '' : 'files over 5 MB in '}\`${(folder || 'the workspace folder').replace(/[`\p{Cc}]/gu, '?')}\``).join(', ');
+  return `The restore point leaves out ${named}${folders.length > LEFT_OUT_NAMED ? ` and ${folders.length - LEFT_OUT_NAMED} more (named in the run file)` : ''}: a change or a delete in there cannot be undone.`;
+}
+
 const GIT_OR_STATE = /^inside \.git$|run state/u;
 const withinRoot = (root, path) => {
   const rel = relative(root, path);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (!/^\.\.(?:\/|$)/u.test(rel) && !isAbsolute(rel));
 };
 const realOf = (path) => realTarget('/', path).real ?? resolve(path);
 
@@ -185,7 +199,7 @@ function changedSinceStart(root, given, run) {
   let path = given;
   try { path = realpathSync.native(given); root = realpathSync.native(root); } catch { /* a path that is not there yet is compared as given */ }
   const rel = relative(root, path);
-  if (rel.startsWith('..') || isAbsolute(rel)) return !SYSTEM_PATH.test(path) && !storedBeforeRun(path, root, run);
+  if (!withinRoot(root, path)) return !SYSTEM_PATH.test(path) && !storedBeforeRun(path, root, run);
   if (rel.split('/').some((part) => SKIPPED_FOLDERS.has(part))) return false;
   const ref = run?.restore?.ok ? run.restore.ref : null;
   if (!ref) return !storedBeforeRun(path, root, run);
@@ -193,7 +207,7 @@ function changedSinceStart(root, given, run) {
   try {
     const listed = execFileSync('git', ['--git-dir', join(root, SNAPSHOT_STORE), 'ls-tree', ref, '--', rel], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const blob = /^\d+ blob ([0-9a-f]+)\t/u.exec(listed)?.[1];
-    if (!blob) return !storedBeforeRun(path, root, run);
+    if (!blob) return !(leftOutFolders(run).some((folder) => withinRoot(join(root, folder), path)) && statSync(path).ctimeMs < run.startedAt) && !storedBeforeRun(path, root, run);
     return execFileSync('git', ['hash-object', '--no-filters', '--', path], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== blob;
   } catch {
     return true;
@@ -220,8 +234,14 @@ const languageOfFile = (path, text, fallback) => {
 };
 const labelled = (rule) => (rule === RULE.launch ? RULE.written : rule);
 
-// The files one run (a program the command starts) takes as its script, with the language that reads each.
-function scriptFiles(run) {
+// pytest runs a file it is handed; one that is not named as a test is read like any script.
+const pytestFiles = (args, isTest) => args.map((word) => word.split('::')[0]).filter((word) => /\.py$/u.test(word) && !word.startsWith('-') && !isTest(word, /(?:^|\/)(?:test_\w+|\w+_test)\.py$/u))
+  .map((file) => ({ file, language: 'python3' }));
+
+// The files one run (a program the command starts) takes as its script, with the language that reads each. `inside` says
+// whether a file is one of the workspace.
+function scriptFiles(run, inside) {
+  const isTest = (word, named) => named.test(word) && inside(word);
   const { prog, args, assigns } = run;
   const files = [];
   const shellLike = /^(?:(?:ba|z|da|k|fi|a)?sh|csh|tcsh|mksh|pwsh|powershell|fish|tclsh|expect)$/u.test(prog);
@@ -245,10 +265,14 @@ function scriptFiles(run) {
       : language === 'python3' ? args.includes('-c')
         : language === 'node' ? args.some((word) => ['-e', '-p', '--eval', '--print', '--check'].includes(word)) || (prog.startsWith('node') && args.includes('-c'))
           : args.some((word) => ['-e', '-E', '-r'].includes(word));
-    if (inline) return { files, unresolved };
-    const operands = args.filter((word) => !word.startsWith('-'));
+    // `bash -n` only reads the script for its syntax.
+    if (inline || (shellLike && args[0] === '-n' && !args.slice(1).some((word) => /^[-+]/u.test(word)))) return { files, unresolved };
+    let operands = args.filter((word) => !word.startsWith('-'));
+    // `node --test x.test.mjs` runs what `npm test` runs, which no rule stops.
+    if (language === 'node' && prog.startsWith('node') && args.includes('--test')) operands = operands.filter((word) => !isTest(word, /[.-](?:test|spec)\.[cm]?[jt]s$/u));
     if (language === 'python3' && args.includes('-m')) {
       const module = args[args.indexOf('-m') + 1] ?? '';
+      if (module === 'pytest') return { files: pytestFiles(args.slice(args.indexOf('-m') + 2), isTest), unresolved };
       if (!module || SAFE_MODULES.has(module)) return { files, unresolved };
       const path = module.replaceAll('.', '/');
       const roots = ['.', ...assigns.filter((word) => /^PYTHONPATH=/u.test(word)).flatMap((word) => word.slice(11).split(':')).filter(Boolean)];
@@ -271,6 +295,7 @@ function scriptFiles(run) {
     }
     return { files, unresolved };
   }
+  if (/^py\.?test$/u.test(prog)) return { files: pytestFiles(args, isTest), unresolved };
   if (run.exe.includes('/') && !SYSTEM_PATH.test(run.exe) && !/node_modules\/\.bin\//u.test(run.exe)) files.push({ file: run.exe, language: null });
   return { files, unresolved };
 }
@@ -288,11 +313,30 @@ function packageScripts(args, scripts) {
   return scripts && Object.hasOwn(scripts, sub) ? named(sub) : [];
 }
 
-function writtenRule(command, cwd, ctx, roots, pathOpts = null) {
+// The rule a script this run wrote breaks, or null. JavaScript and Python may start programs: each goes to `judge.starts`,
+// to be judged as if it had been typed in the folder the script runs in. A script whose starts cannot all be read stays
+// refused, as do the other languages.
+function scriptRule(text, language, { path, folder, judge, changed }) {
+  const rule = scriptTextRule(text, language);
+  if (!rule) return null;
+  if (!folder || !/^(?:node|python3)$/u.test(language)) return labelled(rule);
+  const found = startedCommands(text, language, { file: path, cwd: folder, loads: loadsCode, secret: namesSecretFile });
+  if (!found) return labelled(rule);
+  const printed = readsCredential(text, language);
+  if (printed) return printed;
+  judge.starts.push(...found.map((command) => ({ command, cwd: folder, changed })));
+  return null;
+}
+
+// `judge` holds the path options of the refuse list, the list `starts` for programs that scripts start, and, for such a
+// program, `started`, with `changed` when the command that led to it may have changed files before.
+function writtenRule(command, cwd, ctx, roots, judge) {
   const root = roots[0] ?? ctx.workspace;
   const info = invocations(command);
   if (info.unresolved) return RULE.unresolved;
   const written = (path) => changedSinceStart(root, path, ctx.run);
+  const wroteBefore = (run) => judge.changed || info.unknownWrite || info.writes.some((entry) => entry.at < run.at)
+    || info.runs.some(({ prog, args, at }) => at < run.at && (UNPACKS.test(prog) || (prog === 'git' && !args.some((word) => GIT_LOOKS.test(word)))));
   for (const run of info.runs) {
     const folder = run.dir === null ? null : resolve(cwd, run.dir);
     const place = (file) => (isAbsolute(file) ? file : folder ? resolve(folder, file) : null);
@@ -309,7 +353,7 @@ function writtenRule(command, cwd, ctx, roots, pathOpts = null) {
       }
       if (run.prog !== 'bun') continue;
     }
-    const found = scriptFiles(run);
+    const found = scriptFiles(run, (file) => { const path = place(file); return path !== null && roots.some((at) => withinRoot(at, realOf(path))); });
     if (found.unresolved) return RULE.unresolved;
     // make reads the first of its default names that exists.
     let files = found.firstOnly ? found.files.filter(({ file }) => place(file) && textOf(place(file)) !== null).slice(0, 1) : found.files;
@@ -320,9 +364,11 @@ function writtenRule(command, cwd, ctx, roots, pathOpts = null) {
       const hits = candidates.filter((c) => textOf(c) !== null).map((c) => ({ file: c, language }));
       return hits.length ? hits : [{ file, language }];
     });
-    for (const { file, language } of files) {
+    for (const [index, { file, language }] of files.entries()) {
       const path = place(file);
       if (!path) return RULE.unresolved;
+      // A program a script starts, after its command may have changed the file it runs.
+      if (judge.started && judge.changed) return RULE.unresolved;
       const wrote = info.writes.find((entry) => entry.at < run.at && entry.dir !== null && resolve(cwd, entry.dir, entry.file) === path);
       if (wrote) {
         // A copy carries the text of its source as it stands.
@@ -335,23 +381,74 @@ function writtenRule(command, cwd, ctx, roots, pathOpts = null) {
         continue;
       }
       const text = textOf(path);
-      if (text === null) { if (info.unknownWrite && files.length) return RULE.unresolved; continue; }
+      // A program a script starts is judged before the script runs: its file may be one the script writes.
+      if (text === null) { if (info.unknownWrite || (judge.started && index === 0)) return RULE.unresolved; continue; }
       if (text === false) return RULE.unresolved;
       if (!written(path)) continue;
       const lang = languageOfFile(path, text, language);
-      const rule = scriptTextRule(text, lang);
-      if (rule) return labelled(rule);
-      if (lang === 'shell' && pathOpts) { const pr = deniedByPaths(text, folder ?? cwd, pathOpts); if (pr) return labelled(pr); }
+      const rule = scriptRule(text, lang, { path, folder, judge, changed: wroteBefore(run) });
+      if (rule) return rule;
+      if (lang === 'shell') { const byPath = deniedByPaths(text, folder ?? cwd, judge.paths) ?? uncoveredRule(text, folder ?? cwd, ctx, roots, judge.home); if (byPath) return labelled(byPath); }
     }
   }
   return null;
 }
+const UNPACKS = /^(?:tar|bsdtar|unzip|gunzip|7z|patch|cpio|ditto|curl|wget)$/u;
+const GIT_LOOKS = /^(?:status|diff|log|show|rev-parse|ls-files|grep|blame|describe|add|commit)$/u;
 
-/**
- * The rule that sets `command` aside, or null when it runs. `ctx` is the step context (workspace, folder, state
- * folder), `charter` the run's valid Run charter or null. Rules are in denylist.mjs.
- */
-export function refusedRule(command, cwd, ctx, charter, { workspaces = [ctx.workspace], home = homedir() } = {}) {
+// ---- folders the restore point leaves out -----------------------------------------------------------------------------------
+// The targets of each recursive delete (`rm -r`, `find -delete`, `find -exec rm`), as typed, with the folder it runs in.
+function recursiveDeletes(command) {
+  return invocations(command).runs.flatMap(({ prog, args, dir }) => {
+    if (prog === 'rm' && args.some((word) => /^-[A-Za-z]*[rR][A-Za-z]*$|^--recursive$/u.test(word))) {
+      const end = args.indexOf('--');
+      return args.filter((word, at) => (end >= 0 && at > end) || !word.startsWith('-')).map((target) => ({ target, dir }));
+    }
+    if (prog === 'find' && args.some((word, at) => word === '-delete' || (/^-(?:exec|ok)(?:dir)?$/u.test(word) && baseName0(args[at + 1]) === 'rm'))) {
+      const first = args.findIndex((word) => /^[-(!]/u.test(word));
+      return (first > 0 ? args.slice(0, first) : ['.']).map((target) => ({ target, dir }));
+    }
+    return [];
+  });
+}
+// The path as the disk spells it (`Plans/Old` is `plans/old` where case does not count).
+const spelled = (path) => {
+  const real = realOf(path);
+  try { return realpathSync.native(real); } catch { return real; }
+};
+// Whether a delete takes what no restore brings back: a left-out folder, one that holds it, or something in it that is
+// older than the run. In a glob, what stands before it counts, and any name its first part can match.
+function takesLeftOut(target, root, run) {
+  const parts = target.split('/');
+  const globAt = parts.findIndex((part) => /[*?[{]/u.test(part));
+  const base = spelled(globAt < 0 ? target : parts.slice(0, globAt).join('/') || '/');
+  const takes = (folder) => {
+    if (globAt < 0) return withinRoot(base, folder);
+    if (base === folder || !withinRoot(base, folder)) return false;
+    return /[[{]/u.test(parts[globAt]) || new RegExp(`^${parts[globAt].replace(/[.+^$()|\\}\]]/gu, '\\$&').replace(/\*/gu, '.*').replace(/\?/gu, '.')}$`, 'iu').test(relative(base, folder).split('/')[0]);
+  };
+  // The start is kept in whole milliseconds, so a folder from that same one counts as older.
+  const older = () => { try { return Math.floor(statSync(base).birthtimeMs) <= run.startedAt; } catch { return false; } };
+  const at = (folder) => spelled(join(root, folder));
+  return leftOutFolders(run).some((folder) => takes(at(folder))) || (run.restore.leftOut ?? []).some((folder) => withinRoot(at(folder), base) && older());
+}
+function uncoveredRule(command, cwd, ctx, roots, home) {
+  const { run } = ctx;
+  if (!leftOutFolders(run).length) return null;
+  const deletes = recursiveDeletes(command);
+  if (!deletes.length) return null;
+  const tilde = (word) => word.replace(/^~(?=\/|$)/u, home);
+  // Each folder a `cd` of the command enters is one its later words may be read from.
+  const froms = [cwd];
+  for (const [, to] of command.matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+["']?([^\s;&|)"']+)/gu)) froms.push(resolve(froms.at(-1), tilde(to)));
+  const takes = ({ target, dir }) => (dir === null ? froms : [...froms, resolve(cwd, dir)]).some((from) => takesLeftOut(resolve(from, tilde(target)), roots[0], run));
+  return deletes.some(takes) ? RULE.uncovered : null;
+}
+
+// ---- the verdict ------------------------------------------------------------------------------------------------------------
+// The first rule one form of a command breaks. `starts` takes the programs its scripts start; `made` marks a form in which
+// `$(mktemp -d)` has become a folder of its own.
+function formRule(command, cwd, ctx, charter, { workspaces, home, starts, made = false, started = false, changed = false }) {
   const text = deniedByText(command);
   const unchartered = commitsIn(command) && !(charter && charterCheck(command, ctx, charter).allow);
   // Code that makes a commit through a process call is named by the charter rule when only the charter stands in its way.
@@ -369,19 +466,65 @@ export function refusedRule(command, cwd, ctx, charter, { workspaces = [ctx.work
   const reasonOf = (path) => protectedReason(path, ctx, { writing: true });
   const stateTop = roots.map((r) => join(r, '.litgravity'));
   const stores = roots.map((r) => join(r, SNAPSHOT_STORE));
-  const byPaths = deniedByPaths(command, cwd, {
+  const paths = {
     home,
     secret: (path) => {
       const why = reasonOf(path);
       return Boolean(why) && !GIT_OR_STATE.test(why);
     },
     protectedPath: (path) => GIT_OR_STATE.test(reasonOf(path) ?? '') || stateTop.some((top) => path === top) || stores.some((store) => withinRoot(store, path)),
-    writable: (path) => writableAt(path) && writableAt(realOf(path)),
+    writable: (path) => (made && inMadeFolder(path)) || (writableAt(path) && writableAt(realOf(path))),
+    scratch: (path) => temp.includes(path),
     // A recursive delete stays inside the workspace and the folders a run was granted; the temp folders are not scratch for it.
-    contained: (path) => roots.some((root) => withinRoot(root, path)) && roots.some((root) => withinRoot(root, realOf(path))),
-  });
+    contained: (path) => (made && inMadeFolder(path)) || (roots.some((root) => withinRoot(root, path)) && roots.some((root) => withinRoot(root, realOf(path)))),
+  };
+  const byPaths = deniedByPaths(command, cwd, paths);
   if (byPaths) return byPaths;
-  try { return writtenRule(command, cwd, ctx, roots, { home, secret: (path) => { const why = reasonOf(path); return Boolean(why) && !GIT_OR_STATE.test(why); }, protectedPath: (path) => GIT_OR_STATE.test(reasonOf(path) ?? '') || stateTop.some((top) => path === top) || stores.some((store) => withinRoot(store, path)), writable: (path) => writableAt(path) && writableAt(realOf(path)), contained: (path) => roots.some((root) => withinRoot(root, path)) && roots.some((root) => withinRoot(root, realOf(path))) }); } catch { return RULE.unresolved; }
+  try {
+    return uncoveredRule(command, cwd, ctx, roots, home) ?? writtenRule(command, cwd, ctx, roots, { paths, home, starts, started, changed });
+  } catch {
+    return RULE.unresolved;
+  }
+}
+
+// The programs a script starts, each judged as if typed, then those its own scripts start. The first rule one of them
+// breaks stops the step; so do too many of them.
+const MAX_STARTED = 80;
+const MAX_STARTED_MS = 4000;
+function startedRule(command, starts, ctx, charter, options) {
+  if (!starts.length) return null;
+  // A script that starts what its arguments name (`node run.mjs git push`) is as forbidden as they are.
+  if (verbIn(command)) return RULE.written;
+  const until = Date.now() + MAX_STARTED_MS;
+  const seen = new Set();
+  for (const { command: next, cwd, changed } of starts) {
+    const key = `${cwd}\0${changed}\0${next}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (seen.size > MAX_STARTED || Date.now() > until) return RULE.written;
+    for (const form of plainForms(next, { cwd, changes: canWrite })) {
+      const rule = formRule(form, cwd, ctx, charter, { ...options, starts, made: form !== next, started: true, changed });
+      if (rule) return labelled(rule);
+    }
+  }
+  return null;
+}
+
+/**
+ * The rule that sets `command` aside, or null when it runs. `ctx` is the step context (workspace, folder, state
+ * folder), `charter` the run's valid Run charter or null. Rules are in denylist.mjs. A command refused as typed is read
+ * once more in its plain forms (plain-forms.mjs) and runs only when no rule stops any of them.
+ */
+export function refusedRule(command, cwd, ctx, charter, { workspaces = [ctx.workspace], home = homedir() } = {}) {
+  newStep();
+  const judge = (form) => {
+    const options = { workspaces, home, starts: [], made: form !== command };
+    return formRule(form, cwd, ctx, charter, options) ?? startedRule(form, options.starts, ctx, charter, options);
+  };
+  const rule = judge(command);
+  if (!rule) return null;
+  const forms = plainForms(command, { cwd, changes: canWrite });
+  return forms.some((form) => form === command || judge(form)) ? rule : null;
 }
 
 /** The skipped-step entry for one refusal; a repeat of the same command and folder counts a hit. */
