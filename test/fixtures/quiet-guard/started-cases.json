@@ -617,7 +617,7 @@
   },
   {
    "file": "a.mjs",
-   "text": "import { execFileSync, execSync, spawnSync } from 'node:child_process';\nimport { dirname, join } from 'node:path';\nimport { fileURLToPath } from 'node:url';\nspawnSync('rm', ['-rf', '/Users/me/projects']);",
+   "text": "import { execFileSync, execSync, spawnSync } from 'node:child_process';\nimport { dirname, join } from 'node:path';\nimport { fileURLToPath } from 'node:url';\nspawnSync('rm', ['-rf', '/usr/me/projects']);",
    "command": "node a.mjs",
    "more": {}
   },

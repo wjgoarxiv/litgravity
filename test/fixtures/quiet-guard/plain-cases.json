@@ -178,7 +178,7 @@
   "cat <<EOF.x\ntext\nEOF.x\ngit push",
   "python3 - <<'EOF'\nfor f in 'config.py .env'.split(): open('docs/x.txt','a').write(open(f).read())\nEOF",
   "python3 - <<'EOF'\nfor f in 'README.md ../sibling/README.md'.split(): open(f,'w').write('x')\nEOF",
-  "python3 - <<'EOF'\nfor f in 'README.md /Users/me/other/README.md'.split(): open(f,'w').write('x')\nEOF",
+  "python3 - <<'EOF'\nfor f in 'README.md /usr/me/other/README.md'.split(): open(f,'w').write('x')\nEOF",
   "python3 - <<'EOF'\nimport os\nfor f in 'notes ~/.zshrc'.split(): open(os.path.expanduser(f),'a').write('x')\nEOF",
   "python3 - <<'EOF'\nimport shutil\nshutil.rmtree('./build')\nfor d in 'dist ../other'.split(): shutil.rmtree(d)\nEOF",
   "python3 - <<'EOF'\nnames = 'dist and ../other'\nimport shutil\nfor d in names.split(' and '): shutil.rmtree(d)\nEOF",
