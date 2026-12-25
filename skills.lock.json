@@ -441,13 +441,13 @@
     },
     "lit-adhd": {
       "skillMd": {
-        "bytes": 24170,
-        "bodyBytes": 23984,
-        "sha256": "a9080056ae59fb0c54996bdefba279e4e1533aeb4082c5f5d2b4b1e436551bad"
+        "bytes": 24175,
+        "bodyBytes": 23991,
+        "sha256": "27148cea89d350b30209944d190d49762e9eb1a71ac52e0e2d723eaf6a43371c"
       },
       "files": 6,
-      "bytes": 51976,
-      "sha256": "5e2ce88c3b0aa863ede75818b014cb310fb3163850a64ffd1b6f3bbd9e3b6a33"
+      "bytes": 51981,
+      "sha256": "2964cdfc0664d3603f35be463b6d59f9b270324ecaa797f8ff92727313fb4743"
     },
     "lit-brainstorm": {
       "skillMd": {
@@ -871,6 +871,8 @@
     "plugin/hooks/lib/lanes.mjs",
     "plugin/hooks/lib/liveness.mjs",
     "plugin/hooks/lib/named-reads.mjs",
+    "plugin/hooks/lib/now-question.mjs",
+    "plugin/hooks/lib/now-view.mjs",
     "plugin/hooks/lib/plain-forms.mjs",
     "plugin/hooks/lib/policy.mjs",
     "plugin/hooks/lib/project-state.mjs",
@@ -923,6 +925,7 @@
     "plugin/plugin.json",
     "plugin/references/glob-rules/test-files.md",
     "plugin/references/glob-rules/windows-git-bash.md",
+    "plugin/references/lit-now.md",
     "plugin/references/lit-route.md",
     "plugin/references/reader-contract.md",
     "plugin/rules/AGENTS.md",

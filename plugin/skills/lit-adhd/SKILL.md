@@ -1,6 +1,6 @@
 ---
 name: lit-adhd
-description: "What to do now across recent agy sessions, as a verdict card. `detail` shows the board, `recap` the journey map (was lit-recap). Alias: lit-rewind."
+description: "Where things stand, what to do now (`lit now`, 현재 상황은?), here or across sessions. `detail`: board; `recap`: journey. Alias: lit-rewind."
 ---
 
 ## #contract.activation
@@ -33,6 +33,7 @@ verdicts: [PASS, FAIL, BLOCKED]
 | --- | --- | --- |
 | hook-routed | `lit adhd`, `lit rewind`, the skill id typed whole or after `/` | The PreInvocation hook names this skill and the collector line. Run the collector, then print the card it drew. |
 | skill-load | You chose this skill on your own and read this file | The PostToolUse hook starts the lit-adhd route when you read this file or run the collector, so the status line turns to the rainbow; same procedure. A work route already running keeps its route. |
+| now | `lit now`, `lit 지금`, `lit 현황`, or only such a question ("What's next?", "현재 상황은?") | The hook's note is enough. Without one, follow `<plugin>/references/lit-now.md` once this conversation has work; else print the card. |
 | here | `--here`, `여기만`, `this folder only` | Pass `--here`; the card format stays the same. |
 | detail | `lit adhd detail`, `lit adhd 자세히`, `details`, `상세` | Pass `--detail` (the activation note does): the KPI board, then the per-session brief under it (`references/board-and-detail.md`). |
 | recap | `lit adhd recap [conversation]`, `lit recap`, `lit status`, `litrecap`, `/litgravity:lit-recap` | Pass `--recap` and, with no conversation named, `--format md` (the activation note does): the journey map as markdown, printed exactly. `--of <id>` instead prints that one conversation's card. When the prompt used an old lit-recap name, the note adds `--moved` and the collector's first line is `lit-recap moved into lit-adhd: this is its recap view.`; print it right after the ignition line. |
@@ -209,7 +210,7 @@ lit-adhd is a read-only discipline: it never pushes, pauses or finishes a workfl
 
 ## Rainbow status line
 
-agy has no animated terminal card, so the psychedelic display from the source family is adapted as a rainbow-tinted status line: while lit-adhd is the active route, whichever way it started (route word, skill id, slash, the lit-rewind alias or a skill load), every cell of the one-line status line, pills included, gets its own hue, and the wheel turns one step per 10-second bucket, so nothing flashes. The rainbow respects `NO_COLOR` and degrades to plain text when the terminal has no colour support. The existing layout stays unchanged; the colour is the only difference.
+While lit-adhd is the active route, whichever way it started (route word, skill id, slash, the lit-rewind alias or a skill load), every cell of the one-line status line gets its own hue, and the wheel turns one step per 10 seconds, so nothing flashes. `NO_COLOR` and a terminal without colour show plain text. The layout never changes.
 
 ## Failure modes
 

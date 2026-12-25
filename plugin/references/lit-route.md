@@ -86,7 +86,7 @@ LitGravity routes (skill id: use when)
 - autoresearch: a budgeted experiment loop against a metric
 - structural-search: find or rewrite code by syntax shape
 - browser-drive: the answer only exists inside a running web page
-- lit-adhd: what to do now across sessions, as a short verdict card; `detail` shows the board, `recap` the journey map
+- lit-adhd: what to do now: `lit now` for this conversation, `lit adhd` across sessions; `detail`: board, `recap`: journey map
 - lit-team: two or more child agents behind one durable team packet
 - autoconference: a budgeted research conference: parallel researchers, review, synthesis
 - rules: which rules, AGENTS.md files and skills agy loads, and in what order

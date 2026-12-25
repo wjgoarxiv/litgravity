@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { appendLedger, readSession, safeId, workspaceOf, writeSession } from './common.mjs';
 import { drive, newRun, readRun, runUnreadable, writeRun } from './autopilot.mjs';
 import { lastModelReply } from './transcript.mjs';
+import { asksStatus } from './now-question.mjs';
 import { RESUME_POINTER, autoHandoffOn } from './auto-handoff.mjs';
 import { applyStackEvent, readStack, writeStack } from './workflow-stack.mjs';
 
@@ -31,7 +32,8 @@ const CONDITION = /^(?:if|when|whenever|while|unless|on)\b|면\s*,/i;
 
 /** Whether a prompt asks to pause the run, in English or Korean. */
 export function asksToPause(prompt) {
-  if (typeof prompt !== 'string') return false;
+  // "기다려?" asks whether to wait; it does not tell the run to.
+  if (typeof prompt !== 'string' || asksStatus(prompt)) return false;
   const text = prompt.trim().replace(/^\/?lit(?:-loop)?\s+/i, '').replace(/\s+lit$/i, '').replaceAll('’', "'");
   return text.split(/[.!?;~…]+(?=\s|$)|\n\s*\n/).some((part) => {
     const sentence = part.replace(/\s+/g, ' ').trim();

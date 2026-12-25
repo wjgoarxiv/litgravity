@@ -13,6 +13,7 @@ import { recordRunEnd } from './lib/shown.mjs';
 import { advisoryCheck } from './lib/goal.mjs';
 import { autoHandoffHold } from './lib/context-pressure.mjs';
 import { qualityHold } from './lib/quality.mjs';
+import { asksStatus } from './lib/now-question.mjs';
 import { openIds, planDecisions, settlesByUse, skippedIds } from './lib/skill-plan.mjs';
 
 // The newest plans/*.md written since the route started, as `plans/<name>.md`, or null.
@@ -28,6 +29,8 @@ function planWrittenSince(cwd, since) {
 }
 
 const WAIT_READ_BYTES = 512 * 1024;
+const normalEnd = (payload) => !payload.terminationReason || payload.terminationReason === 'NO_TOOL_CALL';
+const statusTurn = (payload) => asksStatus(lastUserRequest(payload.transcriptPath)?.raw);
 
 // A turn that ends unheld records why it waits on the user (a question, a typed approval, a BLOCKED report), or that
 // it does not, for the status line's YOUR TURN look. The next prompt clears it in PreInvocation.
@@ -47,6 +50,12 @@ function settle(payload, out) {
 // holds are bounded by continuation.mjs. Only a normal end of turn is held: errors, cancellations and limits end.
 run((payload) => {
   if (!workspaceOf(payload)) return {};
+  // The turn before this status question waits on the user (PreInvocation kept its mark), and it still does: no hold
+  // pushes the model on, and the saved note, the mark and every gate stay as that turn left them.
+  if (statusTurn(payload) && readSession(payload)?.waiting && normalEnd(payload)) {
+    try { markLive(workspaceOf(payload), payload.conversationId, 'idle'); } catch { /* liveness never blocks */ }
+    return {};
+  }
   const finish = (r) => {
     // agy has no compaction hook, so the note a fresh conversation resumes from is saved at every turn end, held or not.
     saveAutoHandoff(payload);
@@ -88,7 +97,7 @@ function goalAtTurnEnd(payload) {
 function skillPlanGate(payload) {
   const state = readSession(payload);
   let plan = state && !state.corrupt ? state.skillPlan : null;
-  if (!plan || !Array.isArray(plan.ids) || state.route === 'start-work') return null;
+  if (!plan || !Array.isArray(plan.ids) || state.route === 'start-work' || statusTurn(payload)) return null;
   const turn = lastUserRequest(payload.transcriptPath)?.stepIndex ?? state.turnId ?? 'turn';
   // A refused `lit start` marks its own turn: the plan is kept untouched for the turn that answers, and not held on this one.
   if (plan.skipTurn === turn) return null;
@@ -145,6 +154,8 @@ function routeDecision(payload) {
   }
   const workspace = workspaceOf(payload);
   const plan = planWrittenSince(workspace, state.activatedAt ?? 0);
+  // The plan was checked and `go` armed when its own turn ended.
+  if (plan && statusTurn(payload)) return {};
   if (plan && state.stopHeldFor !== turn) {
     const outside = uncoveredPaths(readFileSync(join(workspace, plan), 'utf8'), workspace);
     if (outside.length) {

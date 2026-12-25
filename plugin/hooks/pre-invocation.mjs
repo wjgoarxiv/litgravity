@@ -22,6 +22,7 @@ import { OWNER_STALE_MS, claimStart, ownRunFinished, ownerActivity, settleOwnFin
 import { finalizeLane } from './lib/lanes.mjs';
 import { pruneLines, pruneReport } from './lib/prune.mjs';
 import { inviteMessage, parseInvitePrompt, recordInvite, shareLine } from './lib/invite.mjs';
+import { nowNote } from './lib/now-view.mjs';
 import { REREAD_NOTICE, autoHandoffWord, compactedSinceLastPrompt } from './lib/context-pressure.mjs';
 
 // agy has no UserPromptSubmit event. PreInvocation fires before every model call; invocationNum 0 is the first call of a
@@ -317,6 +318,10 @@ function firstWriteReminder(payload) {
 
 run((payload) => {
   if (payload.invocationNum !== 0) return firstWriteReminder(payload);
+  // First of all, so nothing below reads the question as an answer, a new task or a pause; notices owed to the user
+  // wait for the next ordinary prompt.
+  const status = statusAnswer(payload);
+  if (status) return status;
   // M06: agy's own context figure (left by the status line) fell sharply since the last prompt.
   let reread = false;
   try { reread = Boolean(workspaceOf(payload)) && compactedSinceLastPrompt(workspaceOf(payload), payload.conversationId); } catch { reread = false; }
@@ -325,6 +330,17 @@ run((payload) => {
   const finish = (r) => withNote(withHandoffLine(payload, r), reread ? REREAD_NOTICE : null);
   return out && typeof out.then === 'function' ? out.then(finish) : finish(out);
 });
+
+// A prompt that only asks where things stand (now-view.mjs). The route, its run, a waiting question and YOUR TURN stay as
+// they are. Only the boundary snapshot of an active route is renewed, as at the start of every lit turn, so files the
+// user changed in between are not reported as this turn's.
+function statusAnswer(payload) {
+  if (!safeId(payload.conversationId) || !workspaceOf(payload)) return null;
+  const note = nowNote(payload, lastUserRequest(payload.transcriptPath)?.raw);
+  if (!note) return null;
+  if (liveRoute(readSession(payload))) saveSnapshot(payload);
+  return inject(note);
+}
 
 // A file the user names by its full path in the typed prompt is one an ask-mode run may read.
 function noteNamedReads(payload) {

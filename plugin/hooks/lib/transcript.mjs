@@ -1,4 +1,5 @@
 import { openSync, readSync, closeSync, fstatSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 
 const TAIL_BYTES = 512 * 1024;
 
@@ -68,6 +69,43 @@ export function lastModelReply(transcriptPath) {
     } catch { /* partial line */ }
   }
   return '';
+}
+
+const HEAD_CHUNK = 64 * 1024;
+const HEAD_LIMIT = 4 * 1024 * 1024;
+
+// Whether some step from the top of the conversation satisfies `test({ type, request })`, where `request` is the typed
+// text of a USER_INPUT step. It stops at the first one, so a long transcript costs one short read. A file that cannot be
+// read, or has settled nothing after HEAD_LIMIT, answers true.
+export function findStep(transcriptPath, test) {
+  let fd;
+  const hit = (line) => {
+    try {
+      const rec = JSON.parse(line);
+      return test({ type: rec.type, request: rec.type === 'USER_INPUT' ? extractRequest(rec.content) : null });
+    } catch {
+      return false; // partial line
+    }
+  };
+  try {
+    fd = openSync(transcriptPath, 'r');
+    const decoder = new StringDecoder('utf8');
+    const buf = Buffer.alloc(HEAD_CHUNK);
+    let rest = '';
+    for (let total = 0; total < HEAD_LIMIT;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) return hit(rest);
+      total += n;
+      const lines = (rest + decoder.write(buf.subarray(0, n))).split('\n');
+      rest = lines.pop();
+      if (lines.some(hit)) return true;
+    }
+    return true;
+  } catch {
+    return true;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 // {text, raw, stepIndex} of the newest user prompt, or null when the transcript is absent or has none.

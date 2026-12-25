@@ -51,9 +51,9 @@ lit fix the date parsing bug in src/dates.js, with a test
 
 The reply opens with `🔥 LIT IGNITED · lit-loop`. agy writes a test that fails, fixes the bug, runs the test again, and ends by telling you what it checked and what it could not. If your project has a test command, the first reply also offers a goal; answer `yes` and you get a `/goal` line to paste, or leave it and the work goes on.
 
-To pause a run, type `stop here`. When you are done for the day, type `lit handoff`, and agy saves what was decided and what comes next. The next conversation in that folder opens with the note. To see where you were, type `lit adhd recap en`; without `en` it answers in Korean.
+To pause a run, type `stop here`. When you are done for the day, type `lit handoff`, and agy saves what was decided and what comes next. The next conversation in that folder opens with the note. Next time, or whenever you lose the thread, type `lit now`, and agy tells you where things stand and what you have to do.
 
-A prompt without `lit` runs as plain agy.
+A prompt without `lit` runs as plain agy. The one exception is a message that only asks where things stand, such as "What should I do now?": it gets the `lit now` answer.
 
 ## What you can type
 
@@ -69,7 +69,7 @@ Most days `lit <task>` is all you need. For a bigger job, go step by step; each 
 | Have work reviewed | `lit review` | A review from five angles, problems first |
 | Research a question | `lit research <question>` | An answer with its sources |
 | Stop for now | `lit handoff` | Decisions and the next step, saved to a file |
-| Come back | `lit adhd en`, `lit adhd recap en` | The one thing to do now, or the whole map |
+| See where things stand | `lit now` | What is done, what is running, and what you do now. In a new conversation, a card of your recent ones |
 
 [Every way to type `lit`](./docs/reference.md#every-way-to-type-lit) · [every setting](./docs/reference.md#settings-and-small-commands)
 
@@ -90,11 +90,11 @@ Every terminal picture here is drawn by LitGravity's own code, from made-up proj
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end-report.webp" width="860" alt="The zero-touch end report: the plan has 3 of 4 rows done and row 4 left BLOCKED, two skipped steps listed with their refusal rule (git push and npm publish, neither ran), the restore point line with its restore.mjs command, and the closing line that nothing here waits for an answer." /><br /><b>start-work</b> · the report at the end of a run</td></tr>
 </table>
 
-**When you come back,** `lit adhd recap en` draws the road so far: the plans you finished, what is running, what waits for you, how far the goal still is, and one next step. The picture shows the terminal form. In the chat, agy prints the same map as text.
+**When you want the whole map,** `lit adhd recap en` draws the road so far: the plans you finished, what is running, what waits for you, how far the goal still is, and one next step. The picture shows the terminal form. In the chat, agy prints the same map as text.
 
 <p align="center"><img src="./docs/assets/litgravity/showcase/recap-en.webp" width="860" alt="lit adhd recap for a made-up csv-tools project: a one-line summary, a route with three finished plans and the next one before the north star, nothing running, one question waiting for you, two gauges (2 of 3 bars on record, 4 of 7 roadmap rows) and the next step, start Get ready for 1.0 with start-work by typing go." /></p>
 
-More screens: [the installer](./docs/reference.md#what-the-installer-looks-like), [the status card up close](./docs/reference.md#the-status-line), [a run that asks first](./docs/reference.md#what-the-run-shows), [the short `lit adhd` card](./docs/reference.md#come-back-after-a-break)
+More screens: [the installer](./docs/reference.md#what-the-installer-looks-like), [the status card up close](./docs/reference.md#the-status-line), [a run that asks first](./docs/reference.md#what-the-run-shows), [the short `lit adhd` card](./docs/reference.md#see-where-things-stand)
 
 ## Let it run while you are away
 

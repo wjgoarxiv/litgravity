@@ -16,7 +16,7 @@ The [README](../README.md) covers install and daily use. This page keeps everyth
 - [A start-work run that finishes while you are away](#a-start-work-run-that-finishes-while-you-are-away)
 - [Autopilot and parking](#autopilot-and-parking)
 - [The skill plan, the goal files and the adhd cursor](#the-skill-plan-the-goal-files-and-the-adhd-cursor)
-- [Come back after a break](#come-back-after-a-break)
+- [See where things stand](#see-where-things-stand)
 - [Extensions](#extensions)
 - [Install an extension by hand](#install-an-extension-by-hand)
 - [What agy limits today, in detail](#what-agy-limits-today-in-detail)
@@ -271,6 +271,7 @@ it ends     Approve plan and start work? (yes / yes goal / no)
 | `lit` | Runs the default loop, or picks up a plan you started with `lit start` |
 | `lit` while its route is already active | A short "continues" note |
 | `lit plan`, `lit review`, `lit research`, `lit debug`, `lit handoff`, `lit adhd`, `lit brainstorm`, `lit team`, `lit humanize` | Picks that route |
+| `lit now`, `lit 지금`, `lit 현황` | Says where this conversation stands and what you do now; in a new one, shows the card of your recent conversations ([more](#see-where-things-stand)) |
 | `lit +x +y <task>` | Runs the skills you name, the first one leading |
 | `lit <other route>` | Switches |
 | Any skill id as that word (`lit debugging`, `lit structural-search`) | Runs that skill; `/litgravity:<skill-id>` does the same as a slash command |
@@ -468,7 +469,7 @@ agy shows the inbox only to the model, so you read it as the model relays it. `l
 
 A plan line `Run charter: commit on <branch> in <repo>` lets the run commit on that branch once you say `yes`, in a repository outside the workspace too. A goal is armed only by `yes goal`, or by `yes` to a plan with a `goal: native` line, and it ends itself when the run waits on you or after 30 turns. A child lane counts as running from its `invoke_subagent` call until that call returns, and a finished run waits for it. [Autopilot and parking](#autopilot-and-parking) has the tiers, the limits and what agy cannot do here.
 
-A prompt without `lit` stays quiet. The one exception is a request such as "plot this csv" when you have installed the extension that fits: the hook then names that extension and lets the model decide, with "none" always offered. A core skill is never offered without `lit`, and when nothing fits, nothing is added.
+A prompt without `lit` stays quiet, with two exceptions. A message that only asks where things stand gets [the `lit now` answer](#see-where-things-stand). A request such as "plot this csv", when you have installed the extension that fits, gets a hint: the hook names that extension and lets the model decide, with "none" always offered. A core skill is never offered without `lit`, and when nothing fits, nothing is added.
 
 ### What the run shows
 
@@ -497,7 +498,7 @@ A start-work run on an approved plan is driven by the Stop hook until the plan s
 - **Native goal.** A goal is armed by `yes goal`, or by `yes` to a plan with a `goal: native` line, and the condition ends itself: `…, or the latest reply starts with WAITING-ON-USER:, or after 30 turns`.
 - **What agy does not allow (BLOCKED).** PreToolUse cannot abstain, so nothing stops the model from running a step it should have parked; parking is guidance. Stop's text reaches only the model, so the model has to repeat the inbox to you. No hook can type `/goal`.
 
-**Suggestions without `lit`.** A prompt that does not start with `lit` may get a short note naming an installed extension that fits (figures, decks, Word documents, motion) plus "none"; a core skill such as debugging is never offered without `lit`, and when no rule fires or no fitting extension is installed, nothing is added at all. A slash command gets nothing.
+**Without `lit`.** A message that only asks where things stand gets [the `lit now` answer](#see-where-things-stand). Any other prompt that does not start with `lit` may get a short note naming an installed extension that fits (figures, decks, Word documents, motion) plus "none"; a core skill such as debugging is never offered without `lit`, and when no rule fires or no fitting extension is installed, nothing is added at all. A slash command gets nothing.
 
 ## The skill plan, the goal files and the adhd cursor
 
@@ -505,7 +506,13 @@ A start-work run on an approved plan is driven by the Stop hook until the plan s
 - **Goal files.** `.litgravity/goal/consent.json` holds the asked condition for 2 hours; `owner.json` records a goal LitGravity armed on your `yes goal` (or `yes` to a `goal: native` plan), which also starts start-work on the plan (a refused start arms no goal); a plan whose check cannot be a goal is asked as `Approve plan and start work? (yes / no)`. A question is stamped with the conversation that asked it and only that conversation can answer it. `go` answers it exactly as `yes` (never as `yes goal`), also when the question was asked from a folder inside the workspace; a refused start keeps the question, and `go` with nothing waiting starts nothing and names the plan to type. Only the question of lit-plan or of a run route (lit-loop, litwork, lit-hijack) arms one, and the read-only skills never do. `lit cancel` and a met check remove `owner.json`; a new conversation drops one that is older than seven days or whose plan is gone, and says so once.
 - **The adhd cursor.** `lit adhd` keeps one small file per folder under the LitGravity state root (`adhd/<hash>.cursor.json`): when the card was drawn, the finishes you saw and the action it showed. Only the default card moves it. A damaged cursor reads as a first look.
 
-## Come back after a break
+## See where things stand
+
+`lit now` tells you where this conversation stands. You get each stage of the work, what is happening now, and what you have to do, which may be nothing. In a new conversation it shows the card of your recent ones instead, the same card as `lit adhd`. `lit 지금` and `lit 현황` do the same.
+
+You can also just ask. "What should I do now?" or "현재 상황은?" gets the same answer without `lit` when it is the whole message; words about language or form may stand beside it ("Current status? in English"). Any other word makes it an ordinary prompt, and `lit now <task>` is an ordinary lit task.
+
+It only reads. A run that was going on goes on after the answer, and a question or an approval list waiting for you stays open. The prompt hook makes this work: agy lets it read the conversation and add a note for the model. agy gives a plugin no commands of its own beside its skills, so there is no `/lit-now`.
 
 `lit adhd` reads your conversations, plans and Git and answers in a few lines: what changed since you last looked, the one thing to do now, what to type and why. It answers in Korean unless you ask for English, as in `lit adhd en`.
 
