@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.17 — 2026-12-25
 
 - `lit now` (or `lit 지금`, `lit 현황`) tells you where this conversation stands: each stage, what is happening now, and what you have to do, which may be nothing. In a new conversation it shows the `lit adhd` card of your recent ones instead. A plain question such as "What should I do now?" or "현재 상황은?" gets the same answer without `lit`, when it is the whole message. It only reads: a run that was going on goes on, and a question waiting for your answer stays open. `lit adhd` and `lit recap` work as before.
 - "기다려?" ("should I wait?") no longer pauses a run. "기다려" without the question mark still does.

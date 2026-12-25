@@ -106,7 +106,7 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
   const front = ['card-lanes', 'card-states', 'run-end-report'];
   const back = ['card-work', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
   const moved = ['deck-themes', 'pid-reactor-feed', '3d-lab-rig', 'motion-film'];
-  // The npm page of 1.1.16 loads these two from main. Remove both with the next release.
+  // The npm page of 1.1.17 loads these two from main. Remove both with the next release.
   const published = ['pid-dosing-skid.webp', 'schematics.webp'];
   const pages = [['README.md', 'docs/reference.md', '#what-you-can-see', 'recap-en'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것', 'recap-ko']];
   for (const [f, ref, anchor, recap] of pages) {
