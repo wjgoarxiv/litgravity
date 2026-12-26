@@ -272,21 +272,44 @@ function keepCancel(run, onDisk) {
   run.cancelled = onDisk.cancelled;
 }
 
+function replaceRun(file, run) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  writeFileSync(tmp, `${JSON.stringify(run, null, 2)}\n`);
+  renameSync(tmp, file);
+}
+
 export function writeRun(payload, run) {
   const file = runPath(payload);
   if (!file || isLink(file) || isLink(dirname(file))) return run;
   mkdirSync(dirname(file), { recursive: true });
   withFileLock(file, () => {
-    keepCancel(run, readRun(payload));
-    const tmp = `${file}.tmp-${process.pid}`;
-    writeFileSync(tmp, `${JSON.stringify(run, null, 2)}\n`);
-    renameSync(tmp, file);
+    const onDisk = readRun(payload);
+    keepCancel(run, onDisk);
+    if (onDisk?.clockBack && onDisk.startedAt === run.startedAt) run.clockBack = true; // seen by a tool call meanwhile
+    replaceRun(file, run);
     if (run.snapshot && FRESH.has(run.snapshot)) {
       writeSeal(payload, run.snapshot.digest);
       FRESH.delete(run.snapshot);
     }
   });
   return run;
+}
+
+// A clock that stands before the run's start was set back since. From then on no file counts as older than the run
+// (`startOf` in zero-touch.mjs), also after the clock has passed the start again.
+function clockWentBack(run) {
+  if (!run || run.completed || run.clockBack || !(Date.now() < run.startedAt)) return false;
+  run.clockBack = true;
+  return true;
+}
+/** After every tool call, since a file it wrote got its time just before. */
+export function noteClock(payload) {
+  const file = runPath(payload);
+  if (!clockWentBack(readRun(payload)) || isLink(file) || isLink(dirname(file))) return;
+  withFileLock(file, () => {
+    const run = readRun(payload);
+    if (clockWentBack(run)) replaceRun(file, run);
+  });
 }
 
 // `askedHash` is the charter hash lit-plan's approval question recorded; null for a plan started by `lit start`,
@@ -340,6 +363,7 @@ const clipText = (text) => (text.length > 200 ? `${text.slice(0, 200)}…` : tex
 // steps of that same prompt.
 export function ingestParks(payload, run, nextRow, prompt = null) {
   const ws = workspaceOf(payload);
+  clockWentBack(run); // the caller writes the run; when it cannot, these steps are judged the strict way all the same
   // A run no typed start armed (no plan named at the start) settles its mode here; a typed start armed it already.
   armRun(payload, run);
   const zero = run.autonomy === 'zero-touch';

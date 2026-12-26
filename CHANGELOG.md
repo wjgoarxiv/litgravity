@@ -9,6 +9,7 @@
 - A security audit by `autoresearch` counts a risk as accepted only when you accepted it. Before, the agent could do that itself.
 - A plan now says which of your data a new write, replace or delete could destroy, including the program's own data file, and a check tries it. A plan review sends a plan back when it leaves that out.
 - A work review keeps lost or damaged data at the top severity even when the author or the plan already knew of it. The problem is listed as `known` until the code prevents it or you say to leave it. The review at the end of a `lit` task can no longer set such a problem, or a security hole, aside because no success criterion mentions it.
+- When the computer's clock is set back during a run without questions, the guard no longer takes a script the run has just written for an old one: from then on it reads every script the run starts. Before, a `git push` inside such a script could pass.
 
 ## 1.1.17 — 2026-12-25
 

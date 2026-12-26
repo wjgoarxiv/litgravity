@@ -130,6 +130,9 @@ function objectStore(file) {
     if (dirname(at) === at) return null;
   }
 }
+// The run's start to compare a file's time with. None once the clock was set back (`noteClock` in autopilot.mjs): what the
+// run writes after that can carry a time before its start, so no file counts as older than the run.
+const startOf = (run) => (run?.clockBack ? NaN : run?.startedAt);
 const olderOnDisk = (stat, sinceMs, device) => stat?.isFile() === true && stat.dev === device && stat.ctimeMs < sinceMs;
 function looseBefore({ objects, format }, id, sinceMs, device) {
   const path = join(objects, id.slice(0, 2), id.slice(2));
@@ -173,7 +176,7 @@ function packedBefore({ objects }, id, sinceMs, device) {
   });
 }
 function storedBeforeRun(path, root, run) {
-  const sinceMs = run?.startedAt;
+  const sinceMs = startOf(run);
   if (!Number.isFinite(sinceMs)) return false;
   let device;
   let bytes;
@@ -207,7 +210,7 @@ function changedSinceStart(root, given, run) {
   try {
     const listed = execFileSync('git', ['--git-dir', join(root, SNAPSHOT_STORE), 'ls-tree', ref, '--', rel], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const blob = /^\d+ blob ([0-9a-f]+)\t/u.exec(listed)?.[1];
-    if (!blob) return !(leftOutFolders(run).some((folder) => withinRoot(join(root, folder), path)) && statSync(path).ctimeMs < run.startedAt) && !storedBeforeRun(path, root, run);
+    if (!blob) return !(leftOutFolders(run).some((folder) => withinRoot(join(root, folder), path)) && statSync(path).ctimeMs < startOf(run)) && !storedBeforeRun(path, root, run);
     return execFileSync('git', ['hash-object', '--no-filters', '--', path], { cwd: root, encoding: 'utf8', timeout: 5000, env, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== blob;
   } catch {
     return true;
@@ -427,8 +430,9 @@ function takesLeftOut(target, root, run) {
     if (base === folder || !withinRoot(base, folder)) return false;
     return /[[{]/u.test(parts[globAt]) || new RegExp(`^${parts[globAt].replace(/[.+^$()|\\}\]]/gu, '\\$&').replace(/\*/gu, '.*').replace(/\?/gu, '.')}$`, 'iu').test(relative(base, folder).split('/')[0]);
   };
-  // The start is kept in whole milliseconds, so a folder from that same one counts as older.
-  const older = () => { try { return Math.floor(statSync(base).birthtimeMs) <= run.startedAt; } catch { return false; } };
+  // The start is kept in whole milliseconds, so a folder from that same one counts as older. After a clock set
+  // back, or when the start cannot be read, every one does.
+  const older = () => { try { return !(Math.floor(statSync(base).birthtimeMs) > run.startedAt) || run.clockBack === true; } catch { return false; } };
   const at = (folder) => spelled(join(root, folder));
   return leftOutFolders(run).some((folder) => takes(at(folder))) || (run.restore.leftOut ?? []).some((folder) => withinRoot(at(folder), base) && older());
 }

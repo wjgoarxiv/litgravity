@@ -4,6 +4,7 @@ import { run, activeRoute, appendLedger, readSession, updateSession, toolName, t
 import { moveNestedConsent, stampConsent } from './lib/goal.mjs';
 import { goalProposeCall, targetPaths } from './lib/policy.mjs';
 import { clip, maskSecrets } from './lib/redact.mjs';
+import { noteClock } from './lib/autopilot.mjs';
 import { recordLane } from './lib/lanes.mjs';
 import { markLive } from './lib/liveness.mjs';
 import { recordToolUse } from './lib/quality.mjs';
@@ -93,6 +94,7 @@ function goalProposeFolder(payload) {
 run((payload) => {
   if (!workspaceOf(payload)) return {};
   try { markLive(workspaceOf(payload), payload.conversationId, 'alive'); } catch { /* liveness never blocks */ }
+  try { noteClock(payload); } catch { /* not recorded: the next call that sees the clock behind tries again */ }
   // Edits, checks and probes for the quality gates (quality.mjs), in any conversation.
   try { recordToolUse(payload); } catch { /* a gate record never blocks */ }
   if (toolName(payload)) startLoadedSkill(payload, toolArgs(payload));
