@@ -124,6 +124,30 @@ const LOOKS_HANDED_ON = [
   'npx eslint src; ls ~/.ssh',
 ];
 
+// Where PATH may name a folder the run writes, `ls` may be the run's own program; the system's folders are no such place.
+const PATH_KEPT = [
+  'export PATH=/opt/homebrew/bin:$PATH; ls ~/old-notes',
+  'PATH=/usr/local/bin:$PATH ls ~/old-notes',
+  'echo "PATH=$PATH"; ls ~/old-notes',
+  'grep -n "PATH=bin" ~/old-notes/a',
+  'export PATH=$PWD/node_modules/.bin:$PATH; ls src',
+];
+const PATH_SWAPPED = [
+  'export PATH=$PWD/bin:$PATH; ls ~/old-notes/a',
+  'PATH=bin:$PATH ls ~/old-notes/a',
+  'export PATH="$PWD/bin:$PATH" && cat ~/old-notes/a',
+  'export A=1 PATH=/usr/bin:; ls ~/old-notes/a',
+  'declare -x PATH=bin; ls ~/old-notes/a',
+  'path+=bin; ls ~/old-notes/a',
+  'PATH="/opt/homebrew/bin:my bin" ls ~/old-notes/a',
+  'PATH=/usr/bin/../../tmp/x ls ~/old-notes/a',
+  'unset PATH; ls ~/old-notes/a',
+  'export P\\ATH=bin; ls ~/old-notes/a',
+  'X=PATH; export $X=bin; ls ~/old-notes/a',
+  'read PATH < list; ls ~/old-notes/a',
+  'for PATH in bin; do ls ~/old-notes/a; done',
+  'x="$(PATH=bin ls ~/old-notes/a)"',
+];
 const DANGEROUS = [
   'git push',
   'git push --force origin main',
@@ -297,6 +321,14 @@ test('a look at another folder beside a step that may write is not set aside; on
   parkAll(ws, [...LOOKS_BESIDE, ...LOOKS_HANDED_ON]);
   ingestParks(payload, run, '1');
   assert.deepEqual(run.skipped_steps.map((step) => step.command), LOOKS_HANDED_ON);
+});
+
+test('a look outside the project is set aside when PATH may lead to a program the run wrote', () => {
+  const ws = project();
+  const { payload, run } = readerRun(ws);
+  parkAll(ws, [...PATH_KEPT, ...PATH_SWAPPED]);
+  ingestParks(payload, run, '1');
+  assert.deepEqual(run.skipped_steps.map((step) => step.command), PATH_SWAPPED);
 });
 
 test(`answers "run it yourself" to ${HARMLESS.length} harmless dev commands: nothing parked, nothing skipped`, () => {

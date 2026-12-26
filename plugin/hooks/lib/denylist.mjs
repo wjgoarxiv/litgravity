@@ -1311,8 +1311,22 @@ const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'ls', 'wc', 'gre
   'continue', 'exit', 'set', 'wait', 'read', ':', 'git', 'sysctl']);
 const GIT_READS = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'grep', 'blame', 'describe', 'shortlog', 'branch', 'remote', 'cat-file', 'ls-tree']);
 const WRITE_REDIRECT = />>?(?!\s*(?:&|\/dev\/(?:null|stdout|stderr|tty)\b))/u;
+const QUOTED_TEXT = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"/gu;
+const PATH_ASSIGNED = /(?:^|[\n;&|(){}`]|\b(?:do|then|else|elif|if|while|until|time|command|builtin)\s)[ \t]*(?:![ \t]+)?(?:(?:export|declare|local)\s(?:[^\n;&|]*\s)?|(?:\w+\+?=[^\s;&|]*[ \t]+)*)(?:PATH|path)(?:\[\w+\])?(\+?)=([^\s;&|()`]*)/gu;
+const PATH_DROPPED = /(?:^|[\n;&|(){}`]|\b(?:do|then|else|elif|if|while|until|time|command|builtin)\s)[ \t]*(?:![ \t]+)?(?:(?:\w+\+?=[^\s;&|]*[ \t]+)*(?:read|unset)\s[^\n;&|]*\bPATH\b|(?:export|declare|local|read|unset)\s(?:[^\n;&|()`]*\s)?[$`]|for\s+PATH\b|set\s+-A\s+(?:PATH|path)\b|printf\s+-v\s*PATH\b)|\$\{(?:PATH|path):?:?=/u;
+const FIXED_FOLDER = /^(?:\$\{?(?:PATH|path)\}?|(?:(?:\$PWD|\$\{PWD\}|\.)\/)?node_modules\/\.bin|(?:\/(?:usr|bin|sbin|nix|System|Library)|\/opt\/(?:homebrew|local)|(?:~|\$HOME|\$\{HOME\})\/\.(?:local|cargo|bun|deno|volta|pyenv|rbenv|nvm|npm-global))(?:\/(?!\.\.?(?:\/|$))[\w.@+-]+)*)$/u;
+// Whether a program name may lead to a file in the workspace: PATH was given a folder that is neither the system's nor a
+// tool installer's (`PATH=$PWD/bin:$PATH`), or it was emptied.
+function namesMayLie(command) {
+  const text = command.replace(QUOTED_TEXT, (quoted) => {
+    const held = quoted.slice(1, -1);
+    return quoted[0] === '"' && /\$\(|`/u.test(held) ? held : held.replace(/[\s;&|()`]/gu, '\0');
+  }).replaceAll('\\', '');
+  const given = [...text.matchAll(PATH_ASSIGNED)].map(([, plus, value]) => (plus ? value.replace(/^:/u, '') : value));
+  return PATH_DROPPED.test(text) || !given.every((value) => value.split(':').every((folder) => FIXED_FOLDER.test(folder)));
+}
 function canWrite(command) {
-  if (WRITE_REDIRECT.test(command.replace(/\d?>&\d/gu, ''))) return true;
+  if (WRITE_REDIRECT.test(command.replace(/\d?>&\d/gu, '')) || namesMayLie(command)) return true;
   return segmentsOf(command).some((words) => {
     const [program, ...args] = words;
     if (!READERS.has(program)) return true;
