@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.18 — 2026-12-26
 
 - `lit now` and `lit adhd` are now the same thing, and so are `lit 지금`, `lit 현황`, `lit 어디까지`, `lit rewind`, `lit status` and the plain questions. In a conversation with work you get where it stands and what you do now; in a new one, the card of your recent conversations. `lit now detail` (`lit now 자세히`) shows the full board from anywhere.
 - `lit recap` and its journey map are gone. Type `lit now` instead of `lit recap`.
