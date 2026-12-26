@@ -785,3 +785,21 @@ export function plainForms(command, { cwd = null, changes = () => true } = {}) {
     return fit.map((form) => lookedAt(form, { cwd: cwd && isAbsolute(cwd) ? cwd : null, changes }));
   });
 }
+
+// The shell keeps PWD on the folder it stands in, so `$PWD/x` is `./x`, which every rule can follow. Beside a step that runs
+// from another folder than the shell's (`env -C`) it is the whole path. A command that names PWD itself stays as typed.
+export function pwdResolved(command, cwd) {
+  if (!/\$\{?PWD\b/u.test(command) || /(?<![$\w]|\$\{)PWD\b/u.test(command)) return command;
+  const elsewhere = /(?<!\S)-C|--(?:chdir|directory|cwd|prefix)\b|execdir|\bchdir\b/u.test(command);
+  if (elsewhere && /\b(?:cd|pushd|popd)\b/u.test(command)) return command;
+  const folder = elsewhere ? cwd : '.';
+  const spelled = (text, unsafe) => text.replace(/(^|[\s;&|(])\$(?:PWD|\{PWD\})(?=\/)/gu, (_, lead) => lead + folder.replace(unsafe, '\\$&'));
+  // A single-quoted `$PWD` is text; `"$PWD"/x` closes its quote before the slash.
+  return command.replace(/"\$(?:PWD|\{PWD\})"(?=\/)|'[^']*'|"((?:[^"\\]|\\[\s\S])*)"|(?:[^'"\\]|\\[\s\S])+/gu, (piece, inner, at) => {
+    const opens = at === 0 || /[\s;&|(]/u.test(command[at - 1] ?? '');
+    if (piece.startsWith('\'')) return piece;
+    if (!piece.startsWith('"')) return opens ? spelled(piece, /[^\w./@+:-]/gu) : piece.slice(0, 1) + spelled(piece.slice(1), /[^\w./@+:-]/gu);
+    if (!opens) return piece;
+    return `"${spelled(inner ?? '$PWD/', /["$`\\]/gu).replace(/^(.*)\/$/su, (all, start) => (inner === undefined ? start : all))}"`;
+  });
+}

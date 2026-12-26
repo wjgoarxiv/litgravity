@@ -7,7 +7,7 @@ import { inflateSync } from 'node:zlib';
 import { workspaceOf, safeId } from './common.mjs';
 import { litgravityData } from './extensions.mjs';
 import { LANGUAGE, RULE, SAFE_MODULES, canWrite, commitsIn, deniedByPaths, deniedByText, invocations, loadsCode, namesSecretFile, readsCredential, scriptTextRule, verbIn } from './denylist.mjs';
-import { inMadeFolder, pathsForNames, plainForms } from './plain-forms.mjs';
+import { inMadeFolder, pathsForNames, plainForms, pwdResolved } from './plain-forms.mjs';
 import { SNAPSHOT_STORE, takeSnapshot } from './run-snapshot.mjs';
 import { newStep, startedCommands } from './started-commands.mjs';
 import { charterCheck, protectedReason, realTarget } from './steps.mjs';
@@ -519,7 +519,8 @@ function startedRule(command, starts, ctx, charter, options) {
  * folder), `charter` the run's valid Run charter or null. Rules are in denylist.mjs. A command refused as typed is read
  * once more in its plain forms (plain-forms.mjs) and runs only when no rule stops any of them.
  */
-export function refusedRule(command, cwd, ctx, charter, options = {}) {
+export function refusedRule(typed, cwd, ctx, charter, options = {}) {
+  const command = pwdResolved(typed, cwd);
   const spelled = pathsForNames(command, cwd, ctx.workspace);
   return spellingRule(command, cwd, ctx, charter, options) ?? (spelled === null ? null : spellingRule(spelled, cwd, ctx, charter, options));
 }

@@ -1325,6 +1325,13 @@ function namesMayLie(command) {
   const given = [...text.matchAll(PATH_ASSIGNED)].map(([, plus, value]) => (plus ? value.replace(/^:/u, '') : value));
   return PATH_DROPPED.test(text) || !given.every((value) => value.split(':').every((folder) => FIXED_FOLDER.test(folder)));
 }
+// `export PATH="/opt/homebrew/bin:$PATH"` writes to no folder: such a step names no target when every folder is a program
+// folder. A command that names PATH again, or zsh's `$path`, may hand those folders on, so it is read whole.
+const PATH_ALONE = /(^|[\n;&|(){}])[ \t]*(?:export[ \t]+)?PATH=((?:"[^"\n]*"|'[^'\n]*'|[^\s;&|()<>"'`])+)(?=[ \t]*(?:$|[\n;&|]))/gu;
+function skipPathLine(command) {
+  const rest = command.replace(PATH_ALONE, (step, lead, value) => (value.replace(/["']/gu, '').split(':').every((folder) => FIXED_FOLDER.test(folder)) ? `${lead} : ` : step));
+  return /\bPATH\b|\$(?:\{[^}]*|\S*)path\b/u.test(rest) ? command : rest;
+}
 function canWrite(command) {
   if (WRITE_REDIRECT.test(command.replace(/\d?>&\d/gu, '')) || namesMayLie(command)) return true;
   return segmentsOf(command).some((words) => {
@@ -1503,6 +1510,18 @@ function onlyWritingSteps(command) {
   }
   return close() ? result : command;
 }
+// A script handed to an interpreter (a here-doc, `python3 -c "…"`) may keep a path in a variable: `p='/x/a.md'`. The word
+// readers drop a leading `NAME=value` as the shell's own, so inside such a script the name is set apart from its value.
+const CODE_STRING =
+  /((?:^|[\s;&|(])(?:\S*\/)?(?:python[\d.]*|node|nodejs|deno|bun|ruby|perl|php|osascript|lua)(?:\s+[^\s;&|'"]+){0,8}?\s+(?:-[A-Za-z]*[cepr]|--eval|--print|eval)[\s=]*\$?)('[^']*'|"(?:[^"\\]|\\[\s\S])*")/gu;
+const CODE_NAME = /(^|[\n;(|&`'"{])([ \t]*[A-Za-z_]\w*\+?)=(?!=)/gu;
+function scriptValues(command) {
+  const apart = (script) => script.replace(CODE_NAME, '$1$2 = ');
+  let text = command.replace(CODE_STRING, (_, start, script) => start + apart(script));
+  for (const { feeder, body } of splitHeredocs(text).bodies) if (feeder === 'code' && body.includes('=')) text = text.split(body).join(apart(body));
+  return text;
+}
+
 function pathRule(command, cwd, { secret, writable, protectedPath, contained, home }) {
   const { words, reads, deletes } = pathWords(command, cwd, home);
   if ([...words, ...reads].some((path) => secret(path) || globHitsSecret(path)) || globTakesSecret(command, cwd, { secret, home })) return RULE.secret;
@@ -1518,7 +1537,7 @@ function pathRule(command, cwd, { secret, writable, protectedPath, contained, ho
   }
   if (contained && deletes.some((path) => !contained(path))) return RULE.outside;
   if (!canWrite(command)) return null;
-  const targets = pathWords(onlyWritingSteps(command), cwd, home).words;
+  const targets = pathWords(onlyWritingSteps(skipPathLine(scriptValues(command))), cwd, home).words;
   if (targets.some((path) => protectedPath(path))) return RULE.protected;
   if (targets.some((path) => !writable(path))) return RULE.outside;
   return null;
