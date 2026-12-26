@@ -33,7 +33,7 @@ import { listLive } from '../hooks/lib/liveness.mjs';
 import { autoHandoffState, readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
 import { readSetting } from '../hooks/lib/settings.mjs';
 import { readInvite } from '../hooks/lib/invite.mjs';
-import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf } from './looks.mjs';
+import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf, shownRoute } from './looks.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame, toneInk } from './card.mjs';
 import { CAPS, hasIconFont, keptIconFont, roundGlyphs } from './glyphs.mjs';
 import { maskSecrets, redact } from '../hooks/lib/redact.mjs';
@@ -839,7 +839,7 @@ function segments(input, ctx) {
   const { route, waiting, done } = ctx;
   const state = agentStateOf(input);
   if (route) {
-    const name = clean(route.state.route, 24, g);
+    const name = clean(shownRoute(route.state.route), 24, g);
     const at = num(route.state.activatedAt);
     const timer = at !== null && now >= at ? [sp(` ${clock(now - at)}`, 'dim')] : [];
     const live = state === 'live' ? [sp(` ${g.now}`, 'accent', { b: true })] : [];
@@ -1483,7 +1483,7 @@ function cardModel(input, ctx) {
   return {
     look, route: r, word, map, task, threads, lanes, lanesWord, notes, edge, club, restartVersion, version,
     accentRgb: accentRgbOf(env),
-    crumb: r ? tame(r).slice(0, 32) : 'ready',
+    crumb: r ? tame(shownRoute(r)).slice(0, 32) : 'ready',
     crumbTail: [
       ...(club && !waiting ? [{ t: '★ club', tone: 'gold' }] : []),
       ...(ignited && !waiting ? [{ t: 'IGNITED', tone: 'pink' }] : []),

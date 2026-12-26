@@ -94,6 +94,10 @@ A real skeleton looks like `- [ ] 1. Port the parser guard` and `- [ ] F1. Plan 
 - `Depends on`: the row numbers, or `-`; a row without a dependency belongs to wave 1;
 - `Commit`: yes or no, plus a suggested Conventional Commit line when approved; the default is no.
 
+### Rows that write, replace or delete
+
+For every new way the product can write, replace or delete something, ask what user data it could destroy, and settle it before the plan is saved. Three cases come up most: the target is the program's own data file (named directly, by another path or through a link), a file already exists at the target, or the write stops midway. `What to do` says what the program does in each case that applies, and the `Tests` or `QA scenario` line tries it, the own data file included. A force option may replace an ordinary file, never the program's own data. When destroying data is the purpose, the row and the closing message say what is lost and whether it can be undone. A backup, a prompt or an option nobody asked for is the user's choice: offer it in the closing message and leave it out of the rows.
+
 ## Success criteria
 
 Declare the criteria needed to prove the bounded objective: one for a simple plan, several for a risky one. Keep the machine-readable shape so an executor can parse each line:

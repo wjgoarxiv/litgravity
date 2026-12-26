@@ -1,6 +1,8 @@
 // Route table for the prompt router, the session context and the installer's enrollment checks. Every skill that
 // ships appears in SKILL_ROUTES exactly once; `test/routes.test.mjs` compares it with test/fixtures/family-skills.json.
 
+import { statusRoute } from './now-question.mjs';
+
 export const SKILL_ROUTES = [
   { id: 'lit-loop', when: 'bare `lit`, or a multi-step task that needs criteria, tests and proof' },
   { id: 'litgoal', when: 'set, check or close a finish line that outlives this conversation' },
@@ -39,7 +41,7 @@ export const SKILL_ROUTES = [
   { id: 'autoresearch', when: 'a budgeted experiment loop against a metric' },
   { id: 'structural-search', when: 'find or rewrite code by syntax shape' },
   { id: 'browser-drive', when: 'the answer only exists inside a running web page' },
-  { id: 'lit-adhd', when: 'what to do now: `lit now` for this conversation, `lit adhd` across sessions; `detail`: board, `recap`: journey map' },
+  { id: 'lit-adhd', when: 'where things stand and what to do now: `lit now` (same: `lit adhd`); `lit now detail`: the full board' },
   { id: 'lit-team', when: 'two or more child agents behind one durable team packet' },
   { id: 'autoconference', when: 'a budgeted research conference: parallel researchers, review, synthesis' },
   { id: 'rules', when: 'which rules, AGENTS.md files and skills agy loads, and in what order' },
@@ -100,20 +102,18 @@ export const extensionLines = (id, scope = 'user') => Object.values(extensionSte
 export const EXTENSIONS_CLI = 'npx @litfamily/litgravity extensions';
 export const extensionCommand = (id, scope = 'user') => `${EXTENSIONS_CLI} install ${id}${scope === 'project' ? ' --project' : ''} --yes`;
 // Skill ids that are another name for a skill: typed whole, slashed or after `lit`, they take its route.
-// `lit-recap` and `litrecap` open lit-adhd's recap view, with a one-line note that the skill moved there.
 export const SKILL_ALIASES = {
   'lit-rewind': 'lit-adhd',
-  'lit-recap': 'lit-adhd',
-  litrecap: 'lit-adhd',
   'init-deep': 'lit-init',
   'korean-ai-slop-remover': 'lit-humanizer',
   'lit-korean': 'lit-humanizer',
 };
-export const RECAP_ALIASES = new Set(['lit-recap', 'litrecap']);
 const skillId = (word) => (SKILL_IDS.has(word) ? word : SKILL_ALIASES[word]);
 
 // The word after a leading `lit` picks the route: a word below, or any skill id typed whole (`lit debugging …`,
 // `lit comment-checker …`); anything else falls back to lit-loop.
+// The words of the status answer (`now`, `adhd`, `어디까지`, ...) are not here: a word below takes any text after it, and
+// `lit now <task>` must stay a task. statusRoute (now-question.mjs) decides them.
 export const KEYWORD_ROUTES = {
   loop: 'lit-loop',
   hijack: 'lit-hijack',
@@ -126,8 +126,6 @@ export const KEYWORD_ROUTES = {
   research: 'litresearch',
   review: 'review-work',
   start: 'start-work',
-  recap: 'lit-adhd',
-  status: 'lit-adhd',
   handoff: 'lit-handoff',
   init: 'lit-init',
   debug: 'debugging',
@@ -144,8 +142,6 @@ export const KEYWORD_ROUTES = {
   ideate: 'lit-brainstorm',
   idea: 'lit-brainstorm',
   ideas: 'lit-brainstorm',
-  adhd: 'lit-adhd',
-  rewind: 'lit-adhd',
   team: 'lit-team',
   conference: 'autoconference',
   rules: 'rules',
@@ -342,41 +338,6 @@ const firstWord = (s) => {
 // Activation is case-sensitive on purpose: `lit` or `LIT` activates, a sentence-initial "Lit" stays prose.
 // The result also says how the prompt re-enters: `bare` (no task text), `resume` (continue word), `restart`
 // (`lit new` / `lit restart`), `empty` (nothing follows the keyword) and `direct` (a skill id typed as the first word, which is never a continue).
-// `lit adhd detail` / `lit adhd 자세히` asks for the per-session detail under the board.
-const ADHD_DETAIL = /(?:^|[\s,.:])(?:detail|details|detailed|자세히|자세하게|상세|상세히)(?=$|[\s,.!?])/iu;
-const ADHD_RECAP = /^(?:recap|리캡|요약)(?=$|[\s,.:!?])/iu;
-// The card is Korean unless the prompt asks for English in so many words; the hook passes the flag, the model never guesses.
-// English only on an explicit ask: `--en` anywhere, `en` / `english` as the whole request after `adhd`, the phrase
-// "in English", or 영어로. A passing mention ("english homework", "the en dash", 영어 공부) stays Korean.
-const ADHD_EN_ANY = /(?:^|\s)--en(?=$|\s)|\bin english\b|영어로/iu;
-const ADHD_EN_ALONE = /^(?:en|english)[.!?]*$/iu;
-const wantsEnglish = (after) => ADHD_EN_ANY.test(after) || ADHD_EN_ALONE.test(after.trim());
-const RECAP_WORDS = new Set(['recap', 'status']);
-// After the recap word, a language word (`en`, `english`, `--en`, 영어로; `ko`, `korean`, `--ko`, 한국어로) picks the
-// language and is never read as a conversation id; it may stand before or after the id. It counts only when nothing
-// but language words and at most one id follows the recap word: `recap english homework session` stays Korean.
-const RECAP_LANG = /^(?:--)?(?:(en|english)|(ko|korean))$|^(?:(영어로)|(한국어로))$/iu;
-const RECAP_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{3,159}$/u;
-function recapLanguage(hit, after) {
-  // Closing punctuation comes off from the end, one character at a time: a regex over a long run of it is quadratic.
-  const bare = (t) => { let end = t.length; while (end > 0 && '.!?'.includes(t[end - 1])) end -= 1; return t.slice(0, end); };
-  const tokens = after.split(/\s+/u).filter(Boolean).map(bare);
-  const words = tokens.filter((t) => RECAP_LANG.test(t));
-  const kept = tokens.filter((t) => !RECAP_LANG.test(t));
-  if (!words.length || kept.length > 1 || (kept.length === 1 && !(RECAP_ID.test(kept[0]) && /\d/u.test(kept[0])))) return after;
-  const m = RECAP_LANG.exec(words.at(-1));
-  hit.lang = m[1] || m[3] ? 'en' : 'ko';
-  return kept.join(' ');
-}
-// `recap [conversation]`: the recap view, of one conversation when an id (or its first 8 characters) follows.
-function recapOf(hit, after, recap) {
-  if (!recap) return;
-  hit.recap = true;
-  after = recapLanguage(hit, after);
-  const id = /^[\s:,.]*([A-Za-z0-9][A-Za-z0-9._:-]{3,159})(?=$|\s)/u.exec(after)?.[1];
-  if (id && /\d/u.test(id)) hit.recapOf = id;
-}
-
 // A run word typed last (`fix the parser bug lit`, `로그인 버튼 고쳐줘 lit-loop`) takes the route it takes typed first,
 // and the words before it are the task. Only the run words count there, with the same case rule as the leading word;
 // a question mark after the word, or no words before it, leaves the prompt to the leading rule.
@@ -395,6 +356,8 @@ function trailingRoute(prompt) {
 
 export function detectRoute(prompt) {
   if (typeof prompt !== 'string') return null;
+  const status = statusRoute(prompt);
+  if (status) return { route: 'lit-adhd', keyword: status.word, bare: false, resume: false, restart: false, approve: null, direct: status.word === null, empty: false, status };
   return leadingRoute(prompt) ?? trailingRoute(prompt);
 }
 
@@ -447,14 +410,6 @@ function leadingRoute(prompt) {
       hit.keyword = word;
       if (after) hit.task = after;
     }
-    if (hit.route === 'lit-adhd') {
-      const after = rest.slice(word.length).replace(SEPARATORS, '');
-      const recap = RECAP_WORDS.has(word) || RECAP_ALIASES.has(word) || ADHD_RECAP.test(after);
-      hit.detail = !recap && ADHD_DETAIL.test(rest.slice(word.length));
-      recapOf(hit, recap && !RECAP_WORDS.has(word) && !RECAP_ALIASES.has(word) ? after.replace(ADHD_RECAP, '') : after, recap);
-      if (RECAP_ALIASES.has(word) || RECAP_WORDS.has(word)) hit.recapMoved = true;
-      if (wantsEnglish(rest.slice(word.length).replace(SEPARATORS, ''))) hit.lang = 'en';
-    }
     if (hit.route === 'review-work') {
       hit.reviewMode = REVIEW_MODES[firstWord(rest.slice(word.length).replace(SEPARATORS, ''))] ?? null;
       if (hit.reviewMode === 'plan') hit.readOnly = true;
@@ -471,14 +426,6 @@ function leadingRoute(prompt) {
     if (LOOP_GOAL_ROUTES.has(id)) {
       const task = text.slice(token.length).replace(SEPARATORS, '');
       if (task) hit.task = task;
-    }
-    if (id === 'lit-adhd') {
-      const after = text.slice(token.length).replace(SEPARATORS, '');
-      const recap = RECAP_ALIASES.has(lower) || ADHD_RECAP.test(after);
-      hit.detail = !recap && ADHD_DETAIL.test(text.slice(token.length));
-      recapOf(hit, RECAP_ALIASES.has(lower) ? after : after.replace(ADHD_RECAP, ''), recap);
-      if (RECAP_ALIASES.has(lower)) hit.recapMoved = true;
-      if (wantsEnglish(text.slice(token.length).replace(SEPARATORS, ''))) hit.lang = 'en';
     }
     return hit;
   }

@@ -1,4 +1,4 @@
-# lit-adhd: the KPI board and the detail view (`lit adhd detail`)
+# lit-adhd: the KPI board and the detail view (`lit now detail`)
 
 The verdict card is the default answer. This page describes what `--detail` prints instead: the KPI board the card replaced as the default, with the per-session brief under it. Every rule here still holds for that view.
 

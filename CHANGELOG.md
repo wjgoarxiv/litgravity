@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `lit now` and `lit adhd` are now the same thing, and so are `lit 지금`, `lit 현황`, `lit 어디까지`, `lit rewind`, `lit status` and the plain questions. In a conversation with work you get where it stands and what you do now; in a new one, the card of your recent conversations. `lit now detail` (`lit now 자세히`) shows the full board from anywhere.
+- `lit recap` and its journey map are gone. Type `lit now` instead of `lit recap`.
+- A status word followed by a task, such as `lit adhd fix the login bug`, is now an ordinary lit task.
+- `lit now` and `lit adhd` answer in the language agy already answers you in, unless your message names one. Before, `lit adhd` alone was always Korean.
+- A security audit by `autoresearch` counts a risk as accepted only when you accepted it. Before, the agent could do that itself.
+- A plan now says which of your data a new write, replace or delete could destroy, including the program's own data file, and a check tries it. A plan review sends a plan back when it leaves that out.
+- A work review keeps lost or damaged data at the top severity even when the author or the plan already knew of it. The problem is listed as `known` until the code prevents it or you say to leave it. The review at the end of a `lit` task can no longer set such a problem, or a security hole, aside because no success criterion mentions it.
+
 ## 1.1.17 — 2026-12-25
 
 - `lit now` (or `lit 지금`, `lit 현황`) tells you where this conversation stands: each stage, what is happening now, and what you have to do, which may be nothing. In a new conversation it shows the `lit adhd` card of your recent ones instead. A plain question such as "What should I do now?" or "현재 상황은?" gets the same answer without `lit`, when it is the whole message. It only reads: a run that was going on goes on, and a question waiting for your answer stays open. `lit adhd` and `lit recap` work as before.

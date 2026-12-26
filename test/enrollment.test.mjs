@@ -33,13 +33,14 @@ test('SessionStart lists every skill id and points at each purpose, so a prompt 
   }
 });
 
-test('`lit <id>` activates each skill with the absolute path of a SKILL.md that exists,', () => {
+test('`lit <id>` activates each skill with the absolute path of a SKILL.md that exists (lit-adhd: its collector)', () => {
   const { env } = sandbox();
   for (const id of ids) {
     const ws = workspace();
     const text = injected(turn(ws, env, `lit ${id} the task`, 0));
     assert.match(text, /LIT IGNITED|lit keyword/, id);
-    const file = join(PLUGIN, 'skills', id, 'SKILL.md');
+    // The status answer needs no skill text: its note names the collector of the skill to run.
+    const file = join(PLUGIN, 'skills', id, id === 'lit-adhd' ? 'scripts/rewind.mjs' : 'SKILL.md');
     assert.ok(text.includes(file), `${id}: activation names ${file}`);
     assert.ok(statSync(file).isFile());
   }

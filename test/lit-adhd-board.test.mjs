@@ -211,18 +211,3 @@ test('board: the JSON carries the structured board and the ready text', () => {
   assert.ok(data.board && data.board.counts && Array.isArray(data.board.reminders));
   assert.ok(data.boardText.startsWith('## 🎯 지금 할 일\n'));
 });
-
-test('lit adhd detail and 자세히 route to lit-adhd and hand the collector --detail', () => {
-  assert.equal(detectRoute('lit adhd 자세히').detail, true);
-  assert.equal(detectRoute('lit adhd detail').detail, true);
-  assert.equal(detectRoute('/lit-adhd details').detail, true);
-  assert.ok(!detectRoute('lit adhd').detail);
-  const { env } = sandbox();
-  const ws = workspace();
-  assert.match(injected(turn(ws, env, 'lit adhd 자세히', 0)), /rewind\.mjs --brief --lang ko --session conv-test-0001 --detail/);
-  const { env: env2 } = sandbox();
-  const ws2 = workspace();
-  const plain = injected(turn(ws2, env2, 'lit rewind', 0));
-  assert.match(plain, /rewind\.mjs --brief --lang ko --session conv-test-0001/);
-  assert.ok(!/--detail/.test(plain));
-});

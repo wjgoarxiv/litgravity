@@ -48,8 +48,8 @@ test('lit adhd activates through the hook driver', () => {
   const { env } = sandbox();
   const ws = workspace();
   const text = injected(turn(ws, env, 'lit adhd', 0));
-  assert.match(text, /LIT IGNITED/);
-  assert.match(text, /lit-adhd/);
+  assert.match(text, /LIT IGNITED · lit-now/);
+  assert.match(text, /skills\/lit-adhd\/scripts\/rewind\.mjs/);
 });
 
 test('lit continue through the hook driver resumes a paused route', () => {
@@ -444,7 +444,7 @@ test('the lit-adhd activation hands the collector this conversation id, so go ca
   const { env } = sandbox();
   const ws = workspace();
   const text = injected(turn(ws, env, 'lit adhd', 0));
-  assert.match(text, /rewind\.mjs --brief --lang ko --session conv-test-0001/);
+  assert.match(text, /rewind\.mjs --brief --lang LANG --session conv-test-0001/);
 });
 
 test('a running start-work fills startWork: its own session continues, any other blocks a second lit start', () => {
@@ -668,13 +668,16 @@ function look(ws, env) {
 }
 const toolCall = (ws, env, name, args) => runHook('post-tool-use', basePayload(ws, { toolCall: { name, args } }), env);
 
-for (const prompt of ['lit adhd', 'lit rewind', '/lit-adhd', '/litgravity:lit-adhd', 'lit-adhd', '/lit-rewind', '/litgravity:lit-rewind', 'lit-rewind', 'lit lit-rewind']) {
-  test(`lit-adhd look: \`${prompt}\` turns the status line to the rainbow`, () => {
+for (const prompt of ['lit now', 'lit-now', '/litgravity:lit-now', 'lit adhd', 'lit rewind', '/lit-adhd', '/litgravity:lit-adhd', 'lit-adhd', '/lit-rewind', '/litgravity:lit-rewind', 'lit-rewind', 'lit lit-rewind']) {
+  test(`lit-adhd look: \`${prompt}\` turns the status line to the rainbow once its collector runs`, () => {
     const { env } = sandbox();
     const ws = workspace();
     assert.equal(look(ws, env).rainbow, false);
     const r = turn(ws, env, prompt, 1);
-    assert.match(injected(r), /lit-adhd/);
+    const command = /`(node [^`]*rewind\.mjs [^`]*)`/u.exec(injected(r))?.[1];
+    assert.ok(command, prompt);
+    toolCall(ws, env, 'run_command', { CommandLine: command });
+    assert.match(renderStatus({ conversation_id: 'conv-test-0001', workspace: ws.dir }, { env: { ...env, NO_COLOR: '1' }, now: Date.now(), width: 120 }), /lit-now/u);
     assert.equal(look(ws, env).rainbow, true, look(ws, env).line);
   });
 }
@@ -705,4 +708,48 @@ test('lit-adhd look: a copy of the skill outside the installed plugin, or a work
   turn(ws, env, 'lit plan the next step', 2);
   toolCall(ws, env, 'read_file', { Path: join(LOOK_PLUGIN, 'skills', 'lit-adhd', 'SKILL.md') });
   assert.equal(look(ws, env).rainbow, false);
+});
+
+// --- Which plans and goals count (read by the card and the board) ---
+
+const plansData = (files, extra = {}) => {
+  const { env } = sandbox();
+  const ws = workspace();
+  mkdirp(join(ws.dir, 'plans'));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(ws.dir, 'plans', name), text);
+  if (extra.goal) {
+    mkdirp(join(ws.dir, '.litgravity', 'goals'));
+    writeFileSync(join(ws.dir, '.litgravity', 'goals', 'active.json'), JSON.stringify({ status: extra.goal, objective: 'Old goal', criteria: [{ id: 'c1', text: 'Evidence', status: 'open' }] }));
+  }
+  return collectRewind({ cwd: ws.dir, here: true, env, record: false, now: extra.now, exec: () => { throw new Error('no git'); } });
+};
+
+test('collector: a plan whose Status line says dropped is no open work and no stale reminder', () => {
+  const zeta = (status) => ({ 'zeta.md': `# Zeta\n\n${status}- [x] 1. One\n- [ ] 2. Two\n` });
+  const later = Date.now() + 10 * 86_400_000;
+  for (const word of ['dropped (maintainer)', 'abandoned', 'superseded by plans/b.md', 'canceled']) {
+    assert.deepEqual(plansData(zeta(`**Status:** ${word}\n\n`)).roadmap.plans, [], word);
+    assert.deepEqual(plansData(zeta(`Status: ${word}\n\n`), { now: later }).roadmap.stale, [], word);
+  }
+  assert.equal(plansData(zeta('Status: approved\n\n')).roadmap.plans.length, 1);
+  assert.equal(plansData(zeta('```\nStatus: dropped\n```\n\n'), { now: later }).roadmap.stale.length, 1, 'a fenced example closes nothing');
+});
+
+test('collector: every column-zero checkbox row outside fences counts, F and C rows included', () => {
+  const data = plansData({ 'mixed.md': '# Mixed\n\n- [x] 1. One\n- [x] 2. Two\n- [ ] 3. Three\n- [x] F1. Final\n\n- [x] C1 criterion one\n- [x] C2: criterion two\n- [ ] a row with no id\n\n```text\n- [ ] 9. a row in a fence\n```\n  - [ ] 10. an indented row\n' });
+  const [plan] = data.roadmap.plans;
+  assert.deepEqual([plan.progress.done, plan.progress.total, plan.current], [5, 7, 'Three']);
+});
+
+test('collector: a finished or dropped litgoal is no open roadmap row; an open one is', () => {
+  const plan = { 'p.md': '# P\n\n- [x] 1. One\n- [ ] 2. Two\n' };
+  assert.equal(plansData(plan).roadmap.progress.total, 2);
+  for (const goal of ['done', 'dropped']) assert.equal(plansData(plan, { goal }).roadmap.progress.total, 2, goal);
+  assert.equal(plansData(plan, { goal: 'active' }).roadmap.progress.total, 3);
+});
+
+test('brief: the Korean step to start a plan carries no particle that depends on the last letter', () => {
+  const brief = renderRewind(plansData({ 'prep.md': '# 준비\n\n- [ ] 1. One\n- [ ] 2. Two\n' }), { lang: 'ko', detail: true });
+  assert.match(brief, /start-work로 "plans\/prep\.md" 시작/u);
+  assert.doesNotMatch(brief, /\.md을 start-work/u);
 });

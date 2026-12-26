@@ -29,10 +29,12 @@ A child that uses CRITICAL, WARNING and NITPICK maps them to BLOCKER, MAJOR (or 
 
 | Situation | Severity |
 | --- | --- |
-| Wrong behavior, data loss, broken install or route, failing gate | BLOCKER |
+| Wrong behavior, lost or damaged user data, broken install or route, failing gate | BLOCKER |
 | Missing test for new behavior, a swallowed error on a boundary, docs contradicting code | MAJOR |
 | Naming, small duplication, unclear message | MINOR |
-| Observations and accepted limitations | NOTE |
+| Observations, and a defect the user said to leave | NOTE |
+
+A defect that a comment, the docs, the plan or the author already admits keeps the severity its harm gives it. List it with `known` in the text. Only code that prevents it, or the user's own word to leave it, takes it off that level.
 
 ## Output
 

@@ -94,7 +94,7 @@ When a step runs on a typed word, the first section names it instead, for exampl
 👉 Type: `go`
 ```
 
-## The detail brief (`--detail`, `lit adhd detail`, `lit adhd 자세히`)
+## The detail brief (`--detail`, `lit now detail`, `lit now 자세히`)
 
 The brief below is drawn under the board only when the user asks for detail.
 

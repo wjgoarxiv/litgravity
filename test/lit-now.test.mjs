@@ -58,7 +58,7 @@ test('every other prompt gets no status note', () => {
   const { env } = sandbox();
   for (const prompt of [...PHRASES.plain_stays_silent, '> 현재 상황은?', '"What\'s next?"', '```\nETA?\n```', '<note>현재 상황은?</note>', `${'현재 상황은? '.repeat(40)}`]) {
     const text = injected(turn(worked(), env, prompt, 5));
-    assert.doesNotMatch(text, /lit-now|asks where/u, `${prompt}: ${text}`);
+    assert.doesNotMatch(text, /IGNITED · lit-now|asks where/u, `${prompt}: ${text}`);
     if (!/^(?:lit|go|ㄱㄱ)/u.test(prompt)) assert.equal(text, '', prompt);
   }
 });
@@ -78,8 +78,9 @@ test('`lit now` carries the answer text and one banner; a task after it is an or
   }
   for (const prompt of [...PHRASES.route_does_not_fire, 'Lit now', '`lit now`']) {
     const text = injected(turn(worked(), env, prompt, 5));
-    assert.doesNotMatch(text, /lit-now/u, `${prompt}: ${text}`);
+    assert.doesNotMatch(text, /IGNITED · lit-now/u, `${prompt}: ${text}`);
     if (prompt.startsWith('lit ')) assert.match(text, /LIT IGNITED · lit-loop/u, prompt);
+    else assert.equal(text, '', prompt);
   }
 });
 
@@ -91,7 +92,37 @@ test('the card language: a named language wins, then Hangul, else the model pick
   assert.equal(lang('Current status? inform me ko-KR'), 'ko');
   assert.equal(lang('lit 현황'), 'ko');
   assert.equal(lang('lit now'), 'LANG');
+  assert.equal(lang('lit adhd'), 'LANG', 'the same answer, so the same language rule');
+  for (const p of ['lit adhd --en', 'lit adhd en', 'lit adhd in English', 'lit adhd detail in english']) assert.equal(lang(p), 'en', p);
+  for (const p of ['lit now --ko', 'lit adhd 자세히', 'lit 어디까지']) assert.equal(lang(p), 'ko', p);
   assert.match(injected(turn(workspace(), env, 'lit now', 0)), /LANG is `ko` or `en`/u);
+});
+
+test('every status word gives the same note as `lit now`, in a fresh and in a working conversation', () => {
+  const { env } = sandbox();
+  const reply = (make, prompt) => injected(turn(make(), env, prompt, 5));
+  for (const make of [workspace, worked]) {
+    for (const prompt of ['lit adhd', 'lit rewind', 'lit status', 'lit-now', 'lit-adhd', '/lit-adhd']) assert.equal(reply(make, prompt), reply(make, 'lit now'), prompt);
+    for (const prompt of ['lit 현황', 'lit 어디까지']) assert.equal(reply(make, prompt), reply(make, 'lit 지금'), prompt);
+  }
+});
+
+test('a detail word shows the board and a card option the card, from both conversations; a plain question stays here', () => {
+  const { env } = sandbox();
+  const command = (make, prompt) => /`(node [^`]*rewind\.mjs [^`]*)`/u.exec(injected(turn(make(), env, prompt, 5)))?.[1].split(CONV)[1];
+  for (const make of [workspace, worked]) {
+    for (const word of ['now', 'adhd', '지금', '어디까지']) {
+      for (const detail of ['자세히', '자세하게', '상세', '세션별', 'detail', 'details', 'in detail', 'with details', 'per session', '자세히 보여줘']) {
+        assert.equal(command(make, `lit ${word} ${detail}`), ' --detail', `${word} ${detail}`);
+      }
+    }
+    assert.equal(command(make, 'lit adhd --here'), ' --here');
+    assert.equal(command(make, 'lit now --since 7d --max 5 --en'), ' --since 7d --max 5');
+    assert.equal(command(make, 'lit now detail --here'), ' --detail --here');
+  }
+  assert.equal(command(worked, 'lit now --en'), undefined, 'a language changes only the language');
+  assert.equal(command(worked, '현재 상황 자세히 알려줘'), undefined);
+  assert.equal(command(workspace, '현재 상황 자세히 알려줘'), '');
 });
 
 test('the range: status asks are no work, any other prompt or a compaction is', () => {
@@ -103,9 +134,10 @@ test('the range: status asks are no work, any other prompt or a compaction is', 
   };
   const system = (type) => JSON.stringify({ step_index: 0, source: 'SYSTEM', type, status: 'DONE', content: 'x' });
   assert.equal(range([system('SYSTEM_MESSAGE'), system('CONVERSATION_HISTORY')]), 'card');
-  assert.equal(range([userStep(0, 'lit now'), modelStep(1, 'card'), userStep(2, '현재 상황은?'), modelStep(3, 'card'), userStep(4, 'lit adhd'), userStep(6, 'lit recap'), userStep(8, '/litgravity:lit-adhd')]), 'card');
+  assert.equal(range([userStep(0, 'lit now'), modelStep(1, 'card'), userStep(2, '현재 상황은?'), modelStep(3, 'card'), userStep(4, 'lit adhd'), userStep(6, 'lit now 자세히'), userStep(8, '/litgravity:lit-adhd')]), 'card');
   assert.equal(range([userStep(0, 'lit now'), modelStep(1, 'card'), userStep(2, 'go')]), 'session');
   assert.equal(range([userStep(0, 'hello')]), 'session');
+  assert.equal(range([userStep(0, 'lit recap')]), 'session', 'an ordinary lit task is work');
   assert.equal(range([system('CHECKPOINT')]), 'session');
   // Work near the top of a long record is found, and so is work behind a long run of host lines.
   const filler = Array.from({ length: 3000 }, () => JSON.stringify({ step_index: 0, source: 'SYSTEM', type: 'SYSTEM_MESSAGE', content: '한'.repeat(300) }));
@@ -222,7 +254,6 @@ test('a skill plan that waits for an answer is not used up by a status question'
 test('neighbouring words keep their routes', () => {
   const { env } = sandbox();
   const reply = (prompt) => injected(turn(worked(), env, prompt, 5));
-  for (const prompt of ['lit recap', 'lit status', 'lit adhd', 'lit adhd detail', 'lit-rewind']) assert.match(reply(prompt), /LIT IGNITED · lit-adhd/u, prompt);
   assert.match(reply('lit handoff'), /LIT IGNITED · lit-handoff/u);
   assert.match(reply('go'), /typed `go`/u);
   assert.match(reply('lit approve'), /nothing is parked/u);
@@ -232,10 +263,15 @@ test('neighbouring words keep their routes', () => {
 });
 
 test('`why`, the skill text and the docs name the view, and its file stays short', () => {
-  assert.match(whyLines('lit now').join('\n'), /Route: lit-adhd\nRule: `lit now`/u);
+  assert.match(whyLines('lit now').join('\n'), /Route: lit-adhd\nRule: a status word \(`lit now`\)/u);
+  assert.deepEqual(whyLines('lit adhd').slice(1), whyLines('lit now').slice(1));
+  assert.match(whyLines('lit now 자세히').join('\n'), /full board/u);
   assert.match(whyLines('현재 상황은?').join('\n'), /Route: lit-adhd\nRule: .*status question/u);
   assert.match(whyLines('lit now add a login page').join('\n'), /Route: lit-loop/u);
   assert.ok(statSync(VIEW).size < 5000);
+  for (const f of ['README.md', 'README_ko-KR.md', 'docs/reference.md', 'docs/reference_ko-KR.md', 'plugin/skills/lit-adhd/SKILL.md', 'plugin/references/lit-route.md']) {
+    assert.doesNotMatch(readFileSync(join(ROOT, f), 'utf8'), /lit[ -]?recap|adhd recap/u, f);
+  }
   for (const f of ['README.md', 'README_ko-KR.md', 'docs/reference.md', 'docs/reference_ko-KR.md', 'plugin/skills/lit-adhd/SKILL.md', 'plugin/references/lit-route.md', 'CHANGELOG.md']) {
     assert.match(readFileSync(join(ROOT, f), 'utf8'), /`lit now`/u, f);
   }

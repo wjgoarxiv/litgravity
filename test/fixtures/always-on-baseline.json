@@ -1263,6 +1263,22 @@
         "A second timeout in the same plan state hands the check to the user: the run closes as complete the same way (local parked steps set aside), and its line says the check timed out in the stop, so it is not proven here; run it yourself."
       ],
       "reason": "row 2 (2026-12-21 guard fix B): a check that times out twice in one plan state no longer keeps the run open for good; the run closes and hands the check to the user"
+    },
+    {
+      "file": "plugin/hooks/session-start.mjs",
+      "baseline": "This workspace has recent lit sessions. The user can say `lit adhd` to see a cross-session brief of what was asked, done and left open.",
+      "now": [
+        "This workspace has recent lit sessions. The user can say `lit now` to see a cross-session brief of what was asked, done and left open."
+      ],
+      "reason": "row 1 (2026-12-26 one status word): `lit now` is the name the texts lead with"
+    },
+    {
+      "file": "plugin/hooks/pre-invocation.mjs",
+      "baseline": ") no longer holds: the run finished, moved on or is not this conversation's. Start nothing. Say so in one line and suggest \\`lit adhd\\` for a fresh brief.",
+      "now": [
+        ") no longer holds: the run finished, moved on or is not this conversation's. Start nothing. Say so in one line and suggest \\`lit now detail\\` for a fresh brief."
+      ],
+      "reason": "row 1 (2026-12-26 one status word): `lit now` is the name the texts lead with"
     }
   ]
 }

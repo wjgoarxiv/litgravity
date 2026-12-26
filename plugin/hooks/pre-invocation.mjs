@@ -275,7 +275,7 @@ function staleGoText(step) {
   const what = step.kind === 'start-plan' ? `start ${step.target?.plan ?? 'the plan'}`
     : step.kind === 'continue-work' ? 'continue this conversation\'s start-work run'
       : `resume the paused ${step.target?.skill ?? 'route'}`;
-  return `LitGravity: the user typed \`go\`, but the step the brief offered (${what}) no longer holds: the run finished, moved on or is not this conversation's. Start nothing. Say so in one line and suggest \`lit adhd\` for a fresh brief.`;
+  return `LitGravity: the user typed \`go\`, but the step the brief offered (${what}) no longer holds: the run finished, moved on or is not this conversation's. Start nothing. Say so in one line and suggest \`lit now detail\` for a fresh brief.`;
 }
 
 function approveText(word) {

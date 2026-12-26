@@ -268,7 +268,7 @@ LitGravity는 `lit`이라는 말 없이는 아무것도 시작하지 않으므�
 |---|---|
 | `lit` | 기본 루프가 돌거나, `lit start`로 시작해 둔 계획을 이어받습니다 |
 | 경로가 이미 켜진 상태에서 다시 `lit` | 짧은 "이어 갑니다" 메모만 갑니다 |
-| `lit plan`, `lit review`, `lit research`, `lit debug`, `lit handoff`, `lit adhd`, `lit brainstorm`, `lit team`, `lit humanize` | 그 경로를 고릅니다 |
+| `lit plan`, `lit review`, `lit research`, `lit debug`, `lit handoff`, `lit now`, `lit brainstorm`, `lit team`, `lit humanize` | 그 경로를 고릅니다 |
 | `lit now`, `lit 지금`, `lit 현황` | 이 대화의 상황과 지금 내가 할 일을 알려 줍니다. 새 대화에서는 최근 대화들을 모은 카드를 보여 줍니다([자세히](#지금-상황-보기)) |
 | `lit +x +y <task>` | 이름을 댄 스킬을 돌리고, 첫 번째가 주 스킬입니다 |
 | `lit <다른 경로>` | 경로를 바꿉니다 |
@@ -302,7 +302,7 @@ agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽�
 <details>
 <summary>훅 이벤트 6개</summary>
 
-- SessionStart는 새 대화가 시작될 때 한 번, LitGravity 경로 목록과 가장 최근 인계 메모(6,000자까지), 고른 출력 스타일, 아직 열린 행이 있는 가장 최근 계획, 업데이트 알림을 알려 줍니다. 업데이트 알림과 `lit adhd` 안내는 프로젝트마다 한 번만 나옵니다(`.litgravity/shown/notices.jsonl`).
+- SessionStart는 새 대화가 시작될 때 한 번, LitGravity 경로 목록과 가장 최근 인계 메모(6,000자까지), 고른 출력 스타일, 아직 열린 행이 있는 가장 최근 계획, 업데이트 알림을 알려 줍니다. 업데이트 알림과 `lit now` 안내는 프로젝트마다 한 번만 나옵니다(`.litgravity/shown/notices.jsonl`).
 - Stop 훅은 lit 경로가 한 번이라도 지나간 대화의 턴이 끝날 때마다 `.litgravity/handoff/auto.md`를 저장합니다. 마지막 요청, 다음 계획 행, 열려 있는 목표 기준, 마지막 답의 끝부분이 담깁니다. agy에 없는 압축 이벤트를 대신하는 장치이고, 플러그인이 압축을 시작할 수는 없으므로 저장해도 대화가 짧아지지는 않습니다. 첫 저장 뒤 첫 턴에 LitGravity가 모델에게 한 줄을 사용자에게 알리라고 요청합니다(대화마다 한 번): `Handoff saved (.litgravity/handoff/auto.md). agy lets no plugin compact a conversation, so this one's context is unchanged; start a new conversation in this folder when it gets long and it opens with that note.` start-work 실행이나 목표가 열려 있으면 한 문장이 더 붙습니다: `LitGravity keeps the open run going in this conversation; agy lets no plugin type a prompt, so a new conversation picks it up only after you ask.` 말하는 쪽은 모델이므로 보장은 아니고 권고입니다. 실행을 이어 가게 하는 start-work와 목표의 Stop 보류는 끝에 `If earlier steps are out of view, read .litgravity/handoff/auto.md first.`를 붙입니다. agy가 맥락을 언제 줄였는지 훅이 알 수 없기 때문입니다. `litgravity doctor`의 `auto handoff` 행도 같은 한계를 적습니다. `LITGRAVITY_AUTO_HANDOFF=0`이면 저장, 전체 메모 전달, 이 한 줄이 모두 꺼지고, SessionStart는 예전처럼 `latest.md`만 가리킵니다.
 - PreInvocation은 `lit` 라우터입니다. agy에는 프롬프트 훅이 없으므로, 한 턴의 첫 모델 호출에서 라우터가 대화 기록의 가장 최근 프롬프트를 읽고, 다시 진입 규칙을 적용한 뒤, 읽을 스킬 파일을 알리는 단계 하나를 끼워 넣습니다.
 - PostInvocation과 Stop은 agy가 미리 실행할 수 없는 검사를 맡습니다([한계](#지금-agy가-막아-두는-것-자세히) 참고). Stop은 끝나지 않은 턴도 붙잡으며, 자세한 내용은 [붙잡힌 턴](#붙잡힌-턴과-ledger)에 있습니다.
@@ -331,7 +331,7 @@ agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽�
 
 <p align="center"><img src="./assets/litgravity/status-states.webp" width="960" alt="테두리 카드로 그린 상태 표시줄의 세 가지 모습. 모두 오른쪽에 반쯤 잠긴 줄무늬 해와 바다가 있습니다. lit 전에는 READY와 아직 lit 경로가 없다는 말이 보이고, 아래쪽 테두리에 모델, 42퍼센트 컨텍스트 게이지, 쿼터, 브랜치가 있습니다. lit-loop가 일하는 중에는 GREEN이 둥근 알약으로 켜진 PIN부터 RECORD까지의 지도, 마지막 도구와 지난 시간, 게이지가 달린 기준 1/2과 다음 할 일, 스킬 칩이 더해집니다. 답을 기다릴 때는 테두리와 알약, 해가 호박색이 되고 YOUR TURN이 보입니다." /></p>
 
-해는 글자가 쓰지 않는 칸에만 그려지고, 글자가 자리를 쓰면 작아집니다. 노을은 agy가 줄을 다시 그리는 동안 시계를 따라 움직이고, 다시 그리지 않으면 쉽니다. 다시 그리는 빈도는 agy가 정하고, 해가 선 자리는 그대로입니다. `NO_COLOR`, 16색, ASCII 모양, 좁거나 낮은 창, 밝은 배경이라고 알리는 터미널에서는 한 줄 그대로이고, 어느 경우인지는 `litgravity doctor`가 알려 줍니다. 설치할 때 `--status-line`을 주면 켜집니다. 칸 구성, 색, 둥근 모양과 네모난 모양, 평문 모양, `lit adhd`·YOUR TURN·검토 레인·DONE 모양은 [칸 하나하나](#칸-하나하나)에 있습니다.
+해는 글자가 쓰지 않는 칸에만 그려지고, 글자가 자리를 쓰면 작아집니다. 노을은 agy가 줄을 다시 그리는 동안 시계를 따라 움직이고, 다시 그리지 않으면 쉽니다. 다시 그리는 빈도는 agy가 정하고, 해가 선 자리는 그대로입니다. `NO_COLOR`, 16색, ASCII 모양, 좁거나 낮은 창, 밝은 배경이라고 알리는 터미널에서는 한 줄 그대로이고, 어느 경우인지는 `litgravity doctor`가 알려 줍니다. 설치할 때 `--status-line`을 주면 켜집니다. 칸 구성, 색, 둥근 모양과 네모난 모양, 평문 모양, `lit now`·YOUR TURN·검토 레인·DONE 모양은 [칸 하나하나](#칸-하나하나)에 있습니다.
 
 카드는 지금 사실인 것만 보여 주고, 뒷받침할 사실이 없는 부분은 비워 둡니다. agy가 수치를 보내면 쿼터 가장자리에 5시간 한도와 주간 한도가 나란히 나오고, 지금 속도로는 초기화 전에 바닥날 때만 `out ~2h` 같은 대략적인 경고가 붙습니다. 아래쪽 가장자리에는 지난 턴의 무게와 캐시 비율(`turn +1.7k · cache 91%`)이 더해집니다. 10분 동안 말이 없는 도우미는 호박색으로 바뀌며 `quiet for 12m`이라고 적힙니다. agy가 불러온 것보다 새 LitGravity가 설치되어 있으면 `restart to <version>` 칩이 뜨고, 자동 인계 기준을 정해 두었으면 `handoff@65%`가 보입니다. 단계가 기다리는 동안 카드는 `2 parked`, `paused · approval needed`, `paused · waiting on you` 중 하나를 말합니다. `look`, `motion`, `accent`, `appearance`, `glyphs` 설정이 그리는 방식을 바꾸고, `litgravity config`가 모두 보여 줍니다.
 
@@ -365,7 +365,7 @@ agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽�
 [LIT] | GF3.8 | ctx #-- 42%/1049k | [LIT] . lit-loop 2:20 | [PIN] = RED . - GREEN . - VERIFY . - REVIEW . - RECORD .
 ```
 
-몇몇 순간에는 줄의 모양이 바뀝니다. `lit adhd`가 경로일 때는 칸마다 색이 다른 느린 무지개가 됩니다. `lit-rewind`로 부르든, 스킬 이름을 그대로 치거나 `/` 뒤에 치든, 모델이 스스로 스킬을 불러오든 똑같습니다. 턴이 질문, 승인 요청, BLOCKED 보고로 끝나거나 목표가 결정을 기다리면, 줄이 호박색이 되고 다시 입력할 때까지 `⚠ YOUR TURN · <이유>`를 띄웁니다. `lit review work`가 도는 동안에는 다섯 레인(goal, qa, quality, security, context)이 보고하는 대로 레인마다 제 색과 판정 표시를 달고 나타나며, `2/5` 같은 수도 함께 보입니다. 경로가 도는 사이 계획이나 목표가 끝나면 `✦ DONE ✦`이 20초 동안 뜹니다. 같은 워크스페이스의 다른 대화는 `+2 running · 1 idle` 같은 수 하나로 보이고(줄이 좁으면 `+3 others`로 줄어듭니다), 각 대화의 훅이 남기는 작은 liveness 기록에서 읽습니다. 방금 끝난 start-work는 1분 동안 끝난 것으로 셉니다. agy는 줄을 다시 그리는 때를 스스로 정하므로 어떤 모양도 다시 그려지기를 기다려야 뜻이 통하는 일은 없습니다. 글자는 그대로 있고 노을만 다시 그릴 때 움직이며, `NO_COLOR`에서도 표시 글자는 평문으로 남습니다.
+몇몇 순간에는 줄의 모양이 바뀝니다. `lit now` 카드가 나올 때(모델이 수집기를 돌리거나 그 스킬을 읽었고, 도는 작업 경로가 없을 때)는 칸마다 색이 다른 느린 무지개가 됩니다. 턴이 질문, 승인 요청, BLOCKED 보고로 끝나거나 목표가 결정을 기다리면, 줄이 호박색이 되고 다시 입력할 때까지 `⚠ YOUR TURN · <이유>`를 띄웁니다. `lit review work`가 도는 동안에는 다섯 레인(goal, qa, quality, security, context)이 보고하는 대로 레인마다 제 색과 판정 표시를 달고 나타나며, `2/5` 같은 수도 함께 보입니다. 경로가 도는 사이 계획이나 목표가 끝나면 `✦ DONE ✦`이 20초 동안 뜹니다. 같은 워크스페이스의 다른 대화는 `+2 running · 1 idle` 같은 수 하나로 보이고(줄이 좁으면 `+3 others`로 줄어듭니다), 각 대화의 훅이 남기는 작은 liveness 기록에서 읽습니다. 방금 끝난 start-work는 1분 동안 끝난 것으로 셉니다. agy는 줄을 다시 그리는 때를 스스로 정하므로 어떤 모양도 다시 그려지기를 기다려야 뜻이 통하는 일은 없습니다. 글자는 그대로 있고 노을만 다시 그릴 때 움직이며, `NO_COLOR`에서도 표시 글자는 평문으로 남습니다.
 
 ## lit 한 턴이 도는 방식
 
@@ -400,7 +400,7 @@ agy는 플러그인에 프롬프트 자체를 받는 훅을 주지 않으므로,
 
 이제 계획은 끝났는지를 기계가 확인할 수 있는 모양으로 적습니다. `## Done when` 블록에 `npm test` 같은 명령 하나를 씁니다. 승인할 때 lit-plan이 이를 목표 문장으로 바꾸고, 애매한 말과 바깥으로 내보내기만 하는 단계는 거절한 뒤 `Approve plan and start work? (yes / yes goal / no)`라고 묻고, 다음 줄에 걸 목표를 보여 줍니다. `yes`는 목표 없이 그 계획으로 start-work를 시작하고, `yes goal`은 시작하면서 목표도 겁니다. `goal: native` 줄이 있는 계획은 대신 `Approve plan, start work and set goal: /goal <cond>? (yes / edit / no)`라고 묻고, 그 `yes`가 둘 다 합니다. 물어본 대화에서만 답할 수 있습니다. 답하기 전에 `review-plan plans/<slug>.md`(또는 `lit plan review`)로 계획을 읽기 전용으로 리뷰할 수 있고, 이 리뷰는 행마다 누가 실행하는지도 점검합니다. 확인 명령을 목표로 만들 수 없으면 질문이 `Approve plan and start work? (yes / no)`로 줄고, 왜 그런지 한 줄이 붙습니다. 시작이 거절되면(계획이 없거나 이 대화가 이미 start-work를 돌리는 중) 목표도 걸리지 않습니다. 훅은 agy의 `/goal`을 대신 칠 수 없어서 답장에 붙여 넣을 한 줄을 주고, LitGravity는 턴이 끝날 때마다 같은 조건을 확인해 달성되면 알려 줍니다. 답하기 전에는 프로젝트의 어떤 명령도 돌지 않고, 열린 행이 하나도 없는 계획은 시작 질문만 받습니다. `lit cancel`은 LitGravity가 건 목표만 지우고, 직접 건 목표는 건드리지 않습니다.
 
-`lit adhd`는 이제 여섯 줄쯤 되는 카드 하나로 답합니다. 지난번 이후 바뀐 것, 지금 할 일 하나, 그대로 칠 말, 이유, 기록을 얼마나 읽었는지가 들어 있습니다. 끝났다는 말만으로는 끝난 것으로 치지 않고, 커밋이나 줄이 모두 체크된 계획만 셉니다. 예전 보드는 `lit adhd detail`에 있고, `lit adhd recap`은 폴더의 여정 지도를 그립니다(끝난 계획을 잇는 길, 지금 도는 것, 나를 기다리는 것, 북극성까지의 거리, 다음 한 걸음). `lit adhd recap <세션>`은 대화 하나를 보여 주고, 예전 `lit recap`도 아직 통하며 옮겼다고 알려 줍니다. `recap` 뒤의 언어 단어(`en`, `english`, `--en`, `ko`, `korean`, `--ko`, `영어로`, `한국어로`)는 언어를 고르며 세션 id로 읽히지 않고, 세션 id 앞이나 뒤에 올 수 있지만 그 밖의 말이 뒤따르지 않을 때만 그렇습니다(`lit recap english homework session`은 한국어 그대로입니다). 경로나 파일 이름 안의 경로 단어(`lit continue plans/2026-12-19-recap.md`, `lit-loop.md`)는 경로를 고르지 않습니다.
+`lit now`는 일이 어디까지 왔는지, 지금 내가 할 일이 무엇인지 알려 줍니다. 자세한 답은 [지금 상황 보기](#지금-상황-보기)에 있습니다. 경로나 파일 이름 안의 경로 단어(`lit continue plans/2026-12-19-export.md`, `lit-loop.md`)는 경로를 고르지 않습니다.
 
 ### 계획 턴이 할 수 있는 일
 
@@ -500,23 +500,23 @@ agy는 받은편지함을 모델에게만 보여 줍니다. 그래서 당신이 
 
 ## 스킬 계획, 목표 파일, adhd 커서
 
-- **스킬 계획.** 활성화 메모는 경로의 주 스킬로 시작합니다. 그냥 `lit <task>`이면 lit-loop이고, 워크플로 경로(`lit plan`, `lit review`, `start-work`, `lit adhd`)는 자기 주 스킬을 그대로 씁니다. 작업에 쓰인 말이 맞는 스킬은 모두 동반 스킬로 붙습니다(계통도, 영상, 발표 자료, 웹 페이지, 그림, 다이어그램, 설명서, crucible 점검). 동반 스킬이 8개를 넘거나 메모가 3,000바이트를 넘으면 잘라 내고, 잘라 낸 것마다 이름과 이유를 적습니다. 거절한 결과물(결과물 낱말 앞의 부정), 따옴표 안의 결과물, 묻기만 한 결과물은 빠집니다. 계획에 오른 스킬은 하나씩 한 번 정리됩니다. 첫 파일 수정 전의 `Skills: <id> use` 줄이 메모에 담긴 핵심 단계를 따른다고 밝히거나(핵심 단계를 담는 스킬은 debugging, refactor, review-work, litresearch, structural-search, lit-humanizer, lit-crucible 일곱 개입니다), 모델이 SKILL.md를 읽거나, `SKIP <id>: <reason>`을 씁니다. Stop이 셋 중 하나도 찾지 못하면 턴을 한 번 붙잡고 그 스킬을 말합니다. `use`는 그중 review-work만 빼고 모두 정리합니다. review-work의 레인은 스킬 자체가 필요하기 때문입니다. review-work와 옮겨 간 스킬(여기에는 핵심 단계가 없습니다)은 여전히 읽기나 SKIP 줄이 필요합니다. 옮겨 간 스킬은 설치된 사본을 읽어야 칩니다(스텁 읽기는 세지 않습니다). 계획은 그 턴 동안 가고, 턴이 질문으로 끝났으면 답하는 턴까지 이어집니다. start-work 실행에는 이 확인이 걸리지 않습니다. `.agents/skills/<id>`와 `~/.gemini/config/skills/<id>` 어디에도 없는 확장은 설치하는 줄과 함께 보입니다. `lit +a +b <task>`는 추측 대신 적은 이름을 적은 순서대로 씁니다. 스킬이 아닌 이름은 메모와 함께 빠집니다.
+- **스킬 계획.** 활성화 메모는 경로의 주 스킬로 시작합니다. 그냥 `lit <task>`이면 lit-loop이고, 워크플로 경로(`lit plan`, `lit review`, `start-work`)는 자기 주 스킬을 그대로 씁니다. 작업에 쓰인 말이 맞는 스킬은 모두 동반 스킬로 붙습니다(계통도, 영상, 발표 자료, 웹 페이지, 그림, 다이어그램, 설명서, crucible 점검). 동반 스킬이 8개를 넘거나 메모가 3,000바이트를 넘으면 잘라 내고, 잘라 낸 것마다 이름과 이유를 적습니다. 거절한 결과물(결과물 낱말 앞의 부정), 따옴표 안의 결과물, 묻기만 한 결과물은 빠집니다. 계획에 오른 스킬은 하나씩 한 번 정리됩니다. 첫 파일 수정 전의 `Skills: <id> use` 줄이 메모에 담긴 핵심 단계를 따른다고 밝히거나(핵심 단계를 담는 스킬은 debugging, refactor, review-work, litresearch, structural-search, lit-humanizer, lit-crucible 일곱 개입니다), 모델이 SKILL.md를 읽거나, `SKIP <id>: <reason>`을 씁니다. Stop이 셋 중 하나도 찾지 못하면 턴을 한 번 붙잡고 그 스킬을 말합니다. `use`는 그중 review-work만 빼고 모두 정리합니다. review-work의 레인은 스킬 자체가 필요하기 때문입니다. review-work와 옮겨 간 스킬(여기에는 핵심 단계가 없습니다)은 여전히 읽기나 SKIP 줄이 필요합니다. 옮겨 간 스킬은 설치된 사본을 읽어야 칩니다(스텁 읽기는 세지 않습니다). 계획은 그 턴 동안 가고, 턴이 질문으로 끝났으면 답하는 턴까지 이어집니다. start-work 실행에는 이 확인이 걸리지 않습니다. `.agents/skills/<id>`와 `~/.gemini/config/skills/<id>` 어디에도 없는 확장은 설치하는 줄과 함께 보입니다. `lit +a +b <task>`는 추측 대신 적은 이름을 적은 순서대로 씁니다. 스킬이 아닌 이름은 메모와 함께 빠집니다.
 - **목표 파일.** `.litgravity/goal/consent.json`은 물어본 조건을 2시간 동안 들고 있고, `owner.json`은 `yes goal`(또는 `goal: native` 계획에 대한 `yes`)에 따라 LitGravity가 건 목표를 적어 둡니다. 질문에는 물어본 대화가 찍히고, 그 대화에서만 답할 수 있습니다. `go`는 `yes`와 똑같이 답하고(`yes goal`로는 읽지 않습니다), 작업 폴더 안쪽 폴더에서 물은 질문에도 답합니다. 시작이 거절되면 질문은 그대로 남고, 기다리는 질문이 없을 때 `go`는 아무것도 시작하지 않고 입력할 계획을 알려 줍니다. 같은 답이 그 계획으로 start-work도 시작하고, 시작이 거절되면 목표도 걸지 않습니다. 확인 명령을 목표로 만들 수 없는 계획은 `Approve plan and start work? (yes / no)`로 묻습니다. lit-plan과 실행 경로(lit-loop, litwork, lit-hijack)의 질문만 목표를 걸 수 있고, 읽기 전용 스킬은 절대 걸지 않습니다. `lit cancel`과 달성된 확인은 `owner.json`을 지웁니다. 새 대화는 7일이 지났거나 계획이 사라진 기록을 지우고 한 번 알려 줍니다.
-- **adhd 커서.** `lit adhd`는 폴더마다 작은 파일 하나를 LitGravity 상태 폴더 아래(`adhd/<hash>.cursor.json`)에 둡니다. 카드를 그린 시각, 이미 본 완료, 보여 준 할 일이 들어 있습니다. 기본 카드만 커서를 옮깁니다. 망가진 커서는 처음 보는 것으로 읽습니다.
+- **adhd 커서.** `lit now`의 카드는 폴더마다 작은 파일 하나를 LitGravity 상태 폴더 아래(`adhd/<hash>.cursor.json`)에 둡니다. 카드를 그린 시각, 이미 본 완료, 보여 준 할 일이 들어 있습니다. 기본 카드만 커서를 옮깁니다. 망가진 커서는 처음 보는 것으로 읽습니다.
 
 ## 지금 상황 보기
 
-`lit now`는 지금 이 대화가 어디까지 왔는지 알려 줍니다. 단계마다 어디까지 됐는지, 지금 무엇을 하고 있는지, 내가 할 일이 무엇인지 보여 주고, 할 일이 없으면 없다고 말합니다. 새 대화에서는 `lit adhd`와 같은, 최근 대화들을 모은 카드가 나옵니다. `lit 지금`과 `lit 현황`도 똑같이 됩니다.
+`lit now`는 지금 이 대화가 어디까지 왔는지 알려 줍니다. 단계마다 어디까지 됐는지, 지금 무엇을 하고 있는지, 내가 할 일이 무엇인지 보여 주고, 할 일이 없으면 없다고 말합니다. 새 대화에서는 최근 대화들을 모은 카드가 나오고, `lit now 자세히`는 전체 보드를 보여 줍니다. `lit adhd`, `lit 지금`, `lit 현황`, `lit 어디까지`도 똑같습니다.
 
 그냥 물어봐도 됩니다. "현재 상황은?"이나 "내가 뭐하면 돼?"가 메시지의 전부면 `lit` 없이도 같은 답이 나옵니다. "알기 쉽게", "영어로"처럼 언어나 형식을 뜻하는 말은 함께 써도 됩니다. 다른 말이 섞이면 보통 프롬프트로 처리하고, `lit now` 뒤에 할 일을 적으면 보통의 lit 작업이 됩니다.
 
 읽기만 합니다. 돌아가던 작업은 답한 뒤에 이어지고, 답을 기다리던 질문이나 승인 목록도 그대로 남습니다. 이 일은 프롬프트 훅이 합니다. agy에서는 훅이 대화를 읽고 모델에게 쪽지를 덧붙일 수 있기 때문입니다. agy 플러그인은 스킬 말고 따로 명령을 만들 수 없어서 `/lit-now`는 없습니다.
 
-`lit adhd`는 대화, 계획, Git을 읽고 몇 줄로 답합니다. 마지막으로 본 뒤 달라진 것, 지금 할 일 하나, 입력할 말과 그 이유입니다. 기본은 한국어이고, `lit adhd en`처럼 부탁하면 영어로 답합니다.
+새 대화의 카드는 대화, 계획, Git을 읽고 몇 줄로 답합니다. 마지막으로 본 뒤 달라진 것, 지금 할 일 하나, 입력할 말과 그 이유입니다. 끝났다는 말만으로는 끝난 것으로 치지 않고, 커밋이나 모두 체크된 계획만 셉니다. `lit now 자세히`는 최근 대화를 모두 담은 보드이고, 일하던 대화에서도 볼 수 있습니다. `--here`(이 폴더만), `--since 7d`, `--max 5`를 붙이면 언제나 카드가 나옵니다. 언어는 메시지에 쓴 말을 따르고(`lit now en`처럼), 단서가 없으면 agy가 답하던 언어로 나옵니다.
 
 <table>
-<tr><td valign="top"><img src="./assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="한국어로 쓴 lit adhd 판정 카드. 04:35 이후: 1개 끝남, 1개가 너를 기다림; 지금 할 일: payments-api 에서 질문에 답하기: Answer lit approve to publish the payments release, or lit deny… #6c712f; 입력: 없음 — payments-api에서 직접; 이유: 그 대화가 네 답을 기다림 · 안 하면: 그 대화가 계속 기다림; 읽음 1/1 세션." /><br /><b>lit-adhd</b> · 한국어 판정 카드, 기본값<br /><code>lit adhd</code></td></tr>
-<tr><td valign="top"><img src="./assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="영어로 쓴 lit adhd en 판정 카드. Since 04:35: 1 finished, 1 waiting on you; Do now: in payments-api: answer: Answer lit approve to publish the payments release, or lit deny… #6c712f; Type: nothing — answer in payments-api; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 1/1 sessions." /><br /><b>lit-adhd</b> · 영어 판정 카드<br /><code>lit adhd en</code></td></tr>
+<tr><td valign="top"><img src="./assets/litgravity/showcase/adhd-verdict-ko.webp" width="860" alt="한국어 카드. 04:35 이후: 1개 끝남, 1개가 너를 기다림; 지금 할 일: payments-api 에서 질문에 답하기: Answer lit approve to publish the payments release, or lit deny… #6c712f; 입력: 없음 — payments-api에서 직접; 이유: 그 대화가 네 답을 기다림 · 안 하면: 그 대화가 계속 기다림; 읽음 1/1 세션." /><br /><b>lit now</b> · 한국어 카드<br /><code>lit 지금</code></td></tr>
+<tr><td valign="top"><img src="./assets/litgravity/showcase/adhd-verdict-en.webp" width="860" alt="영어 카드. Since 04:35: 1 finished, 1 waiting on you; Do now: in payments-api: answer: Answer lit approve to publish the payments release, or lit deny… #6c712f; Type: nothing — answer in payments-api; Why: that conversation waits for your answer · If not: that conversation keeps waiting; Read 1/1 sessions." /><br /><b>lit now</b> · 영어 카드<br /><code>lit now en</code></td></tr>
 </table>
 
 ## 확장

@@ -32,10 +32,12 @@ If no diff is supplied, review the named files in full and say that the review c
 
 Severity scale:
 
-- critical: data loss, a security hole, or a broken primary path. Blocks merge.
+- critical: lost or damaged user data, a security hole, or a broken primary path. Blocks merge.
 - high: a real bug on a plausible path, or a missing test for new behavior.
 - medium: a maintainability issue likely to cause a future bug.
 - low: a style or clarity nit.
+
+The harm sets the level. A defect the author, plan or user already named keeps it: list it, marked `known`, until the code prevents it or the user said to leave it.
 
 ## Return format
 

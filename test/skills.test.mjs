@@ -299,3 +299,37 @@ test('lit-humanizer: stdin and a relative file are judged as written, from a she
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('user data: a plan names what a new write could destroy, plan review asks for it, and a known loss keeps its severity', () => {
+  const read = (...p) => readFileSync(join(PLUGIN, ...p), 'utf8');
+  const contract = read('skills', 'lit-plan', 'references', 'plan-contract.md');
+  assert.match(contract, /write, replace or delete something, ask what user data it could destroy/);
+  assert.match(contract, /program's own data file \(named directly, by another path or through a link\)/);
+  assert.match(contract, /nobody asked for is the user's choice: offer it/);
+  const gates = read('skills', 'lit-plan', 'references', 'review-gates.md');
+  assert.doesNotMatch(gates, /when in doubt, approve/, 'no blanket approval');
+  assert.match(gates, /Possible loss of user data is outside that rule/);
+  assert.match(read('skills', 'review-work', 'references', 'plan-review-checklist.md'), /says what user data it could destroy, the program's own data file/);
+  for (const file of [['skills', 'review-work', 'SKILL.md'], ['skills', 'review-work', 'references', 'lane-quality.md'], ['agents', 'quality-reviewer.md']]) {
+    const text = read(...file);
+    assert.match(text, /(?:BLOCKER|critical).*lost or damaged user data|lost or damaged user data.*BLOCKER/, file.at(-1));
+    assert.match(text, /`known`/, file.at(-1));
+    assert.doesNotMatch(text, /accepted limitation/, file.at(-1));
+  }
+});
+
+test('user data: the litwork gate cannot decline lost data or a security hole for lack of a criterion', () => {
+  for (const file of ['SKILL.md', 'references/execution-details.md']) {
+    const text = readFileSync(join(PLUGIN, 'skills', 'litwork', file), 'utf8');
+    assert.match(text, /[Ll]ost or damaged user data and a security hole block without a criterion/, file);
+    assert.match(text, /until the code prevents (?:it|them) or the user says to leave (?:it|them)/, file);
+    assert.doesNotMatch(text, /blocks only when it names a criterion|criterion-cited blocker/, file);
+  }
+});
+
+test('the security audit of autoresearch counts a risk as accepted only in the user\'s own words', () => {
+  const text = readFileSync(join(PLUGIN, 'skills/autoresearch/modes/security.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(text, /Only the user can accept one: without their word, `accepted-risk` and `wont-fix` are proposals, the threat stays open/u);
+  assert.match(text, /addressed = findings whose mitigation status is implemented, or accepted-risk or wont-fix in the user's own words/u);
+  assert.doesNotMatch(text, /wont-fix with a written justification|who accepted it/u);
+});

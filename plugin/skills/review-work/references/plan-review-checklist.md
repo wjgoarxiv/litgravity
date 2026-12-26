@@ -91,6 +91,7 @@ For every scenario and the Verification probe, answer three questions. A NO need
 - Failure branches exist for gates that can plausibly fail: what the executor does after a red baseline, a refused approval, a flaky test.
 - Each scenario that starts a process, port, tmux session, browser, worktree, tarball or temp folder has a teardown step with a receipt.
 - Irreversible rows (migration, deletion, external write) carry a rollback or a stop-and-ask point.
+- A row that builds a new write, replace or delete into the product says what user data it could destroy, the program's own data file as the target included (by another path or a link too), and what prevents that. A check tries it. Silence here is a BLOCKER, so the verdict is `ITERATE`. The repair is the missing sentence and check; a backup or option nobody asked for is an offer to the user.
 
 ### 9. Orchestration
 

@@ -9,15 +9,14 @@ import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 import { writeNextStep } from '../plugin/hooks/lib/rewind/next-step.mjs';
 import { detectRoute } from '../plugin/hooks/lib/routes.mjs';
 
-// 2026-12-20 family hotfix: route words inside names (9.200), the language word after recap (9.202),
-// a finished start-work run left open (9.203).
+// 2026-12-20 family hotfix: route words inside names (9.200), a finished start-work run left open (9.203).
 
 test('9.200: a skill id typed with a file extension is a file name and picks no route', () => {
   for (const p of ['lit-loop.md', 'lit-loop.md is stale', 'litwork.mjs foo', 'lit-plan.md', 'lit-adhd.md', 'lit-recap.md', '/lit-plan.md x']) {
     assert.equal(detectRoute(p), null, p);
   }
-  for (const p of ['lit-recap', 'lit-recap.', 'litrecap', 'lit-plan x', 'lit-recap. 보여줘']) assert.ok(detectRoute(p), p);
-  assert.equal(detectRoute('lit-recap.')?.route, 'lit-adhd');
+  for (const p of ['lit-adhd', 'lit-adhd.', 'lit-now', 'lit-plan x', 'lit-adhd. 보여줘']) assert.ok(detectRoute(p), p);
+  assert.equal(detectRoute('lit-adhd.')?.route, 'lit-adhd');
 });
 
 test('9.200: a trailing run word joined to a name by a dot is not a trailing route', () => {
@@ -29,7 +28,6 @@ test('9.200: a trailing run word joined to a name by a dot is not a trailing rou
 test('9.200: route words inside paths and names keep the prompt on its own route', () => {
   const cont = detectRoute('lit continue /x/2026-12-19-recap-readme/RESUME.md');
   assert.equal(cont.resume, true);
-  assert.equal(cont.recap, undefined);
   assert.match(cont.task, /2026-12-19-recap-readme\/RESUME\.md$/u);
   assert.equal(detectRoute('lit continue HANDOFF.md').resume, true);
   assert.equal(detectRoute('recap-oc2닫아줘'), null);
@@ -52,27 +50,6 @@ test('9.200: compound words and names keep the route they had at HEAD (lit-loop,
     assert.equal(hit.keyword, null, p);
     assert.equal(hit.reviewMode, undefined, p);
     assert.equal(hit.resume, false, p);
-  }
-});
-
-test('9.202: a language word after recap picks the language and is never a session id', () => {
-  for (const [p, lang] of [
-    ['lit adhd recap en', 'en'], ['lit adhd recap english', 'en'], ['lit adhd recap --en', 'en'], ['lit adhd recap 영어로', 'en'],
-    ['lit adhd recap ko', 'ko'], ['lit adhd recap korean', 'ko'], ['lit adhd recap --ko', 'ko'], ['lit adhd recap 한국어로', 'ko'],
-    ['lit recap en', 'en'], ['lit-recap english', 'en'], ['lit recap ko', 'ko'],
-  ]) {
-    const hit = detectRoute(p);
-    assert.equal(hit.recap, true, p);
-    assert.equal(hit.lang, lang, p);
-    assert.equal(hit.recapOf, undefined, p);
-  }
-  const id = detectRoute('lit adhd recap abc12345');
-  assert.equal(id.recapOf, 'abc12345');
-  assert.equal(id.lang, undefined);
-  for (const p of ['lit adhd recap abc12345 en', 'lit adhd recap en abc12345']) {
-    const both = detectRoute(p);
-    assert.equal(both.recapOf, 'abc12345', p);
-    assert.equal(both.lang, 'en', p);
   }
 });
 
@@ -367,17 +344,6 @@ test('V1: after a finished goal, a second `lit` task in the same conversation is
   assert.doesNotMatch(draw(1, 160), /DONE|PIN ✓/u);
 });
 
-// V2: a passing mention after recap stays Korean.
-test('V2: a language word counts only when nothing but language words and at most one id follows recap', () => {
-  for (const p of ['lit recap english homework session', 'lit adhd recap the en dash work', 'lit adhd recap english homework', 'lit adhd recap 3fa9c1d2 en please']) {
-    assert.equal(detectRoute(p).lang, undefined, p);
-  }
-  assert.equal(detectRoute('lit adhd recap 3fa9c1d2 en').lang, 'en');
-  assert.equal(detectRoute('lit adhd recap 3fa9c1d2 en').recapOf, '3fa9c1d2');
-  assert.equal(detectRoute('lit adhd recap en 3fa9c1d2').lang, 'en');
-  assert.equal(detectRoute('lit adhd recap en english').lang, 'en');
-});
-
 // V3: `lit` joined to an extension is a file name.
 test('V3: `lit.md`, `lit.json` and `lit.config.mjs` are file names and activate nothing', () => {
   for (const p of ['lit.md fix', 'lit.json', 'lit.config.mjs is broken', 'LIT.md fix', 'lit.md.', 'lit-loop.md.']) assert.equal(detectRoute(p), null, p);
@@ -386,14 +352,14 @@ test('V3: `lit.md`, `lit.json` and `lit.config.mjs` are file names and activate 
 
 // Dot rule: only an ASCII letter, digit, `_` or `-` after a dot joins a name.
 test('dot rule: Korean text and more dots right after a dot keep their HEAD route', () => {
-  for (const p of ['lit review.고쳐줘', 'lit plan.그리고 고쳐줘', 'lit.고쳐줘', 'lit... fix this', 'lit-loop... fix this', 'lit-recap...']) {
+  for (const p of ['lit review.고쳐줘', 'lit plan.그리고 고쳐줘', 'lit.고쳐줘', 'lit... fix this', 'lit-loop... fix this', 'lit-adhd...']) {
     const hit = detectRoute(p);
     assert.ok(hit, p);
     assert.equal(hit.route, detectRoute(p.replace(/\./gu, '. ').replace(/\.\s\./gu, '..'))?.route ?? hit.route);
   }
   assert.equal(detectRoute('lit review.고쳐줘').route, 'review-work');
   assert.equal(detectRoute('lit plan.그리고 고쳐줘').route, 'lit-plan');
-  assert.equal(detectRoute('lit-recap...').route, 'lit-adhd');
+  assert.equal(detectRoute('lit-adhd...').route, 'lit-adhd');
 });
 
 // A, compounds in full: each form below routed at HEAD as listed and still does (compared against a HEAD copy of the router).
@@ -403,7 +369,7 @@ test('A: hyphen compounds, route words before ( or :, Hangul after a file name, 
     'lit src/a.ts리뷰해줘', 'lit API/DB계획 세워줘', 'lit 리캡.md', 'lit plan_x', 'lit review.md', 'lit foo.lit']) assert.equal(route(p), 'lit-loop', p);
   for (const p of ['lit review:src/a.ts', 'lit: review this', 'LIT review this']) assert.equal(route(p), 'review-work', p);
   for (const p of ['lit, plan this', 'lit: plan this']) assert.equal(route(p), 'lit-plan', p);
-  assert.equal(route('lit recap'), 'lit-adhd');
+  assert.equal(route('lit adhd'), 'lit-adhd');
   for (const p of ['/lit review', '$lit review this']) assert.equal(route(p), null, p);
   // A trailing `lit` after a dotted name is no longer read as a word of its own.
   for (const p of ['foo.lit', 'see x.lit']) assert.equal(route(p), null, p);
@@ -532,16 +498,15 @@ test('V9: a skill plan carried over a question survives a refused start and hold
   assert.match(answer.reason ?? '', /skill plan: lit-humanizer/u, 'the answer turn is still held');
 });
 
-// V10: a long run of closing punctuation after `recap` is cheap.
-test('V10: a recap prompt ending in 100,000 dots, bangs or question marks is routed in well under a second', () => {
-  for (const mark of ['.', '!', '?']) {
-    const prompt = `lit adhd recap ${mark.repeat(100_000)}z`;
-    const started = process.hrtime.bigint();
-    const hit = detectRoute(prompt);
-    const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    assert.equal(hit?.route, 'lit-adhd');
-    assert.ok(ms < 500, `${mark}: ${ms} ms`);
+// V10: a long run of closing punctuation after a status word is cheap.
+test('V10: a status prompt ending in 100,000 dots, bangs or question marks is routed in well under a second', () => {
+  for (const [head, route] of [['lit-adhd', 'lit-adhd'], ['lit adhd', 'lit-loop'], ['lit now --since', 'lit-loop']]) {
+    for (const mark of ['.', '!', '?', ' ']) {
+      const started = process.hrtime.bigint();
+      const hit = detectRoute(`${head} ${mark.repeat(100_000)}z`);
+      const ms = Number(process.hrtime.bigint() - started) / 1e6;
+      assert.equal(hit?.route, route, head);
+      assert.ok(ms < 500, `${head} ${mark}: ${ms} ms`);
+    }
   }
-  assert.equal(detectRoute('lit adhd recap english...').lang, 'en');
-  assert.equal(detectRoute('lit adhd recap 3fa9c1d2 en!?').lang, 'en');
 });

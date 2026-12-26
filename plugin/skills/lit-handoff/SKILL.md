@@ -36,7 +36,7 @@ Read `reference/canonical-handoff.md` in full before the first handoff of a conv
 - The conversation has grown long and the work continues in a new one.
 - A multi-conversation task reached a break point where another agent or person is likely to continue.
 
-Route elsewhere for a status answer with no file (`lit adhd recap`), a summary, changelog, commit message, PR description or release note (each has its own format), and work that continues in this same conversation with no transition. When the user asks only to inspect an existing handoff, run inspect mode: read it and the live state, report the differences, write nothing.
+Route elsewhere for a status answer with no file (`lit now`), a summary, changelog, commit message, PR description or release note (each has its own format), and work that continues in this same conversation with no transition. When the user asks only to inspect an existing handoff, run inspect mode: read it and the live state, report the differences, write nothing.
 
 ## Inputs and state
 
@@ -54,7 +54,7 @@ LitGravity writes one packet, in up to three byte-identical copies:
 
 | Copy | Path | When |
 |---|---|---|
-| continuity copy | `.litgravity/handoff/latest.md` | always; this is what the SessionStart hook carries first and what `lit adhd recap` reads first |
+| continuity copy | `.litgravity/handoff/latest.md` | always; this is what the SessionStart hook carries first |
 | dated copy | `.litgravity/handoff/<YYYY-MM-DD-HHMM>.md` (stamp from `date +%Y-%m-%d-%H%M`) | whenever a `latest.md` already exists (written first, so the previous packet's history survives the overwrite), and whenever the user asks for history |
 | project copy | resolved by the canonical policy below | when the user asks for a `HANDOFF.md`, or when `.handoff/HANDOFF.md` or root `HANDOFF.md` already exists (refreshing it keeps the two from diverging) |
 
@@ -139,7 +139,7 @@ For each old section ask whether the next agent would be materially worse off wi
 - `ask_question` only for a destination choice that changes the outcome (an explicit root request in a repository that ignores `.handoff/`, a nested-repository boundary). Give the recommended default; headless, write the default and record it as a `decision` line.
 - `lit-verifier` (started with `invoke_subagent` and `TypeName: "lit-verifier"`) can audit the draft against the files before you save. Give it the draft and the paths, and leave your conclusion out of the brief. Its report arrives as a message; re-check any finding yourself. When the agent type is not installed, run the audit yourself and say so once. A child started without a type is general-purpose with every tool, which this task never needs.
 - Hooks: the SessionStart hook carries `latest.md`, then a later `auto.md`, into a new conversation (6,000 characters in all) while each is under three days old; an older packet is not carried, so mention its path to the user when work resumes late. PostToolUse logs this route's tool calls in the ledger. The boundary check after each turn reports Markdown that gained stacked negations or hedges; write the packet in positive form.
-- After writing the packet, tell the user they can say `lit adhd` in a later conversation to see a cross-session brief of what each recent session was asked, did and left open.
+- After writing the packet, tell the user they can say `lit now` in a new conversation to see a cross-session brief of what each recent session was asked, did and left open.
 - Handoff copies are local working state: they stay out of commits, and this skill makes no commit, tag, push, stash or publish.
 
 ## Evidence

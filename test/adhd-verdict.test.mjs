@@ -63,7 +63,7 @@ test('the delta counts from the cursor, and an action whose records moved is wit
   assert.match(line, new RegExp(`지난 할 일 #${cursor.fp} 철회 — 상태가 바뀜`));
 });
 
-test('the CLI draws the card by default and moves the per-user cursor; detail and recap leave it alone', () => {
+test('the CLI draws the card by default and moves the per-user cursor; detail leaves it alone', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'litgravity-verdict-'));
   const env = { HOME: tmpdir(), XDG_STATE_HOME: join(cwd, '.state') };
   let out = '';
@@ -75,56 +75,8 @@ test('the CLI draws the card by default and moves the per-user cursor; detail an
   out = '';
   runRewindCli(['--brief', '--here', '--en'], cwd, io);
   assert.match(out, /^Since \d{2}:\d{2}: nothing changed/);
-  out = '';
-  runRewindCli(['--brief', '--here', '--recap', '--of', 'ffffffff'], cwd, io);
-  assert.match(out, /^## 🧾 리캡\n기록 없음/);
-  out = '';
-  runRewindCli(['--brief', '--here', '--recap', '--of', 'ffffffff', '--moved'], cwd, io);
-  assert.equal(out.split('\n')[0], 'lit-recap moved into lit-adhd: this is its recap view.', 'the moved note is the first line of the recap view');
-  assert.match(out, /^[^\n]+\n## 🧾 리캡\n/);
-  out = '';
-  runRewindCli(['--brief', '--here', '--recap', '--moved', '--format', 'md'], cwd, io);
-  assert.match(out, /^lit-recap moved into lit-adhd: this is its recap view\.\n## 🔥 LIT · lit adhd/, 'a recap with no conversation named is the journey map');
-});
-
-test('lit-recap is gone as a skill; its names open the recap view of lit-adhd with the moved note', () => {
-  assert.equal(SKILL_IDS.has('lit-recap'), false);
-  for (const prompt of ['lit recap', 'litrecap', '/litgravity:lit-recap', 'lit status']) {
-    const hit = detectRoute(prompt);
-    assert.equal(hit.route, 'lit-adhd', prompt);
-    assert.equal(hit.recap, true, prompt);
-    assert.equal(hit.recapMoved, true, prompt);
-  }
-  const own = detectRoute('lit adhd recap 3f9c2a1b');
-  assert.equal(own.recap, true);
-  assert.equal(own.recapOf, '3f9c2a1b');
-  assert.equal(own.recapMoved, undefined);
-  assert.equal(detectRoute('lit adhd').recap, undefined);
-  const { env } = sandbox();
-  const ws = workspace();
-  const text = injected(turn(ws, env, 'lit recap', 0));
-  assert.match(text, /LIT IGNITED · lit-adhd/);
-  assert.match(text, /rewind\.mjs --brief --lang ko --session conv-test-0001 --recap --moved --format md$/m);
-  assert.match(text, /lit-recap moved into lit-adhd: this is its recap view/);
-  const skill = readFileSync(join(PLUGIN, 'skills', 'lit-adhd', 'SKILL.md'), 'utf8');
-  assert.match(skill, /lit-recap moved into lit-adhd: this is its recap view\./);
-});
-
-test('R5: the hook picks the card language: Korean unless the prompt asks for English, passed as one exact flag', () => {
-  const { env } = sandbox();
-  const cases = [
-    ['lit adhd', 'ko'], ['lit adhd what should I do now?', 'ko'], ['lit adhd detail', 'ko'], ['lit recap', 'ko'],
-    ['/litgravity:lit-adhd', 'ko'], ['lit adhd 지금 뭐 해', 'ko'],
-    ['lit adhd 영어 공부', 'ko'], ['lit adhd english homework', 'ko'], ['lit adhd fix the en dash', 'ko'], ['lit adhd english', 'en'],
-    ['lit adhd --en', 'en'], ['lit adhd in English', 'en'], ['lit adhd 영어로', 'en'], ['lit adhd en', 'en'], ['lit adhd detail in english', 'en'],
-  ];
-  for (const [prompt, lang] of cases) {
-    const text = injected(turn(workspace(), env, prompt, 0));
-    const line = text.split('\n').find((l) => l.startsWith('Run the collector'));
-    assert.ok(line, prompt);
-    assert.match(line, new RegExp(` --lang ${lang} `), prompt);
-    assert.doesNotMatch(line, /<ko\|en>/, prompt);
-  }
-  const skill = readFileSync(join(PLUGIN, 'skills', 'lit-adhd', 'SKILL.md'), 'utf8');
-  assert.doesNotMatch(skill, /any other `--lang en`/);
+  const after = readFileSync(cursorPath(cwd, env), 'utf8');
+  runRewindCli(['--brief', '--here', '--detail'], cwd, io);
+  assert.equal(readFileSync(cursorPath(cwd, env), 'utf8'), after);
+  assert.equal(runRewindCli(['--brief', '--here', '--recap'], cwd, io), 64, 'the journey map is gone');
 });

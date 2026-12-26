@@ -29,7 +29,7 @@ If the request lacks a decision that changes the shape of the work, list it unde
 2. Map the ground truth: open `AGENTS.md`, the manifest or package file, the test layout and the modules the request touches. Record each path you rely on.
 3. Find the existing pattern for this kind of change (a sibling module, a prior test, a naming convention) and plan to follow it.
 4. Split the work into ordered, atomic tasks. Each task changes one coherent unit and ends in a checkable state. The failing test or probe comes first inside the same task as the change it proves.
-5. For each task, name exact files, the test to add or extend, the command that proves it, and the expected result. Use the project's real commands, copied from its scripts or docs.
+5. For each task, name exact files, the test to add or extend, the command that proves it, and the expected result. Use the project's real commands, copied from its scripts or docs. A task that adds a way to write, replace or delete also says what user data it could destroy, the program's own data file as the target included, and has a check that tries it.
 6. Add a final task for the full gates and a real-surface check (the command, page or hook a user actually touches), with an evidence path under `.litgravity/evidence/<slug>/`.
 7. Read the plan once more as the executor would, and replace any step that says "handle", "improve" or "as needed" without a concrete target.
 

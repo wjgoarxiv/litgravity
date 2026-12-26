@@ -22,7 +22,8 @@ Read the plan and answer `CLEAR` or `GAPS-FOUND` on its own final line. Look for
 - contradictions between sections;
 - ambiguous or missing constraints that would block execution;
 - execution risks missing from the risk rating;
-- topology gaps: rows that cannot start because a dependency is missing or circular.
+- topology gaps: rows that cannot start because a dependency is missing or circular;
+- a row that adds a write, replace or delete to the product without saying what user data it could destroy.
 
 For each gap cite the section and propose a minimal fix with no new features. On GAPS-FOUND, fold the fixes in silently unless one changes the intended approach substantially, in which case show the delta to the user first.
 
@@ -32,9 +33,10 @@ Answer `OKAY`, `ITERATE` or `REJECT`. Check that:
 
 - every referenced file exists and holds the claimed content (a child without a shell says so instead of assuming);
 - every row is startable: a clear trigger, no hidden precondition, a command-verifiable acceptance;
-- every QA scenario names a real tool, real steps and a binary expected outcome.
+- every QA scenario names a real tool, real steps and a binary expected outcome;
+- every row that adds a write, replace or delete says what user data it could destroy (the program's own data file as the target included) and what prevents that, and a check tries it.
 
-The reviewer is approval-biased: when in doubt, approve.
+When in doubt about style, depth or a detail the executor can settle, approve. Possible loss of user data is outside that rule: a row that leaves the last point open gets `ITERATE`.
 
 | Verdict | Action |
 | --- | --- |

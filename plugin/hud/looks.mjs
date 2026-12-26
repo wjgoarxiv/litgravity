@@ -16,6 +16,9 @@ export const LOOKS = Object.freeze({
 // entry writes the same route id into the conversation state and the line reads only that.
 export const ROUTE_LOOKS = Object.freeze({ 'lit-adhd': 'rewind', 'review-work': 'review' });
 
+// The status answer has one name on the screen, whichever word asked for it.
+export const shownRoute = (route) => (route === 'lit-adhd' ? 'lit-now' : route);
+
 export const DONE_MS = 20_000;
 
 // The review-work lanes in their fixed order, as `lane-N-<name>.md` in the review folder names them.

@@ -103,11 +103,39 @@ export function isStatusQuestion(prompt) {
     && all.some(({ kinds }) => kinds.some((k) => k !== 'form'));
 }
 
-/** Whether the prompt is `lit now` (`lit 지금`, `lit 현황`), alone or with only such a question or form words after it. */
-export function isNowRoute(prompt) {
-  if (!readable(prompt)) return false;
-  const rest = /^\s*(?:lit|LIT)[\s:,.!?]+(?:now|NOW|지금|현황)(?:은|는)?(?![A-Za-z0-9_-])(.*)$/su.exec(prompt)?.[1];
-  return rest !== undefined && sentences(rest).every(({ kinds }) => kinds);
+/** The words after `lit` that ask for the status answer. They all mean the same; `lit now` is the one the texts lead with. */
+export const STATUS_WORDS = Object.freeze(['now', '지금', '현황', '어디까지', 'adhd', 'rewind', 'status']);
+const SKILL_NAME = String.raw`(?:lit-(?:now|adhd|rewind)|LIT-(?:NOW|ADHD|REWIND))`;
+// The skill typed by name, first, slashed or after `lit`: any words may follow it. `lit-adhd.md` is a file name.
+const NAMED = new RegExp(String.raw`^\s*(?:\/(?:litgravity:)?|(?:lit|LIT)[\s:,.!?]+)?${SKILL_NAME}(?![\p{L}\p{N}_/-]|\.[\p{L}\p{N}_-])(.*)$`, 'su');
+const WORDED = new RegExp(String.raw`^[\s:,.!?]+((${STATUS_WORDS.join('|')})(?:은|는)?(?![A-Za-z0-9_-])(.*))$`, 'isu');
+const EDGE = String.raw`(?![\p{L}\p{N}_-])`;
+const DETAIL = new RegExp(String.raw`(?<![\p{L}\p{N}_-])${any('--detail', 'in\\s+detail', 'with\\s+details', 'per\\s+session', 'details?', 'detailed', '자세(?:히|하게)', '상세(?:히|하게)?', '세션별(?:로)?')}${EDGE}`, 'giu');
+const HERE = new RegExp(String.raw`(?<![\p{L}\p{N}_-])${any('--here', '여기만', 'this\\s+folder\\s+only')}${EDGE}`, 'giu');
+const SINCE = new RegExp(String.raw`(?<![\p{L}\p{N}_-])--since\s+(\d{1,4}[dhm])${EDGE}`, 'giu');
+const MAX = new RegExp(String.raw`(?<![\p{L}\p{N}_-])--max\s+(\d{1,2})${EDGE}`, 'giu');
+const LANG = new RegExp(String.raw`(?<![\p{L}\p{N}_-])(?:--)?(en|ko)${EDGE}`, 'giu');
+// Said only after `lit`: "lit 어디까지 했지", "lit adhd where was I?".
+const LEFT_OFF = /^(?:어디까지\s*(?:진행\s*)?(?:했|됐|되었|왔)(?:지|더라|어요?|나요?|니|죠|습니까)|where\s+(?:was\s+i|were\s+we|did\s+(?:i|we)\s+(?:leave\s+off|stop)))$/u;
+
+/**
+ * The one matcher of every status word. Null for any other prompt, else the detail and card options the prompt names:
+ * `{ word, detail, here, since, max, lang }`. After a word of STATUS_WORDS the whole rest must be a status question,
+ * words about language or form, a detail word or an option; one word left over makes the prompt an ordinary lit task.
+ */
+export function statusRoute(prompt) {
+  if (typeof prompt !== 'string') return null;
+  const named = NAMED.exec(prompt);
+  const worded = named || !readable(prompt) ? null : WORDED.exec(/^\s*(?:lit|LIT)(?=[\s:,.!?])(.*)$/su.exec(prompt)?.[1] ?? '');
+  if (!named && !worded) return null;
+  const text = named ? named[1] : worded[3];
+  const last = (re) => [...text.matchAll(re)].at(-1)?.[1]?.toLowerCase() ?? null;
+  if (worded) {
+    const bare = (t) => [DETAIL, HERE, SINCE, MAX, LANG].reduce((s, re) => s.replace(re, ' '), t);
+    const fits = (t) => sentences(bare(t)).every(({ words, kinds }) => kinds || LEFT_OFF.test(words));
+    if (!fits(text) && !fits(worded[1])) return null;
+  }
+  return { word: worded ? worded[2].toLowerCase() : null, detail: text.search(DETAIL) !== -1, here: text.search(HERE) !== -1, since: last(SINCE), max: last(MAX), lang: last(LANG) };
 }
 
-export const asksStatus = (prompt) => isStatusQuestion(prompt) || isNowRoute(prompt);
+export const asksStatus = (prompt) => isStatusQuestion(prompt) || statusRoute(prompt) !== null;

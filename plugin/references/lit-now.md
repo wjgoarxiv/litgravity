@@ -6,7 +6,7 @@ The user looked away. In ten seconds they want to know where this conversation i
 - The question does not stop the work. After the answer, go on with what was running, in the same turn.
 - Facts come from this conversation, the ticked rows of the plan file that is running, child agents and commands still
   running, and steps waiting for approval. Check what is cheap to check, with at most two quick reads; do not go by memory.
-- Other conversations belong to `lit adhd`, not here.
+- Other conversations belong to `lit now detail` (`lit now 자세히`), not here.
 
 ## The answer
 

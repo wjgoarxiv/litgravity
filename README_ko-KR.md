@@ -87,11 +87,9 @@ lit src/dates.js의 날짜 파싱 버그를 테스트와 함께 고쳐줘
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/run-end-report.webp" width="860" alt="터치 없는 종료 보고서. 계획은 4행 중 3행이 끝나고 4행은 BLOCKED로 남으며, 건너뛴 단계 둘(git push와 npm publish, 둘 다 실행되지 않음)이 거부 규칙과 함께 적히고, restore.mjs 명령이 든 복원 지점 줄과 아무것도 답을 기다리지 않는다는 마지막 줄이 붙습니다." /><br /><b>start-work</b> · 실행이 끝날 때의 보고서</td></tr>
 </table>
 
-**전체 지도가 보고 싶을 때는** `lit adhd recap`이 지나온 길을 그려 줍니다. 끝낸 계획, 지금 돌아가는 것, 나를 기다리는 것, 목표까지 남은 거리, 그리고 다음 한 걸음입니다. 그림은 터미널에서 본 모습이고, agy 대화창에는 같은 지도가 글로 나옵니다.
+**어디까지 했는지 잊었을 때는** `lit now`를 치면 됩니다. 일이 어디까지 왔는지, 지금 내가 할 일이 무엇인지 알려 줍니다. 새 대화에서는 최근 대화들을 모은 짧은 카드가 나오고, `lit now 자세히`는 전체 보드를 보여 줍니다. `lit adhd`도 똑같습니다.
 
-<p align="center"><img src="./docs/assets/litgravity/showcase/recap-ko.webp" width="860" alt="지어낸 csv-tools 프로젝트의 lit adhd recap 화면. 한 줄 요약, 끝난 계획 세 개와 다음 계획이 북극성까지 이어지는 길, 돌아가는 것 없음, 나를 기다리는 질문 하나, 게이지 두 개(기준 3개 중 2개, 로드맵 7줄 중 4줄), 그리고 go를 입력해 start-work로 1.0 준비를 시작하는 다음 한 걸음이 있다." /></p>
-
-더 많은 화면: [설치기](./docs/reference_ko-KR.md#설치-화면), [상태 카드 자세히](./docs/reference_ko-KR.md#상태-표시줄), [물어보며 하는 실행](./docs/reference_ko-KR.md#실행이-보여-주는-화면), [짧은 `lit adhd` 카드](./docs/reference_ko-KR.md#지금-상황-보기)
+더 많은 화면: [설치기](./docs/reference_ko-KR.md#설치-화면), [상태 카드 자세히](./docs/reference_ko-KR.md#상태-표시줄), [물어보며 하는 실행](./docs/reference_ko-KR.md#실행이-보여-주는-화면), [최근 대화들을 모은 카드](./docs/reference_ko-KR.md#지금-상황-보기)
 
 ## 자리를 비워도 이어집니다
 

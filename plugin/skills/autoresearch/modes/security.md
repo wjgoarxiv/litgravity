@@ -113,14 +113,14 @@ Effort: Low (< 1 day) | Medium (1-5 days) | High (> 5 days)
 Status: proposed | in-progress | implemented | accepted-risk | wont-fix
 ```
 
-P0 and P1 threats always get a mitigation; P2 and lower may be deferred with a reason. Types: a code change (validation, parameterised queries), a configuration change (CORS, security headers, TLS), an architecture change (an auth layer, split privileges), monitoring (anomaly logs, rate limits, alerts), or an accepted risk with its justification. Applying a mitigation is a change to the user's code and needs the approved write set; otherwise the status stays `proposed`. Write to `security/mitigations.md`.
+P0 and P1 threats always get a mitigation; P2 and lower may be deferred with a reason. Types: a code change (validation, parameterised queries), a configuration change (CORS, security headers, TLS), an architecture change (an auth layer, split privileges), monitoring (anomaly logs, rate limits, alerts), or a risk the user accepts. Only the user can accept one: without their word, `accepted-risk` and `wont-fix` are proposals, the threat stays open and is listed as open. Applying a mitigation is a change to the user's code and needs the approved write set; otherwise the status stays `proposed`. Write to `security/mitigations.md`.
 
 ### Phase 7: coverage and re-audit
 
 ```text
 identified = STRIDE threats + OWASP FAIL and PARTIAL findings
-addressed  = findings whose mitigation status is implemented, accepted-risk,
-             or wont-fix with a written justification
+addressed  = findings whose mitigation status is implemented, or accepted-risk
+             or wont-fix in the user's own words (quote them)
 coverage   = addressed / identified × 100
 ```
 
@@ -159,7 +159,7 @@ PASS: target met | IN PROGRESS: <x>% of <t>%
 | --- | --- | --- | --- |
 
 ## Accepted risks
-<each with its justification and who accepted it>
+<each with its justification and the user's words that accept it; without those it is listed as open>
 ```
 
 ## Output
@@ -182,7 +182,7 @@ Default three passes (the initial audit and two re-audits); the user may set `ma
 | a STRIDE category has nothing | one line with the reason |
 | the target is unreachable after three passes | report "maximum coverage reached: x%" |
 | a new critical threat appears in a re-audit | add it, prioritise its mitigation, recompute |
-| every finding is accepted-risk | coverage reads 100%; flag that prominently |
+| the user accepted every risk | coverage reads 100%; flag that prominently |
 | a live secret turns up | stop the pass, tell the user the path and line, keep the value out of every file |
 
 ## Worked finding

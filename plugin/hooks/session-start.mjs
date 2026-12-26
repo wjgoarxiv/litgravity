@@ -118,7 +118,7 @@ run(async (payload) => {
   if (swept) parts.push(`LitGravity goal: tell the user this line once, in your first reply: ${swept}`);
   const plan = newestPlanLine(ws, payload);
   if (plan && noticeOnce(payload, 'newest-plan', plan)) parts.push(plan);
-  const nudge = 'This workspace has recent lit sessions. The user can say `lit adhd` to see a cross-session brief of what was asked, done and left open.';
+  const nudge = 'This workspace has recent lit sessions. The user can say `lit now` to see a cross-session brief of what was asked, done and left open.';
   if (hasRecentLitSessions(ws, env) && noticeOnce(payload, 'adhd', nudge)) parts.push(nudge);
   return injectSystem(parts.join('\n\n'));
 });

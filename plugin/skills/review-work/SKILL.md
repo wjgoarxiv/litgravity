@@ -153,10 +153,12 @@ Every finding carries severity, `path:line` (or the command when no file applies
 
 | Severity | Meaning | Effect on lane |
 | --- | --- | --- |
-| BLOCKER | wrong behavior, data loss, security hole, broken install or route, failing gate, violated hard constraint, unapproved release action | lane FAIL |
+| BLOCKER | wrong behavior, lost or damaged user data, security hole, broken install or route, failing gate, violated hard constraint, unapproved release action | lane FAIL |
 | MAJOR | missing test for new behavior, scope creep, docs that contradict code, unverified acceptance criterion | lane FAIL |
 | MINOR | naming, small duplication, unclear message, bounded maintainability risk | none |
-| NOTE | observation with no action required, or an accepted limitation | none |
+| NOTE | observation with no action required, or a defect the user said to leave | none |
+
+The harm sets the severity. A defect the author, plan or user already knew of keeps its level: list it, marked `known`, until the code prevents it or the user says to leave it.
 
 A finding describes a demonstrated defect, and a limitation describes evidence that could not be obtained (no network, a missing credential). A known failing assertion is a finding, while an unavailable credential is a limitation stated once in the report. Rank evidence by directness: a live command on the same revision, then a source reading, then an old receipt, then an inference, which carries that label.
 

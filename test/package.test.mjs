@@ -66,10 +66,12 @@ test('package.json: scoped name, bin target, node floor, test and gate scripts, 
   assert.deepEqual(pkg.files.slice().sort(), ['CHANGELOG.md', 'LICENSE', 'README.md', 'README_ko-KR.md', 'TRADEMARK.md', 'bin', 'lib', 'plugin']);
 });
 
-// The README that 0.1.22 showed these three by relative path; 0.1.23 shows none of them, so they are gone and stay gone.
-const RETIRED = ['docs/assets/litfamily-machines.png', 'docs/assets/litgravity/showcase/adhd-brief-en.webp', 'docs/assets/litgravity/showcase/adhd-brief-ko.webp'];
+// The README that 0.1.22 showed these three by relative path; 0.1.23 shows none of them, so they are gone and stay gone. The two
+// recap pictures went with `lit recap`.
+const RETIRED = ['docs/assets/litfamily-machines.png', 'docs/assets/litgravity/showcase/adhd-brief-en.webp', 'docs/assets/litgravity/showcase/adhd-brief-ko.webp',
+  'docs/assets/litgravity/showcase/recap-en.webp', 'docs/assets/litgravity/showcase/recap-ko.webp'];
 
-test('the three retired pictures are deleted and no README, doc or test shows them', () => {
+test('the retired pictures are deleted and no README, doc or test shows them', () => {
   for (const old of RETIRED) {
     assert.ok(!existsSync(join(ROOT, old)), `${old} is deleted`);
     for (const f of ['README.md', 'README_ko-KR.md', 'docs/reference.md', 'docs/reference_ko-KR.md']) {
@@ -108,22 +110,20 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
   const moved = ['deck-themes', 'pid-reactor-feed', '3d-lab-rig', 'motion-film'];
   // The npm page of 1.1.17 loads these two from main. Remove both with the next release.
   const published = ['pid-dosing-skid.webp', 'schematics.webp'];
-  const pages = [['README.md', 'docs/reference.md', '#what-you-can-see', 'recap-en'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것', 'recap-ko']];
-  for (const [f, ref, anchor, recap] of pages) {
+  const pages = [['README.md', 'docs/reference.md', '#what-you-can-see'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것']];
+  for (const [f, ref, anchor] of pages) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     const detail = readFileSync(join(ROOT, ref), 'utf8');
-    const own = [...front, recap];
     assert.ok(text.includes(`href="${anchor}"`), `${f}: nav link to the showcase`);
-    for (const name of [...own, ...moved, ...back]) {
+    for (const name of [...front, ...moved, ...back]) {
       const rel = `docs/assets/litgravity/showcase/${name}.webp`;
       const [page, body, src] = back.includes(name) ? [ref, detail, rel.slice('docs/'.length)] : [f, text, rel];
       assert.match(body, new RegExp(`src="\\./${src.replace(/[./]/g, '\\$&')}" width="\\d+" alt="[^"]{60,}"`), `${page}: ${name} with alt text`);
       assert.ok(statSync(join(ROOT, rel)).size < 100_000, `${rel} stays under 100 KB`);
     }
-    assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${own.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
+    assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${front.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
     for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase')).filter((name) => !published.includes(name))) {
-      const shown = /^recap-(en|ko)\.webp$/.test(file) ? `${recap}.webp` : file; // each language shows its own map
-      assert.ok(text.includes(`showcase/${shown}`) || detail.includes(`showcase/${shown}`), `${f} or ${ref}: showcase/${shown} is shown`);
+      assert.ok(text.includes(`showcase/${file}`) || detail.includes(`showcase/${file}`), `${f} or ${ref}: showcase/${file} is shown`);
     }
   }
 });
