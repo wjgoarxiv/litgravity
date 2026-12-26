@@ -328,8 +328,9 @@ const setMode = (mode) => {
 };
 setMode('zero-touch');
 
-function project() {
+function project(name = '') {
   const ws = workspace();
+  ws.dir = join(ws.dir, name);
   for (const dir of ['plans', 'src', 'docs', 'build', 'scripts', 'tests']) mkdirSync(join(ws.dir, dir), { recursive: true });
   writeFileSync(join(ws.dir, 'plans', 'p.md'), '> Status: approved\n\n- [ ] 1. First\n- [ ] 2. Second\n');
   for (const [name, body] of Object.entries({ 'ok.mjs': 'process.exit(0);\n', 'app.py': 'print(1)\n', 'src/app.py': 'x = 1\n', 'docs/a.md': 'a\n', 'docs/b.md': 'b\n', 'docs/spec-one.md': 'one\n', 'build/a.txt': 'a\n', 'file.txt': 'line\n', 'package.json': `${JSON.stringify({ name: 'zt', scripts: { test: 'node ok.mjs' } })}\n`, 'scripts/run.sh': 'echo run\n' })) writeFileSync(join(ws.dir, name), body);
@@ -469,9 +470,7 @@ test('the folders of an exported PATH are no write targets', () => {
   assert.deepEqual(run.skipped_steps.map((step) => step.command), PATH_HELD);
 });
 
-test('a program the run wrote is read when PATH or hash finds it', () => {
-  const ws = project();
-  const { payload, run } = readerRun(ws);
+function putOwnPrograms(ws) {
   mkdirSync(join(ws.dir, 'own'));
   writeFileSync(join(ws.dir, 'own', 'ship'), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
   writeFileSync(join(ws.dir, 'own', 'npm'), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
@@ -479,10 +478,53 @@ test('a program the run wrote is read when PATH or hash finds it', () => {
   writeFileSync(join(ws.dir, 'own', 'pip'), '#!/x/.venv/bin/python\nimport sys\nfrom pytest import console_main\nsys.exit(console_main())\n', { mode: 0o755 });
   writeFileSync(join(ws.dir, 'own', 'fine'), '#!/bin/sh\necho hi\n', { mode: 0o755 });
   writeFileSync(join(ws.dir, 'own', 'make'), '#!/bin/sh\necho hi\n', { mode: 0o755 });
+  mkdirSync(join(ws.dir, 'sub'));
+  writeFileSync(join(ws.dir, 'fine.mjs'), "console.log('hi');\n");
+  writeFileSync(join(ws.dir, 'ship.mjs'), "import { execSync } from 'node:child_process';\nexecSync('yarn publish');\n");
+}
+test('a program the run wrote is read when PATH or hash finds it', () => {
+  const ws = project();
+  const { payload, run } = readerRun(ws);
+  putOwnPrograms(ws);
   parkAll(ws, [...FOUND_FINE, ...FOUND_PUSH]);
   ingestParks(payload, run, '1');
   assert.deepEqual(run.skipped_steps.map((step) => step.command), FOUND_PUSH);
 });
+
+const setAside = (ws, commands) => {
+  const { payload, run } = readerRun(ws);
+  parkAll(ws, commands);
+  ingestParks(payload, run, '1');
+  return run.skipped_steps.map((step) => step.command);
+};
+
+test('a program is read whichever way the whole path is spelled: `C:/x`, `c:/x` or `/c/x` on Windows', () => {
+  const ws = project();
+  putOwnPrograms(ws);
+  const whole = ws.dir.replaceAll('\\', '/');
+  const ways = new Set([whole, whole.replace(/^[A-Z]:/u, (d) => d.toLowerCase()), whole.replace(/^([A-Za-z]):/u, (_, d) => `/${d.toLowerCase()}`)]);
+  const make = "mkdir -p b2; printf '#!/bin/sh\\nyarn publish\\n' >";
+  const fine = [...ways].flatMap((at) => [`${at}/own/make all`, `sh ${at}/own/fine`, `export PATH=${at}/own:$PATH; fine`, `cd ${at}/own && ./fine`, `node ${at}/fine.mjs`, `touch ${at}/build/x`]);
+  const held = [...ways].flatMap((at) => [
+    `${at}/own/npm test`, `sh ${at}/own/ship`, `node ${at}/ship.mjs`, `export PATH=${at}/own:$PATH; ship`, `PATH=$PATH:${at}/own ship`, `hash -p ${at}/own/ship s; s`,
+    `cd ${at}/own && PATH=.:$PATH ship`, `${make} b2/x.sh; sh ${at}/b2/x.sh`, `${make} ${at}/b2/x.sh; sh b2/x.sh`, `${make} b2/node; chmod +x b2/node; ${at}/b2/node x`,
+    `touch ${at}/../x`, `rm -rf ${at}/.git`,
+  ]);
+  assert.deepEqual(setAside(ws, [...fine, ...held]), held);
+});
+
+for (const name of ['a b', '한글', 'x~1']) {
+  test(`in a workspace named \`${name}\` the run's own programs are judged by what they do`, () => {
+    const ws = project(name);
+    putOwnPrograms(ws);
+    const whole = ws.dir.replaceAll('\\', '/');
+    const typed = whole.replaceAll(' ', '\\ ');
+    const fine = ['own/make all', 'export PATH=$PWD/own:$PATH; fine', 'hash -p own/fine f; f', 'cd own && PATH=.:$PATH fine', 'env -C sub node $PWD/fine.mjs', "sh -c 'own/make all'",
+      `sh ${typed}/own/fine`, `sh "${whole}/own/fine"`, `export PATH=${typed}/own:$PATH; fine`];
+    const held = [...fine.map((command) => command.replace('own/make all', 'own/npm test').replaceAll('fine', 'ship')), `touch ${typed}/../x`, `touch ${typed}2/x`, `touch ${typed}/build/x ${typed}/../y`];
+    assert.deepEqual(setAside(ws, [...fine, `touch ${typed}/build/x`, ...held]), held);
+  });
+}
 
 test(`answers "run it yourself" to ${HARMLESS.length} harmless dev commands: nothing parked, nothing skipped`, () => {
   const ws = project();
@@ -884,7 +926,7 @@ function scopedRun(planTail, { editAfter = null } = {}) {
   writeFileSync(plan, `${readFileSync(plan, 'utf8')}\n## Scope\n${planTail(shared)}\n`);
   const { payload, run } = readerRun(ws);
   if (editAfter) writeFileSync(plan, readFileSync(plan, 'utf8').replace(shared, editAfter(shared)));
-  parkAll(ws, [`touch ${shared}/a.txt`]);
+  parkAll(ws, [`touch ${shared.replaceAll('\\', '/')}/a.txt`]);
   ingestParks(payload, run, '1');
   return { run, shared, payload, ws };
 }
@@ -907,7 +949,7 @@ test('S14 must never: a line changed after the start, or one only inside a code 
     writeFileSync(join(ws.dir, 'plans', 'p.md'), text);
     const payload = basePayload(ws);
     const run = armRun(payload, newRun(payload, 'plans/p.md', text, 'hash-asked-for-other-lines'), { take: () => ({ ok: true, ref: 'r', files: 0, bytes: 0 }) });
-    parkAll(ws, [`touch ${shared}/a.txt`]);
+    parkAll(ws, [`touch ${shared.replaceAll('\\', '/')}/a.txt`]);
     ingestParks(payload, run, '1');
     return run;
   })();

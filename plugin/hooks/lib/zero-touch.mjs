@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { workspaceOf, safeId } from './common.mjs';
 import { litgravityData } from './extensions.mjs';
 import { LANGUAGE, RULE, SAFE_MODULES, canWrite, commitsIn, deniedByPaths, deniedByText, invocations, loadsCode, namesSecretFile, readsCredential, scriptTextRule, verbIn } from './denylist.mjs';
-import { inMadeFolder, pathsForNames, plainForms, pwdResolved } from './plain-forms.mjs';
+import { drivesNamed, heldFolders, inMadeFolder, pathsForNames, plainForms, pwdResolved } from './plain-forms.mjs';
 import { SNAPSHOT_STORE, takeSnapshot } from './run-snapshot.mjs';
 import { newStep, startedCommands } from './started-commands.mjs';
 import { charterCheck, protectedReason, realTarget } from './steps.mjs';
@@ -80,7 +80,7 @@ export function leftOutText(run) {
 const GIT_OR_STATE = /^inside \.git$|run state/u;
 const withinRoot = (root, path) => {
   const rel = relative(root, path);
-  return rel === '' || (!/^\.\.(?:\/|$)/u.test(rel) && !isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 };
 const realOf = (path) => realTarget('/', path).real ?? resolve(path);
 
@@ -342,7 +342,8 @@ function writtenRule(command, cwd, ctx, roots, judge) {
     || info.runs.some(({ prog, args, at }) => at < run.at && (UNPACKS.test(prog) || (prog === 'git' && !args.some((word) => GIT_LOOKS.test(word)))));
   for (const run of info.runs) {
     const folder = run.dir === null ? null : resolve(cwd, run.dir);
-    const place = (file) => (isAbsolute(file) ? file : folder ? resolve(folder, file) : null);
+    // `C:/x` and `C:\x` are one file: on Windows a full path is spelled as `resolve` spells the files the command wrote.
+    const place = (file) => (isAbsolute(file) ? (sep === '/' ? file : resolve(file)) : folder ? resolve(folder, file) : null);
     if (MANAGER_PROGRAMS.has(run.prog) && folder) {
       for (const name of MANAGER_CONFIG) for (const base of new Set([folder, root])) if (textOf(join(base, name)) !== null && written(join(base, name))) return RULE.picked;
       if (run.prog !== 'npx' && run.prog !== 'bunx') {
@@ -472,6 +473,7 @@ function formRule(command, cwd, ctx, charter, { workspaces, home, starts, made =
   const stores = roots.map((r) => join(r, SNAPSHOT_STORE));
   const paths = {
     home,
+    held: heldFolders([ctx.workspace, cwd]),
     secret: (path) => {
       const why = reasonOf(path);
       return Boolean(why) && !GIT_OR_STATE.test(why);
@@ -506,8 +508,9 @@ function startedRule(command, starts, ctx, charter, options) {
     if (seen.has(key)) continue;
     seen.add(key);
     if (seen.size > MAX_STARTED || Date.now() > until) return RULE.written;
-    for (const form of plainForms(next, { cwd, changes: canWrite })) {
-      const rule = formRule(form, cwd, ctx, charter, { ...options, starts, made: form !== next, started: true, changed });
+    const step = drivesNamed(next);
+    for (const form of plainForms(step, { cwd, changes: canWrite })) {
+      const rule = formRule(form, cwd, ctx, charter, { ...options, starts, made: form !== step, started: true, changed });
       if (rule) return labelled(rule);
     }
   }
@@ -520,7 +523,7 @@ function startedRule(command, starts, ctx, charter, options) {
  * once more in its plain forms (plain-forms.mjs) and runs only when no rule stops any of them.
  */
 export function refusedRule(typed, cwd, ctx, charter, options = {}) {
-  const command = pwdResolved(typed, cwd);
+  const command = pwdResolved(drivesNamed(typed), cwd);
   const spelled = pathsForNames(command, cwd, ctx.workspace);
   return spellingRule(command, cwd, ctx, charter, options) ?? (spelled === null ? null : spellingRule(spelled, cwd, ctx, charter, options));
 }

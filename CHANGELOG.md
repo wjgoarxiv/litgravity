@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, a run without questions now reads a script the run wrote also when `PATH` or `hash` leads to it by name, when it carries a known program's name (`bin/node`), and when it is called by its whole path, `C:/…` or Git Bash's `/c/…`. Before, a push or publish inside such a script could pass there.
+- On Windows, a run without questions no longer sets harmless writes inside the project aside, such as `echo hello > build/out.txt` or `git add src/app.py`, and it does set writes to other folders aside.
+- A run without questions no longer sets harmless commands such as `own/make all` aside as "outside the workspace" when the project's folder name holds a space, such as `my app`.
+
 ## 1.1.18 — 2026-12-26
 
 - `lit now` and `lit adhd` are now the same thing, and so are `lit 지금`, `lit 현황`, `lit 어디까지`, `lit rewind`, `lit status` and the plain questions. In a conversation with work you get where it stands and what you do now; in a new one, the card of your recent conversations. `lit now detail` (`lit now 자세히`) shows the full board from anywhere.

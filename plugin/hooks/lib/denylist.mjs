@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { placesOf, withoutFalseMarkers } from './plain-forms.mjs';
+import { heldFolders, placesOf, withoutFalseMarkers } from './plain-forms.mjs';
 import { withoutHandedEnvironment } from './started-commands.mjs';
 
 // The zero-touch refuse list, read from the text of a command (rules a and d) and from the paths it names (rules b
@@ -1407,7 +1407,7 @@ const REDIRECT_TARGET = /(?:^|[^<>\w&])\d*(?:>>?|<(?!<)|&>)\s*([^\s;&|<>()]+)/gu
 
 // Every path-like word of the command, resolved from the folder the command runs in (a `cd` moves it). `reads` holds
 // paths only read or linked (the sources of `ln`); `deletes` the folders a recursive delete (`rm -r`, `find -delete`) aims at.
-function pathWords(command, cwd, home) {
+function pathWords(command, cwd, home, held) {
   const words = [];
   const reads = [];
   const deletes = [];
@@ -1434,7 +1434,7 @@ function pathWords(command, cwd, home) {
       if (at !== -1) given = segment.filter((_, index) => index !== at);
     }
     // `${HOME}` is spelled `$HOME` first, so the brace split below does not cut the home folder out of the path.
-    const tokens = given.flatMap((word) => word.replace(/\$\{HOME\}/gu, '$HOME').split(/[\s'"=,:<>{}[\]@]+/u)).filter(Boolean);
+    const tokens = given.flatMap((word) => held.holdWord(word.replace(/\$\{HOME\}/gu, '$HOME')).split(/[\s'"=,:<>{}[\]@]+/u)).filter(Boolean).map(held.place);
     // A glob keeps its brackets whole, so a class that spells a dot still names the secret files it can match.
     for (const word of given.slice(1)) if (/[*?[]/u.test(word) && !word.startsWith('-')) reads.push(resolveWord(word));
     if (tokens[0] === 'cd') here = resolve(here, expandHome(tokens[1] ?? '~', home));
@@ -1522,8 +1522,8 @@ function scriptValues(command) {
   return text;
 }
 
-function pathRule(command, cwd, { secret, writable, protectedPath, contained, home }) {
-  const { words, reads, deletes } = pathWords(command, cwd, home);
+function pathRule(command, cwd, { secret, writable, protectedPath, contained, home, held = heldFolders([]) }) {
+  const { words, reads, deletes } = pathWords(command, cwd, home, held);
   if ([...words, ...reads].some((path) => secret(path) || globHitsSecret(path)) || globTakesSecret(command, cwd, { secret, home })) return RULE.secret;
   for (const seg of tokenize(command).segments) {
     const prog = baseName(seg.w[0] ?? '');
@@ -1537,7 +1537,7 @@ function pathRule(command, cwd, { secret, writable, protectedPath, contained, ho
   }
   if (contained && deletes.some((path) => !contained(path))) return RULE.outside;
   if (!canWrite(command)) return null;
-  const targets = pathWords(onlyWritingSteps(skipPathLine(scriptValues(command))), cwd, home).words;
+  const targets = pathWords(onlyWritingSteps(skipPathLine(scriptValues(command))), cwd, home, held).words;
   if (targets.some((path) => protectedPath(path))) return RULE.protected;
   if (targets.some((path) => !writable(path))) return RULE.outside;
   return null;
