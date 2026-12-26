@@ -53,6 +53,24 @@ point('a workspace over the limits leaves its largest folders out and still gets
   assert.equal(readdirSync(join(root, 'plans', 'old', 'raw')).length, 40);
 });
 
+point('restore points taken while the clock ran ahead do not take the place of those taken after it was put right', (root) => {
+  const refs = (kind) => execFileSync('git', ['--git-dir', storeOf(root), 'for-each-ref', '--format=%(refname:lstrip=2)'], { encoding: 'utf8' }).split('\n').filter((id) => id.startsWith(kind));
+  const take = (kind, from, to) => { for (let at = from; at <= to; at += 1) assert.equal(takeSnapshot(root, `${kind}${at}`, LIMITS).ok, true); };
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 86_400_000;
+    take('ahead', 1, 5);
+  } finally {
+    Date.now = now;
+  }
+  take('right', 1, 2);
+  assert.deepEqual(refs('ahead'), ['ahead1', 'ahead2', 'ahead3', 'ahead4', 'ahead5']);
+  assert.deepEqual(refs('right'), ['right1', 'right2']);
+  assert.equal(restoreSnapshot(root, 'right1').ok, true);
+  take('right', 3, 6);
+  assert.deepEqual(refs('right'), ['right2', 'right3', 'right4', 'right5', 'right6']);
+});
+
 point('a file over the size limit does not count, and its folder is named only when that made the workspace fit', (root) => {
   mkdirSync(join(root, 'results'));
   for (const name of ['a', 'b']) writeFileSync(join(root, 'results', `${name}.bin`), Buffer.alloc(4096));

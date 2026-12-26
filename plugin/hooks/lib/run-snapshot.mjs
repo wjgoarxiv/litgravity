@@ -154,13 +154,18 @@ function dropOldLock(index) {
 }
 
 // Keeps the newest `keep` run refs (by the time in their message) and drops the rest.
-function pruneRuns(git, keep) {
+// The clock may have run ahead when an older one was taken. One dated after the newest (`newest`) is counted separately,
+// or the restore point just taken would be the first to go.
+function pruneRuns(git, keep, newest) {
   const listed = git(['for-each-ref', '--format=%(refname) %(contents:subject)', 'refs/runs/', 'refs/partial/']).split('\n').filter(Boolean);
   const runs = listed.map((line) => {
     const [ref, ...subject] = line.split(' ');
     return { ref, at: Number(/at (\d+)/u.exec(subject.join(' '))?.[1] ?? 0) };
   }).sort((a, b) => b.at - a.at);
-  for (const { ref } of runs.slice(keep)) git(['update-ref', '-d', ref]);
+  const early = runs.filter(({ at }) => at > newest).length;
+  runs.forEach(({ ref }, place) => {
+    if ((place < early ? place : place - early) >= keep) git(['update-ref', '-d', ref]);
+  });
 }
 
 // ASCII only: git may hand a message back in another Unicode form or encoding than the names on disk.
@@ -200,7 +205,7 @@ export function takeSnapshot(root, runId, limits = SNAPSHOT_LIMITS) {
     const ref = `refs/${kind}/${runId}`;
     git(['update-ref', ref, commit]);
     git(['update-ref', '-d', `refs/${other}/${runId}`]);
-    pruneRuns(git, limits.keep);
+    pruneRuns(git, limits.keep, at);
     const bytes = total(files);
     const largeIn = bytes + total(large) > limits.totalBytes ? [...new Set(large.map(({ rel }) => parentOf(rel)))].sort().slice(0, MAX_NAMED) : [];
     return { ok: true, ref, commit, files: files.length, bytes, leftOut, largeIn, takenAt: new Date(at).toISOString() };

@@ -1455,6 +1455,40 @@ const wordHitsSecret = (word) => braceVariants(word).some((variant) => {
   const base = variant.split('/').at(-1) ?? '';
   return SECRET_SAMPLES.includes(base) || SECRET_NAME.test(`/${variant}`) || SECRET_NAME.test(`/${base}`);
 });
+const LOOK_TOKEN = /'[^']*'|"(?:[^"\\`$]|\\[\s\S]|\$\{\w+\}|\$(?![({]))*"|\d?>&\d|&>|&&|\|\||\|&|\$\{\w+\}|\$(?![({'"])|<(?![<(])|(?<=[^\s;&|])#|[^'"\\`(){}#$<]/gyu;
+const LOOKER = /^(?:\/(?:usr\/)?bin\/)?(?:ls|cat|head|tail|wc|stat|du|grep)(?=\s|$)/u;
+const VERB_LEAD = /^\s*(?:(?:command|builtin)\s+(?:-\w+\s+)*|\w+\+?=\S*\s+)*/u;
+const NEW_MEANING = /^(?:\S*[\0$]|\w*aliases\[|functions\[|(?:alias|hash|enable|autoload|eval|source|exec|trap|function|coproc|declare|typeset|local|for|while|until|if|case|select|repeat|do|then|else|elif|fi|done|esac|time|!|\.)(?=\s|$))/u;
+const INTO_NULL = /[\d&]?>>?\s*\/dev\/null(?![^\s|])/gu;
+// The command with every step that only looks made a no-op. `ls ~/notes` next to `npm test` names a folder outside the
+// workspace and writes nothing there. The command is given back whole when a step could pick the names up again (`$( )`,
+// a group, a loop, a here-doc, `$_`) or when `ls` may stand for another program.
+function onlyWritingSteps(command) {
+  const tokens = command.match(LOOK_TOKEN) ?? [];
+  if (tokens.join('').length < command.length || /\$_(?!\w)|\$\{_\}|(?<![$\w{])(?:PATH\b|path\+?=)/u.test(command)) return command;
+  let result = '';
+  let from = 0;
+  let at = 0;
+  let bare = ''; // the step so far, a quoted token as one mark
+  const close = () => {
+    if (NEW_MEANING.test(bare.replace(VERB_LEAD, ''))) return false;
+    const looks = !/[<>]/u.test(bare.replace(INTO_NULL, '')) && bare.split('|').every((verb) => LOOKER.test(verb.trim()));
+    result += looks ? ' : ' : command.slice(from, at);
+    bare = '';
+    return true;
+  };
+  for (const token of tokens) {
+    const ends = token === '\n' ? !/\|\s*$/u.test(bare) : /^(?:&&|\|\||[;&])$/u.test(token); // a pipe goes on after a line break
+    if (ends) {
+      if (!close()) return command;
+      result += token;
+      from = at + token.length;
+    } else if (/^['"]/u.test(token)) bare += '\0';
+    else bare += /^\d?>&\d$/u.test(token) ? ' ' : token === '|&' ? '|' : token;
+    at += token.length;
+  }
+  return close() ? result : command;
+}
 function pathRule(command, cwd, { secret, writable, protectedPath, contained, home }) {
   const { words, reads, deletes } = pathWords(command, cwd, home);
   if ([...words, ...reads].some((path) => secret(path) || globHitsSecret(path)) || globTakesSecret(command, cwd, { secret, home })) return RULE.secret;
@@ -1470,8 +1504,9 @@ function pathRule(command, cwd, { secret, writable, protectedPath, contained, ho
   }
   if (contained && deletes.some((path) => !contained(path))) return RULE.outside;
   if (!canWrite(command)) return null;
-  if (words.some((path) => protectedPath(path))) return RULE.protected;
-  if (words.some((path) => !writable(path))) return RULE.outside;
+  const targets = pathWords(onlyWritingSteps(command), cwd, home).words;
+  if (targets.some((path) => protectedPath(path))) return RULE.protected;
+  if (targets.some((path) => !writable(path))) return RULE.outside;
   return null;
 }
 

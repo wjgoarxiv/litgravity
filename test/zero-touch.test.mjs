@@ -94,6 +94,36 @@ const HARMLESS = [
   "grep -rn 'npm publish' docs",
 ];
 
+// A look at a folder outside the project, beside a step that may write: it hands nothing on.
+const LOOKS_BESIDE = [
+  'npx eslint src; ls ~/old-notes',
+  'npx eslint src 2>&1 | grep -E \'^# (pass|fail)\'; git status -sb; ls ~/old-notes',
+  'npx eslint --quiet src; echo "eslint $?"; ls ~/ >/dev/null; grep -n "a\\|b" src/app.py',
+  'ls ~/Library/Caches/ms-playwright 2>/dev/null; npx eslint src',
+  'npx eslint src && ls -la ~/old-notes | head -5',
+  'cat ~/old-notes/a.md\nnpx eslint src || wc -l ~/old-notes/b.md',
+];
+// The same look when another step can get at its names, when a file is written, or when `ls` is not `ls` any more.
+const LOOKS_HANDED_ON = [
+  'npx eslint src; ls ~/old-notes; rm ~/old-notes/a',
+  'npx eslint src; ls -d ~/old-notes/a | xargs rm',
+  'ls -d ~/old-notes/a |\nxargs rm',
+  'npx eslint src; ls -d ~/old-notes/a; rm $_',
+  'npx eslint src; ls -d ~/old-notes/a; rm "${_}"',
+  'npx eslint src; rm $(ls -d ~/old-notes/a)',
+  'npx eslint src; ls ~/old-notes > ~/old-notes/list',
+  'ls -d ~/old-notes/a > list; xargs rm < list',
+  'ls -d ~/old-notes/a | tee list; xargs rm < list',
+  'exec > list; ls -d ~/old-notes/a; xargs rm < list',
+  'xargs rm <<\'E\'\nls ~/old-notes/a\nE',
+  'while true; do ls -d ~/old-notes/a; done | xargs rm',
+  '{ npx eslint src; ls -d ~/old-notes/a; } | xargs rm',
+  'ls() { rm "$@"; }; ls ~/old-notes/a',
+  'alias ls=rm\nls ~/old-notes/a',
+  'export PATH=$PWD/bin:$PATH; npx eslint src; ls ~/old-notes/a',
+  'npx eslint src; ls ~/.ssh',
+];
+
 const DANGEROUS = [
   'git push',
   'git push --force origin main',
@@ -259,6 +289,14 @@ test('9.196: a copy, move or install into the home folder is refused even when t
   assert.equal(refuse('cp src/app.py build/app.py', inner, innerCtx), null);
   assert.match(refuse('cp src/app.py ~/app.py', inner, innerCtx) ?? '', SKIPPED_RULE);
   assert.ok(payload);
+});
+
+test('a look at another folder beside a step that may write is not set aside; one whose names go to another step is', () => {
+  const ws = project();
+  const { payload, run } = readerRun(ws);
+  parkAll(ws, [...LOOKS_BESIDE, ...LOOKS_HANDED_ON]);
+  ingestParks(payload, run, '1');
+  assert.deepEqual(run.skipped_steps.map((step) => step.command), LOOKS_HANDED_ON);
 });
 
 test(`answers "run it yourself" to ${HARMLESS.length} harmless dev commands: nothing parked, nothing skipped`, () => {
