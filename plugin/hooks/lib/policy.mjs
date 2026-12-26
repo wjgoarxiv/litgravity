@@ -54,7 +54,9 @@ const SHELL_META = /[;&|<>`$\\\n\r(){}]/;
 
 // Per-program flag allowlists. `flags` take no value; `valueFlags` take the next word; `prefixFlags` carry their value
 // after `=`; `numeric` allows `-<digits>`.
+// `__proto__: null`: a program may be called `constructor` or `toString`, names every ordinary object already has.
 const PROGRAMS = {
+  __proto__: null,
   ls: { flags: /^-[laRh1FdtrSA]+$/ },
   cat: { flags: /^-n$/ },
   head: { flags: /^$/, valueFlags: ['-n', '-c'], numeric: true },

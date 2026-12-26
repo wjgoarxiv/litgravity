@@ -117,7 +117,9 @@ function releaseVerb(words) {
 }
 
 // Tools that push an image, a package or a release to a registry.
+// `__proto__: null`: a program may be called `constructor` or `toString`, names every ordinary object already has.
 const PUBLISH_VERBS = {
+  __proto__: null,
   docker: ['push'], podman: ['push'], nerdctl: ['push'], helm: ['push', 'cm-push'], skopeo: ['copy', 'sync'], deno: ['publish'], jsr: ['publish'],
   uv: ['publish'], poetry: ['publish'], hatch: ['publish'], flit: ['publish'], pdm: ['publish'], gem: ['push', 'release', 'yank', 'owner', 'signin'], vsce: ['publish', 'unpublish'], gradlew: ['publish'],
   ovsx: ['publish'], lerna: ['publish', 'version'], dart: ['pub publish'], flutter: ['pub publish'], dotnet: ['nuget push'], nuget: ['push'], mvn: ['deploy'],
@@ -747,6 +749,7 @@ function codeBodyRule(body, program = '') {
 }
 
 const CODE_FLAGS_BY = {
+  __proto__: null,
   php: ['-r'], perl: ['-e', '-E'], ruby: ['-e'], lua: ['-e'], R: ['-e'], Rscript: ['-e'], dc: ['-e', '--expression'], osascript: ['-e'], expect: ['-c'],
   node: ['-e', '-p', '--eval', '--print'], nodejs: ['-e', '-p', '--eval', '--print'], bun: ['-e', '--eval'], tsx: ['-e', '-p', '--eval', '--print'], 'ts-node': ['-e', '-p', '--eval', '--print'],
 };

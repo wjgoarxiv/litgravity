@@ -12,6 +12,7 @@ import { restoreSnapshot, takeSnapshot } from '../plugin/hooks/lib/run-snapshot.
 import { inbox } from '../lib/inbox.mjs';
 import { proposeGoal } from '../plugin/hooks/lib/goal.mjs';
 import { detectRoute } from '../plugin/hooks/lib/routes.mjs';
+import { shellReadOnly } from '../plugin/hooks/lib/policy.mjs';
 import { classify, stepContext } from '../plugin/hooks/lib/steps.mjs';
 
 // Zero-touch start-work: a run in `zero-touch` mode runs every local step itself and sets aside only the refuse list
@@ -982,4 +983,21 @@ test('a `cd` into a folder that holds the workspace is not a write there', () =>
   parkAll(ws2, [`cd ${join(ws2.dir, '.git')} > ${join(ws2.dir, '.git', 'HEAD')}`]);
   ingestParks(r2.payload, r2.run, '1');
   assert.equal(r2.run.skipped_steps.length, 1, 'the redirect target is still checked');
+});
+
+test('a program or script with a name every JavaScript object has is judged like any other', () => {
+  const ws = project();
+  readerRun(ws);
+  const ctx = stepContext(ws.dir, ws.dir);
+  const refuse = (command) => refusedRule(command, ws.dir, ctx, null, { workspaces: [ws.dir] });
+  mkdirSync(join(ws.dir, 'own'));
+  mkdirSync(join(ws.dir, 'calm'));
+  for (const name of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+    writeFileSync(join(ws.dir, 'own', name), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
+    writeFileSync(join(ws.dir, 'calm', name), '#!/bin/sh\necho hi\n', { mode: 0o755 });
+    for (const command of [`own/${name}`, `own/${name} echo hi`, `${name}; git push`]) assert.match(refuse(command) ?? '', SKIPPED_RULE, command);
+    for (const command of [name, `${name} a`, `calm/${name} -x`]) assert.equal(refuse(command), null, command);
+    assert.equal(classify(`${name} a`, ctx).tier, 'X', name);
+    assert.equal(shellReadOnly(`${name} a`, { pluginRoot: PLUGIN, workspace: ws.dir }), false, name);
+  }
 });
