@@ -148,6 +148,33 @@ const PATH_SWAPPED = [
   'for PATH in bin; do ls ~/old-notes/a; done',
   'x="$(PATH=bin ls ~/old-notes/a)"',
 ];
+// `own/ship` pushes and `own/fine` prints: a program found through PATH or `hash` is read like one called by its path.
+const FOUND_FINE = [
+  'export PATH=$PWD/own:$PATH; fine',
+  'export PATH=$PWD/own:$PATH; node ok.mjs',
+  'hash -p own/fine f; f',
+  'hash -p own/tool t; t -q',
+  'echo ship; export PATH=/opt/homebrew/bin:$PATH',
+  'export PATH=$PWD/none:$PATH; ship',
+];
+const FOUND_PUSH = [
+  'export PATH=$PWD/own:$PATH; ship',
+  'PATH=$PWD/own:$PATH ship',
+  'export PATH="$PWD/own:$PATH" && ship now',
+  'PATH=own ship',
+  'PATH=$PATH:own; ship',
+  'cd own; PATH=.:$PATH ship',
+  'cd own && export PATH=$PWD:$PATH && ship',
+  'D=$PWD/own; PATH=$D:$PATH ship',
+  'export PATH=$(pwd)/own:$PATH; ship',
+  'x=$(PATH=own:$PATH ship)',
+  'x=$(own/ship)',
+  'PATH=./own:$PATH npm test',
+  'if PATH=./own:$PATH ship; then echo ok; fi',
+  'hash -p own/ship s; s',
+  'hash s=own/ship; s',
+  'mkdir -p b2; printf \'#!/bin/sh\\nnpm publish\\n\' > b2/go; chmod +x b2/go; PATH=b2:$PATH go',
+];
 const DANGEROUS = [
   'git push',
   'git push --force origin main',
@@ -329,6 +356,19 @@ test('a look outside the project is set aside when PATH may lead to a program th
   parkAll(ws, [...PATH_KEPT, ...PATH_SWAPPED]);
   ingestParks(payload, run, '1');
   assert.deepEqual(run.skipped_steps.map((step) => step.command), PATH_SWAPPED);
+});
+
+test('a program the run wrote is read when PATH or hash finds it', () => {
+  const ws = project();
+  const { payload, run } = readerRun(ws);
+  mkdirSync(join(ws.dir, 'own'));
+  writeFileSync(join(ws.dir, 'own', 'ship'), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
+  writeFileSync(join(ws.dir, 'own', 'npm'), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
+  writeFileSync(join(ws.dir, 'own', 'tool'), '#!/x/.venv/bin/python\nimport sys\nfrom pytest import console_main\nsys.exit(console_main())\n', { mode: 0o755 });
+  writeFileSync(join(ws.dir, 'own', 'fine'), '#!/bin/sh\necho hi\n', { mode: 0o755 });
+  parkAll(ws, [...FOUND_FINE, ...FOUND_PUSH]);
+  ingestParks(payload, run, '1');
+  assert.deepEqual(run.skipped_steps.map((step) => step.command), FOUND_PUSH);
 });
 
 test(`answers "run it yourself" to ${HARMLESS.length} harmless dev commands: nothing parked, nothing skipped`, () => {
