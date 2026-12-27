@@ -1143,16 +1143,18 @@ function allRules(command, depth = 0, sink = null) {
 
 // ---- what a command runs from files ------------------------------------------------------------------------------------
 // For the layer that knows the disk (zero-touch.mjs): every program the command starts, with the folder a literal `cd`
-// moved it to, and every file the same command writes first (`text` is what it writes when that is literal). Shell bodies
+// moved it to, and every file the same command writes first (`text` is what it writes when that is literal) or gives a new
+// path with `cp`, `mv` or `ln` (`renames`). Shell bodies
 // are read too. `unresolved` marks a folder or a word the reader cannot follow; `unknownWrite` code or an in-place edit
 // that changes a file by means the reader cannot see.
 const IN_PLACE = /^-[A-Za-z]*i/u;
 const CODE_WRITES = /\bopen\s*\([^)]*['"][wax+]|write_text|write_bytes|\.write\s*\(|writeFile|appendFile|createWriteStream|File\.(?:write|open)|file_put_contents/u;
 export function invocations(command) {
-  const out = { runs: [], writes: [], unknownWrite: false, unresolved: false };
+  const out = { runs: [], writes: [], renames: [], bodies: [], unknownWrite: false, unresolved: false };
   let order = 0;
   const read = (text, depth, startDir) => {
     if (depth > 6) { out.unresolved = true; return; }
+    if (depth) out.bodies.push({ text, dir: startDir });
     const { text: plain, bodies } = splitHeredocs(text);
     for (const { feeder, body } of bodies) {
       if (feeder === 'shell') read(body, depth + 1, startDir);
@@ -1219,7 +1221,13 @@ export function invocations(command) {
       if (prog === 'tee') for (const word of args) if (!word.startsWith('-')) note(word, seg.from && /^(?:echo|printf)$/u.test(baseName(seg.from.w[0] ?? '')) ? seg.from.w.slice(1).join(' ') : null);
       if (['cp', 'mv', 'install', 'ln', 'rsync'].includes(prog)) {
         const given = args.filter((word) => !word.startsWith('-'));
-        if (given.length) note(given.at(-1), null, given.length === 2 && ['cp', 'mv'].includes(prog) ? given[0] : null);
+        const flag = args.findIndex((word) => /^(?:-[a-zA-Z]*t|--target-directory)$/u.test(word));
+        const into = flag >= 0 ? args[flag + 1] : prog === 'ln' && given.length === 1 ? '.' : given.at(-1);
+        if (['install', 'rsync'].includes(prog) || marks.slice(1).some(Boolean)) { if (given.length) note(into, null); }
+        else for (const from of given.filter((word) => word !== into)) {
+          const symbolic = prog === 'ln' && args.some((word) => /^(?:-[a-zA-Z]*s[a-zA-Z]*|--symbolic)$/u.test(word));
+          out.renames.push({ to: into, from, dir, link: prog === 'ln', symbolic, many: flag >= 0 || given.length > 2, at: order });
+        }
       }
       if (prog === 'curl') args.forEach((word, at) => { if (/^(?:-o|--output)$/u.test(word)) note(args[at + 1], null); else if (/^-o.|^--output=/u.test(word)) note(word.replace(/^--output=|^-o/u, ''), null); });
       if (prog === 'wget') args.forEach((word, at) => { if (/^(?:-O|--output-document)$/u.test(word)) note(args[at + 1], null); else if (/^--output-document=/u.test(word)) note(word.slice(18), null); });

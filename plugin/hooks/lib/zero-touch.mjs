@@ -7,7 +7,7 @@ import { inflateSync } from 'node:zlib';
 import { workspaceOf, safeId } from './common.mjs';
 import { litgravityData } from './extensions.mjs';
 import { LANGUAGE, RULE, SAFE_MODULES, canWrite, commitsIn, deniedByPaths, deniedByText, invocations, loadsCode, namesSecretFile, readsCredential, scriptTextRule, verbIn } from './denylist.mjs';
-import { drivesNamed, heldFolders, inMadeFolder, pathsForNames, plainForms, pwdResolved } from './plain-forms.mjs';
+import { drivesNamed, heldFolders, inMadeFolder, pathsForNames, placesOf, plainForms, pwdResolved } from './plain-forms.mjs';
 import { SNAPSHOT_STORE, takeSnapshot } from './run-snapshot.mjs';
 import { newStep, startedCommands } from './started-commands.mjs';
 import { charterCheck, protectedReason, realTarget } from './steps.mjs';
@@ -339,6 +339,7 @@ function writtenRule(command, cwd, ctx, roots, judge) {
   if (info.unresolved) return RULE.unresolved;
   const written = (path) => changedSinceStart(root, path, ctx.run);
   const wroteBefore = (run) => judge.changed || info.unknownWrite || info.writes.some((entry) => entry.at < run.at)
+    || info.renames.some((entry) => entry.at < run.at)
     || info.runs.some(({ prog, args, at }) => at < run.at && (UNPACKS.test(prog) || (prog === 'git' && !args.some((word) => GIT_LOOKS.test(word)))));
   for (const run of info.runs) {
     const folder = run.dir === null ? null : resolve(cwd, run.dir);
@@ -369,16 +370,17 @@ function writtenRule(command, cwd, ctx, roots, judge) {
       return hits.length ? hits : [{ file, language }];
     });
     for (const [index, { file, language }] of files.entries()) {
-      const path = place(file);
-      if (!path) return RULE.unresolved;
+      const named = place(file);
+      if (!named) return RULE.unresolved;
+      const { path, copy } = cameFrom(named, run, info, cwd);
       // A program a script starts, after its command may have changed the file it runs.
       if (judge.started && judge.changed) return RULE.unresolved;
       const wrote = info.writes.find((entry) => entry.at < run.at && entry.dir !== null && resolve(cwd, entry.dir, entry.file) === path);
-      if (wrote) {
+      if (wrote || copy) {
         // A copy carries the text of its source as it stands.
-        const copied = wrote.copyOf ? textOf(resolve(cwd, wrote.dir, wrote.copyOf)) : wrote.text;
+        const copied = wrote ? wrote.text : textOf(path);
         if (typeof copied !== 'string') return RULE.unresolved;
-        for (const text of new Set([copied, wrote.raw ?? copied])) {
+        for (const text of new Set([copied, wrote?.raw ?? copied])) {
           const rule = scriptTextRule(text, languageOfFile(path, text, language));
           if (rule) return labelled(rule);
         }
@@ -395,7 +397,43 @@ function writtenRule(command, cwd, ctx, roots, judge) {
       if (lang === 'shell') { const byPath = deniedByPaths(text, folder ?? cwd, judge.paths) ?? uncoveredRule(text, folder ?? cwd, ctx, roots, judge.home); if (byPath) return labelled(byPath); }
     }
   }
+  return elsewhereRule(command, cwd, ctx, roots, judge, info);
+}
+// The runs above were read as if every `cd` lasts. One in a subshell, a pipe or a chain that failed does not
+// (`(cd src); own/ship`), so each step is read again in every other folder it may run in. A step refused where the `cd`s
+// lead as well only lacks what the steps before it set, and those were read above.
+function elsewhereRule(command, cwd, ctx, roots, judge, info) {
+  for (const { text, dir } of [{ text: command, dir: '.' }, ...info.bodies]) {
+    if (dir === null) continue;
+    let taken = resolve(cwd, dir);
+    for (const step of placesOf(text, taken, { home: judge.home, changes: canWrite }) ?? []) {
+      if (step.moves) { taken = step.leads; continue; }
+      for (const folder of step.folders) {
+        if (folder === taken) continue;
+        const rule = writtenRule(step.text, folder, ctx, roots, judge);
+        if (rule && !(taken && writtenRule(step.text, taken, ctx, roots, { ...judge, starts: [] }))) return rule;
+      }
+    }
+  }
   return null;
+}
+// Where the file a run starts came from when the command itself made that path: with `ln`, in a folder it copied or
+// moved, or as a `copy` of one file.
+function cameFrom(named, run, info, cwd) {
+  const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+  let path = named;
+  let copy = false;
+  for (const { to, from, dir, link, symbolic, many, at } of [...info.renames].reverse()) {
+    if (at >= run.at || dir === null) continue;
+    const into = resolve(cwd, dir, to);
+    const made = many || isFolder(into) ? join(into, basename(from)) : into;
+    if (!withinRoot(made, path)) continue;
+    // A symbolic link is read from the folder it lies in.
+    const source = symbolic ? resolve(dirname(made), from) : resolve(cwd, dir, from);
+    copy ||= !link && !isFolder(source);
+    path = join(source, relative(made, path));
+  }
+  return { path, copy };
 }
 const UNPACKS = /^(?:tar|bsdtar|unzip|gunzip|7z|patch|cpio|ditto|curl|wget)$/u;
 const GIT_LOOKS = /^(?:status|diff|log|show|rev-parse|ls-files|grep|blame|describe|add|commit)$/u;

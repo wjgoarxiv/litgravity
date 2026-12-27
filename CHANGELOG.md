@@ -6,6 +6,7 @@
 - On Windows, a run without questions no longer sets harmless writes inside the project aside, such as `echo hello > build/out.txt` or `git add src/app.py`, and it does set writes to other folders aside.
 - A run without questions no longer sets harmless commands such as `own/make all` aside as "outside the workspace" when the project's folder name holds a space, such as `my app`.
 - A run without questions no longer stumbles over a script or program called `constructor`, `toString` or another name that every JavaScript object has. The guard stopped with an error there, so a harmless command was set aside. A `lit plan` turn no longer takes such a program for one that only reads.
+- A run without questions now also reads a script the run wrote when a `cd` before it does not last, such as `(cd src); own/ship`, and when the same command gives it a new path with `ln`, or by copying or moving its folder. Before, a push or publish inside it could pass.
 
 ## 1.1.18 — 2026-12-26
 

@@ -197,6 +197,7 @@ export function placesOf(command, cwd, { home, changes }) {
     const places = [];
     const groups = [];
     let here = first;
+    let leads = cwd; // where the shell stands when every `cd` so far worked and lasted
     let failed = new Set(); // where the shell stands when a step of the `&&` chain so far failed
     let blocks = 0;
     let loops = 0;
@@ -243,7 +244,8 @@ export function placesOf(command, cwd, { home, changes }) {
         here = moved;
       }
       for (const folder of here) seen.add(folder);
-      places.push({ text, folders: [...moved], moves: true });
+      leads = back || leads === null ? null : resolve(leads, to);
+      places.push({ text, folders: [...moved], moves: true, leads });
     }
     return { places, looped };
   };
@@ -834,7 +836,7 @@ export function plainForms(command, { cwd = null, changes = () => true } = {}) {
 // from another folder than the shell's (`env -C`) it is the whole path. A command that names PWD itself stays as typed.
 export function pwdResolved(command, cwd) {
   if (!/\$\{?PWD\b/u.test(command) || /(?<![$\w]|\$\{)PWD\b/u.test(command)) return command;
-  const elsewhere = /(?<!\S)-C|--(?:chdir|directory|cwd|prefix)\b|execdir|\bchdir\b/u.test(command);
+  const elsewhere = /(?<!\S)-C|--(?:chdir|directory|cwd|prefix)\b|execdir|\b(?:chdir|ln)\b/u.test(command);
   if (elsewhere && /\b(?:cd|pushd|popd)\b/u.test(command)) return command;
   const folder = elsewhere ? placeAt(cwd, '.') : '.';
   const spelled = (text, unsafe) => text.replace(/(^|[\s;&|(])\$(?:PWD|\{PWD\})(?=\/)/gu, (_, lead) => lead + folder.replace(unsafe, '\\$&'));

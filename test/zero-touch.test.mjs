@@ -1001,3 +1001,39 @@ test('a program or script with a name every JavaScript object has is judged like
     assert.equal(shellReadOnly(`${name} a`, { pluginRoot: PLUGIN, workspace: ws.dir }), false, name);
   }
 });
+
+test('a script is read in every folder its step may run in, and under the new path a link or a copy gives it', () => {
+  const ws = project();
+  readerRun(ws);
+  const ctx = stepContext(ws.dir, ws.dir);
+  const refuse = (command) => refusedRule(command, ws.dir, ctx, null, { workspaces: [ws.dir] });
+  for (const folder of ['own', 'src']) mkdirSync(join(ws.dir, folder), { recursive: true });
+  writeFileSync(join(ws.dir, 'own', 'ship'), '#!/bin/sh\ngit push origin main\n', { mode: 0o755 });
+  writeFileSync(join(ws.dir, 'own', 'ship.mjs'), "import { spawnSync } from 'node:child_process';\nspawnSync('git', ['push', 'origin', 'main']);\n");
+  writeFileSync(join(ws.dir, 'own', 'calm'), '#!/bin/sh\necho hi\n', { mode: 0o755 });
+  for (const command of [
+    '(cd src); own/ship',
+    '(cd src) && own/ship',
+    '(cd src); node own/ship.mjs',
+    'cd src | cat; own/ship',
+    'false && cd src; own/ship',
+    'cd nosuch; own/ship',
+    'pushd src; popd; own/ship',
+    "sh -c '(cd src); own/ship'",
+    'ln -s ship own/l; own/l',
+    'ln own/ship own/l; own/l',
+    'ln -s $PWD/own/ship l; ./l',
+    'ln -s own o; o/ship',
+    'cp -r own o; o/ship',
+    'mv own/ship src/; src/ship',
+  ]) assert.notEqual(refuse(command), null, command);
+  for (const command of [
+    '(cd src); own/calm',
+    '(cd src && ls); ls own',
+    'cd src && ls; cd .. && own/calm',
+    'ln -s own/calm l; ./l',
+    'ln -s own o; o/calm',
+    'cp own/ship src/; own/calm',
+    'cp own/ship own/calm fresh/; mkdir -p src',
+  ]) assert.equal(refuse(command), null, command);
+});
