@@ -158,10 +158,17 @@ const CHECK_ALLOWLIST = [
 ];
 export const checkAllowed = (check) => typeof check === 'string' && CHECK_ALLOWLIST.some((re) => re.test(check));
 
+/** How a check starts here: npm and its like are `.cmd` files on Windows, which only cmd.exe starts. */
+export function checkStart(check, platform = process.platform) {
+  const [cmd, ...args] = check.split(/\s+/);
+  const throughCmd = platform === 'win32' && /^(?:npm|pnpm|yarn)$/.test(cmd) && args.every((word) => /^[\w./:=@,+-]+$/.test(word));
+  return throughCmd ? ['cmd.exe', '/d', '/s', '/c', [cmd, ...args].join(' ')] : [cmd, ...args];
+}
+
 export function runCheck(cwd, check) {
   if (!check) return { ok: true, none: true };
   if (!checkAllowed(check)) return { ok: false, refused: true, text: `\`${check}\` is not an allowlisted check, so it was not run` };
-  const [cmd, ...args] = check.split(/\s+/);
+  const [cmd, ...args] = checkStart(check);
   const ms = checkBudgetMs();
   if (ms <= 0) return { ok: false, timedOut: true, text: `\`${check}\` had no time left in this turn end, so the run is not proven done` };
   // On POSIX the check runs in its own process group, killed whole at the cap, so `npm test` leaves no runner behind.

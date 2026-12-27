@@ -25,7 +25,7 @@ import { answerChoices, answerGuide } from './goal-guide.mjs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { insideInstallFolder } from './common.mjs';
 import { planRows } from './continuation.mjs';
-import { charterHash, checkAllowed, goalNative } from './autopilot.mjs';
+import { charterHash, checkAllowed, checkStart, goalNative } from './autopilot.mjs';
 import { redact } from './redact.mjs';
 import { GOAL_NEVER, LOOP_GOAL_ROUTES } from './routes.mjs';
 
@@ -196,7 +196,8 @@ const CHECK_NOT_RUN = (check) => `\`${check}\` is not a check the run would run 
 
 const runCheck = (cwd, check, timeoutMs, run) => {
   const [cmd, ...args] = check.split(/\s+/u);
-  return { cmd, args, result: run(cmd, args, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'ignore', 'ignore'], shell: false }) };
+  const [program, ...words] = checkStart(check);
+  return { cmd, args, result: run(program, words, { cwd, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'ignore', 'ignore'], shell: false }) };
 };
 
 /** `yes`, `yes goal`, `edit` and `no` (exactly, any case) are answers; anything else is no answer at all. */

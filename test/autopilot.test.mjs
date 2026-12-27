@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
-import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed } from '../plugin/hooks/lib/autopilot.mjs';
+import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed, checkStart } from '../plugin/hooks/lib/autopilot.mjs';
 import { compileCondition, proposeGoal, readGoalRecord } from '../plugin/hooks/lib/goal.mjs';
 import { laneFilePath } from '../plugin/hooks/lib/lanes.mjs';
 import { maskSecrets } from '../plugin/hooks/lib/redact.mjs';
@@ -1550,4 +1550,12 @@ test('hygiene: node --check <file> and node -c <file> inside the workspace are p
   const ctx = stepContext(ws.dir, ws.dir);
   for (const command of ['node --check ok.mjs', 'node -c ok.mjs']) assert.equal(isPlainRead(command, ctx), true, command);
   for (const command of ['node -c /etc/hosts', 'node -c ok.mjs extra', 'node --check']) assert.equal(isPlainRead(command, ctx), false, command);
+});
+
+test('on Windows the Done-when check starts npm, pnpm and yarn through cmd.exe', () => {
+  assert.deepEqual(checkStart('npm run test:unit', 'win32'), ['cmd.exe', '/d', '/s', '/c', 'npm run test:unit']);
+  assert.deepEqual(checkStart('pnpm test', 'win32'), ['cmd.exe', '/d', '/s', '/c', 'pnpm test']);
+  assert.deepEqual(checkStart('node ok.mjs', 'win32'), ['node', 'ok.mjs']);
+  assert.deepEqual(checkStart('npm test %PATH%', 'win32'), ['npm', 'test', '%PATH%']);
+  assert.deepEqual(checkStart('npm test', 'linux'), ['npm', 'test']);
 });
