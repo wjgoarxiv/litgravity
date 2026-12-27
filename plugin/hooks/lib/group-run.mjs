@@ -1,15 +1,23 @@
-// node group-run.mjs <ms> <command> [args...]: runs the command with no shell in its own process group. At <ms> the
-// whole group is killed and this exits 124; when the command ends first, whatever it left running in its group is
-// killed too, so a Done-when check never leaves a child behind. The exit status is the command's own.
+// node group-run.mjs <ms> <command> [args...]: runs the command with no shell and ends it at <ms> with everything it
+// started; this then exits 124. On POSIX the command has its own process group, and what it leaves running there is
+// killed too when it ends in time. Windows has no process groups: what a program started is ended only while it runs
+// (windows-tree.mjs). The exit status is the command's own, 127 when it could not start.
 import { spawn } from 'node:child_process';
+import { endTree, markedEnv } from './windows-tree.mjs';
 
 const [ms, cmd, ...args] = process.argv.slice(2);
-const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* group already gone */ } };
-const child = spawn(cmd, args, { stdio: 'ignore', detached: true, shell: false });
-const timer = setTimeout(() => { killGroup(child.pid); process.exit(124); }, Number(ms) || 1);
+const windows = process.platform === 'win32';
+const env = windows ? markedEnv() : process.env;
+const child = spawn(cmd, args, { env, stdio: 'ignore', detached: !windows, shell: false, windowsHide: true });
+const killGroup = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } };
+const killTree = () => {
+  endTree(child.pid, env);
+  child.kill('SIGKILL'); // still there only when taskkill could not run
+};
+const timer = setTimeout(() => { (windows ? killTree : killGroup)(); process.exit(124); }, Number(ms) || 1);
 child.on('error', () => { clearTimeout(timer); process.exit(127); });
 child.on('exit', (code, signal) => {
   clearTimeout(timer);
-  killGroup(child.pid);
+  if (!windows) killGroup();
   process.exit(code ?? (signal ? 128 : 1));
 });

@@ -903,6 +903,7 @@
     "plugin/hooks/lib/steps.mjs",
     "plugin/hooks/lib/suggest.mjs",
     "plugin/hooks/lib/transcript.mjs",
+    "plugin/hooks/lib/windows-tree.mjs",
     "plugin/hooks/lib/workflow-stack.mjs",
     "plugin/hooks/lib/zero-touch.mjs",
     "plugin/hooks/post-invocation.mjs",

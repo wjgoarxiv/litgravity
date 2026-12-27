@@ -2,11 +2,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, sessionPath, stateRoot, workspaceOf, workspacesOf } from './common.mjs';
 import { NETWORK_READ_WHY, changedTargets, charterCheck, classify, isOutward, isOwnHelper, isPlainRead, lex, parkedTargets, runsUnasked, stepContext, validTargets } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
 import { withFileLock } from './file-lock.mjs';
+import { approvedShell, endTree, markedEnv } from './windows-tree.mjs';
 import { maskSecrets } from './redact.mjs';
 import { RULE } from './denylist.mjs';
 import { keepNamed, namedFiles, readsNamedFiles } from './named-reads.mjs';
@@ -171,13 +172,10 @@ export function runCheck(cwd, check) {
   const [cmd, ...args] = checkStart(check);
   const ms = checkBudgetMs();
   if (ms <= 0) return { ok: false, timedOut: true, text: `\`${check}\` had no time left in this turn end, so the run is not proven done` };
-  // On POSIX the check runs in its own process group, killed whole at the cap, so `npm test` leaves no runner behind.
-  const grouped = process.platform !== 'win32';
-  const r = grouped
-    ? spawnSync(process.execPath, [GROUP_RUN, String(ms), cmd, ...args], { cwd, stdio: 'ignore', timeout: ms + 2_000, killSignal: 'SIGKILL' })
-    : spawnSync(cmd, args, { cwd, stdio: 'ignore', timeout: ms, shell: false, killSignal: 'SIGKILL' });
-  if (grouped && r.status === 127) return { ok: false, text: `\`${check}\` could not start` };
-  if (r.error?.code === 'ETIMEDOUT' || r.signal || (grouped && r.status === 124)) return { ok: false, timedOut: true, text: `\`${check}\` timed out after ${Math.round(ms / 1000)} s, so the run is not proven done` };
+  // The runner ends the check at the cap with everything it started, so `npm test` leaves no runner behind.
+  const r = spawnSync(process.execPath, [GROUP_RUN, String(ms), cmd, ...args], { cwd, stdio: 'ignore', windowsHide: true, timeout: ms + 2_000, killSignal: 'SIGKILL' });
+  if (r.status === 127) return { ok: false, text: `\`${check}\` could not start` };
+  if (r.error?.code === 'ETIMEDOUT' || r.signal || r.status === 124) return { ok: false, timedOut: true, text: `\`${check}\` timed out after ${Math.round(ms / 1000)} s, so the run is not proven done` };
   if (r.error) return { ok: false, text: `\`${check}\` could not start (${r.error.code ?? 'error'})` };
   return r.status === 0 ? { ok: true } : { ok: false, text: `\`${check}\` exited ${r.status}` };
 }
@@ -943,14 +941,6 @@ function runLocal(step, deadline) {
   return { status: 0, output };
 }
 
-/** The shell of an approved step, which was read as a POSIX command: on Windows Git's own `sh.exe`, else null. */
-export function approvedShell({ platform = process.platform, path = process.env.PATH ?? '', exists = existsSync } = {}) {
-  if (platform !== 'win32') return '/bin/sh';
-  const folders = path.split(';').filter((folder) => win32.isAbsolute(folder));
-  const near = (folder) => [win32.join(folder, 'sh.exe'), ...(exists(win32.join(folder, 'git.exe')) ? [win32.join(folder, '..', 'bin', 'sh.exe'), win32.join(folder, '..', 'usr', 'bin', 'sh.exe')] : [])];
-  return folders.flatMap(near).find((file) => exists(file)) ?? null;
-}
-
 // Runs one X step through a POSIX shell in its own process group; at the deadline the whole group is killed, so the later
 // parts of a killed command never run. A process that left the group can hold the output open, so the step is over
 // shortly after its shell ends or its time runs out, whatever still holds the pipes.
@@ -963,10 +953,11 @@ function runShell(step, deadline) {
     const left = deadline - Date.now();
     if (left <= 0) { done({ timedOut: true }); return; }
     let out = '';
-    const child = spawn(shell, ['-c', step.command], { cwd: step.cwd, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    // Windows has no process groups: while the shell runs, its children are found through it.
+    const env = windows ? markedEnv() : process.env;
+    const child = spawn(shell, ['-c', step.command], { cwd: step.cwd, env, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Windows has no process groups: a step is ended there only while its shell runs.
     const killAll = () => {
-      if (windows) { if (child.pid && child.exitCode === null) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' }); return; }
+      if (windows) { if (child.pid && child.exitCode === null) endTree(child.pid, env); return; }
       try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is already gone */ }
     };
     const keep = (b) => { out = (out + b.toString('utf8')).slice(-4000); };
