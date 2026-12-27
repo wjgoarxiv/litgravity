@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sandbox, workspace, runHook, basePayload, turn, injected, modelStep, PLUGIN } from './helpers.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
-import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed, checkStart } from '../plugin/hooks/lib/autopilot.mjs';
+import { snapshotDigest, checkCapMs, replayCapMs, codeSpan, parseAnswer, parseRows, parseCharter, goalNative, checkAllowed, checkStart, approvedShell } from '../plugin/hooks/lib/autopilot.mjs';
 import { compileCondition, proposeGoal, readGoalRecord } from '../plugin/hooks/lib/goal.mjs';
 import { laneFilePath } from '../plugin/hooks/lib/lanes.mjs';
 import { maskSecrets } from '../plugin/hooks/lib/redact.mjs';
@@ -1558,4 +1558,16 @@ test('on Windows the Done-when check starts npm, pnpm and yarn through cmd.exe',
   assert.deepEqual(checkStart('node ok.mjs', 'win32'), ['node', 'ok.mjs']);
   assert.deepEqual(checkStart('npm test %PATH%', 'win32'), ['npm', 'test', '%PATH%']);
   assert.deepEqual(checkStart('npm test', 'linux'), ['npm', 'test']);
+});
+
+test("on Windows an approved step runs in the sh of Git, never in cmd.exe or the Linux subsystem's bash", () => {
+  const has = (...files) => (file) => files.includes(file);
+  const path = 'C:\\Windows\\System32;C:\\Program Files\\Git\\cmd';
+  const windows = (exists, more = {}) => approvedShell({ platform: 'win32', path, exists, ...more });
+  assert.equal(windows(has('C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\bin\\sh.exe', 'C:\\Windows\\System32\\bash.exe')), 'C:\\Program Files\\Git\\bin\\sh.exe');
+  assert.equal(windows(has('D:\\msys\\sh.exe'), { path: 'D:\\msys' }), 'D:\\msys\\sh.exe');
+  // With no such shell nothing runs, and a folder named from the project's own place is not searched.
+  assert.equal(windows(has('C:\\Windows\\System32\\bash.exe', 'C:\\Windows\\System32\\cmd.exe')), null);
+  assert.equal(windows(() => true, { path: '.;tools' }), null);
+  assert.equal(approvedShell({ platform: 'linux' }), '/bin/sh');
 });

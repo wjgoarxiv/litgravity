@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, utimesSync, writeFileSync, closeSync, openSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { PLUGIN_ROOT, appendLedger, safeId, sessionFile, sessionPath, stateRoot, workspaceOf, workspacesOf } from './common.mjs';
 import { NETWORK_READ_WHY, changedTargets, charterCheck, classify, isOutward, isOwnHelper, isPlainRead, lex, parkedTargets, runsUnasked, stepContext, validTargets } from './steps.mjs';
 import { readLanes } from './lanes.mjs';
@@ -943,17 +943,32 @@ function runLocal(step, deadline) {
   return { status: 0, output };
 }
 
-// Runs one X step through /bin/sh in its own process group; at the deadline the whole group is killed, so the later
+/** The shell of an approved step, which was read as a POSIX command: on Windows Git's own `sh.exe`, else null. */
+export function approvedShell({ platform = process.platform, path = process.env.PATH ?? '', exists = existsSync } = {}) {
+  if (platform !== 'win32') return '/bin/sh';
+  const folders = path.split(';').filter((folder) => win32.isAbsolute(folder));
+  const near = (folder) => [win32.join(folder, 'sh.exe'), ...(exists(win32.join(folder, 'git.exe')) ? [win32.join(folder, '..', 'bin', 'sh.exe'), win32.join(folder, '..', 'usr', 'bin', 'sh.exe')] : [])];
+  return folders.flatMap(near).find((file) => exists(file)) ?? null;
+}
+
+// Runs one X step through a POSIX shell in its own process group; at the deadline the whole group is killed, so the later
 // parts of a killed command never run. A process that left the group can hold the output open, so the step is over
 // shortly after its shell ends or its time runs out, whatever still holds the pipes.
 const DRAIN_MS = 300;
 function runShell(step, deadline) {
   return new Promise((done) => {
-    if (process.platform === 'win32') { done({ status: 1, output: 'replay needs a POSIX shell' }); return; }
+    const windows = process.platform === 'win32';
+    const shell = approvedShell();
+    if (!shell) { done({ status: 127, output: 'replay needs a POSIX shell, on Windows the sh of Git for Windows' }); return; }
     const left = deadline - Date.now();
     if (left <= 0) { done({ timedOut: true }); return; }
     let out = '';
-    const child = spawn('/bin/sh', ['-c', step.command], { cwd: step.cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(shell, ['-c', step.command], { cwd: step.cwd, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Windows has no process groups: while the shell runs, its children are found through it.
+    const killAll = () => {
+      if (windows) { if (child.pid && child.exitCode === null) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' }); return; }
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is already gone */ }
+    };
     const keep = (b) => { out = (out + b.toString('utf8')).slice(-4000); };
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
@@ -961,9 +976,9 @@ function runShell(step, deadline) {
     let drain;
     const finish = (result) => { clearTimeout(timer); clearTimeout(drain); child.stdout?.destroy(); child.stderr?.destroy(); done(result); };
     const ended = (code) => finish(killed ? { timedOut: true, output: out } : { status: code ?? 1, output: out });
-    const timer = setTimeout(() => { killed = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } drain ??= setTimeout(ended, DRAIN_MS); }, left);
+    const timer = setTimeout(() => { killed = true; killAll(); drain ??= setTimeout(ended, DRAIN_MS); }, left);
     child.on('error', (e) => finish({ status: 1, output: String(e.message) }));
-    child.on('exit', (code) => { clearTimeout(timer); try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ } drain ??= setTimeout(ended, DRAIN_MS, code); });
+    child.on('exit', (code) => { clearTimeout(timer); killAll(); drain ??= setTimeout(ended, DRAIN_MS, code); });
     child.on('close', ended);
   });
 }
