@@ -208,7 +208,8 @@ const readLedger = (path) => {
   const info = lstatSync(path, { throwIfNoEntry: false });
   if (!info) return "";
   if (info.isSymbolicLink() || !info.isFile()) throw new KnowledgeError("knowledge ledger is not a regular file", 65);
-  if (info.nlink !== 1) throw new KnowledgeError("knowledge ledger has an unsafe link count", 65);
+  // 0 links: a save has just swapped the file, and the open below gets the new one.
+  if (info.nlink > 1) throw new KnowledgeError("knowledge ledger has an unsafe link count", 65);
   if (info.size > MAX_LEDGER_BYTES) throw new KnowledgeError(`knowledge ledger exceeds ${MAX_LEDGER_BYTES} bytes`, 65);
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {

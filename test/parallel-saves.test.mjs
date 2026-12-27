@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '..', 'plugin', 'skills');
 const WIKI = join(SKILLS, 'wikify', 'scripts', 'wikify-knowledge.mjs');
@@ -35,6 +35,22 @@ test('savers that write the first notes of a project together all succeed', asyn
       assert.deepEqual(notes(base), FOUR.map((n) => `note ${n}`));
     });
   }
+});
+
+// Right after a save swapped the file, the system can still answer for the old one: a file with 0 links.
+test('a search that meets a save reads the notes; a second link is still refused', async () => {
+  await inFolder(async (dir) => {
+    const base = join(dir, '.litgravity');
+    assert.equal((await run(dir, WIKI, 'capture', '--event-json', note('findable'), '--base', base)).status, 0);
+    const search = (links) => {
+      const preload = join(dir, `links-${links}.mjs`);
+      writeFileSync(preload, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+const real = fs.lstatSync; fs.lstatSync = (path, ...rest) => { const info = real(path, ...rest); if (String(path).endsWith('claims.jsonl')) info.nlink = ${links}; return info; }; syncBuiltinESMExports();`);
+      return spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, WIKI, 'list', '--base', base], { cwd: dir, encoding: 'utf8' });
+    };
+    assert.match(search(0).stdout, /findable/u);
+    assert.match(search(2).stderr, /unsafe link count/u);
+  });
 });
 
 test('evidence and questions added to one goal record together are all kept', async () => {
