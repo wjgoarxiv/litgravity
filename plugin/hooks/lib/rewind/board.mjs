@@ -139,6 +139,10 @@ export const buildBoard = (data) => {
   }
   const working = (data.lanes?.count ?? 0) - (data.lanes?.waiting ?? 0);
   if (working > 0) reminders.push({ kind: 'lanes', n: working });
+  // A conversation that waits for another reason (a paused workflow) is already listed above.
+  for (const s of data.sessions ?? []) {
+    if (!s.self && s.unansweredDays && s.status !== 'waiting-on-user') reminders.push({ kind: 'unanswered', where: bare(placeOf(s)), days: s.unansweredDays, question: lastQuestion(s.result, bare) });
+  }
   for (const p of data.roadmap?.stale ?? []) if (p.days >= STALE_DAYS) reminders.push({ kind: 'stale', days: p.days, title: clipToWidth(bare(p.title), 50) });
   const handoff = (data.handoffs ?? []).find((h) => h.local && h.next);
   if (handoff && step.step !== 'handoff') reminders.push({ kind: 'handoff', file: bare(handoff.file), next: clipToWidth(bare(handoff.next), 60) });
@@ -201,6 +205,7 @@ const WORDS = {
       uncommitted: (r) => `💾 커밋 안 된 변경 ${r.n}개 (${r.tree}) → 확인하고 커밋하거나 되돌리기`,
       unpushed: (r) => `📤 푸시 안 된 커밋 ${r.n}개 (${r.tree}) → 확인하고 푸시할지 정하기`,
       lanes: (r) => `🏃 아직 일하는 레인 ${r.n}개 → 끝날 때까지 \`go\` 치지 않기`,
+      unanswered: (r) => `🕰️ ${r.where} 대화에 ${r.days}일 전 남은 질문${r.question ? `: “${r.question}”` : ''} → 아직 필요하면 그 대화를 열고 답하기`,
       stale: (r) => `🕰️ ${r.days}일째 멈춘 계획: ${r.title} → 이어 할지, 접을지 정하기`,
       handoff: (r) => `📝 ${r.file}의 다음 할 일: ${r.next} → 이어 하려면 이 일을 요청하기`,
     },
@@ -248,6 +253,7 @@ const WORDS = {
       uncommitted: (r) => `💾 ${r.n} uncommitted ${r.n === 1 ? 'change' : 'changes'} (${r.tree}) → review, then commit or revert`,
       unpushed: (r) => `📤 ${r.n} unpushed ${r.n === 1 ? 'commit' : 'commits'} (${r.tree}) → review and decide whether to push`,
       lanes: (r) => `🏃 ${lanesEn(r.n)} still working → do not type \`go\` until they finish`,
+      unanswered: (r) => `🕰️ The ${r.where} conversation asked ${r.days} ${r.days === 1 ? 'day' : 'days'} ago${r.question ? `: “${r.question}”` : ''} → open it and answer if it still matters`,
       stale: (r) => `🕰️ Plan untouched for ${r.days} days: ${r.title} → decide: resume it or drop it`,
       handoff: (r) => `📝 Next in ${r.file}: ${r.next} → ask for it to pick it up`,
     },

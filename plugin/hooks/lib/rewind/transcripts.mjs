@@ -10,6 +10,7 @@ export const HEAD_BYTES = 64 * 1024;
 export const TAIL_BYTES = 256 * 1024;
 export const TOTAL_BUDGET_BYTES = 8 * 1024 * 1024;
 const ACTIVE_MS = 15 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const makeBudget = (limit = TOTAL_BUDGET_BYTES) => ({ limit, used: 0, exhausted: false });
 
@@ -115,6 +116,8 @@ const actionTarget = (args) => {
   return typeof type === 'string' && type ? type : null;
 };
 const WAITING_TEXT = /[?？]\s*$|`?lit approve`?|`?lit deny`?|승인해\s*주|확인해\s*주|괜찮을까요|할까요/iu;
+// A parked start-work step leaves only this trace in a transcript: the typed answer it asks for.
+const PARKED_TEXT = /lit (?:approve|deny)/iu;
 const APPROVAL_TEXT = /`?lit approve`?|`?lit deny`?|승인해\s*주/iu;
 const BLOCKED_TEXT = /^\s*BLOCKED\b/mu;
 const WAITING_USER_TEXT = /^\s*WAITING-ON-USER\s*:/mu;
@@ -139,6 +142,17 @@ export const waitingReason = (lines) => {
   if (BLOCKED_TEXT.test(text)) return 'BLOCKED';
   if (APPROVAL_TEXT.test(tail)) return 'approve';
   return WAITING_TEXT.test(tail) ? 'asked' : null;
+};
+
+// The question a turn closes with: the last one in its last 400 characters, without Markdown emphasis.
+const closingQuestion = (text) => {
+  let passed = 0;
+  for (const part of text.replace(/\*\*|__|`/gu, '').split(/(?<=[.!?？。])\s+|\n+/u).reverse()) {
+    if (/[?？]\s*$/u.test(part)) return part.replace(/^[\s>#*-]+/u, '');
+    passed += part.length;
+    if (passed > 400) return null;
+  }
+  return null;
 };
 
 // One session's record from its agy transcript lines.
@@ -190,8 +204,14 @@ export const sessionRecord = (lines, { redact = (t) => t, now = Date.now(), cwd:
   };
   const changed = [...new Set(files.reverse())].slice(0, 5).map((p) => redact(relativeFile(p)));
   const asked = [...new Set([prompts[0], prompts.at(-1)].filter(Boolean))].slice(0, 2).map((t) => clip(redact(t), 160));
-  const waiting = lastEntry?.role === 'assistant' && WAITING_TEXT.test(lastEntry.text.slice(-400));
-  // A question on record wins; then a finished plan; then the hooks' liveness record (`alive`, `idle`); the
+  const tail = lastEntry?.role === 'assistant' ? lastEntry.text.slice(-400) : '';
+  const asking = WAITING_TEXT.test(tail);
+  // A question nobody answered for a day keeps its age but no longer holds the conversation as waiting: it has often
+  // been settled elsewhere since. A parked start-work step waits at any age.
+  const quietDays = last === null || PARKED_TEXT.test(tail) ? 0 : Math.floor((now - last) / DAY_MS);
+  const waiting = asking && quietDays < 1;
+  const said = result ? redact(result) : '';
+  // A fresh question on record wins; then a finished plan; then the hooks' liveness record (`alive`, `idle`); the
   // transcript's own clock decides only when neither says more.
   const clock = last === null ? 'unknown' : now - last < ACTIVE_MS ? 'active' : 'ended';
   const status = waiting ? 'waiting-on-user' : finished ? 'done' : live === 'alive' ? 'active' : live === 'idle' ? 'idle' : clock;
@@ -209,8 +229,9 @@ export const sessionRecord = (lines, { redact = (t) => t, now = Date.now(), cwd:
     asked: asked.length ? asked : ['unknown'],
     done: { tools, files: changed, commits: [] },
     lastAction: lastAction ? { tool: clip(redact(lastAction.tool), 40), ...(lastAction.target ? { target: clip(redact(lastAction.target), 60) } : {}) } : null,
-    result: result ? clip(redact(result), 240) : 'unknown',
+    // An asking conversation's last words are its question, which a long answer holds at its end.
+    result: said ? clip(asking ? closingQuestion(said) ?? said.slice(-240) : said, 240) : 'unknown',
     status,
-    ...(waiting ? { waitingReason: 'asked the user' } : {}),
+    ...(waiting ? { waitingReason: 'asked the user' } : asking ? { unansweredDays: quietDays } : {}),
   };
 };

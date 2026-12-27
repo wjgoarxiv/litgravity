@@ -11,6 +11,8 @@ The collector assigns every session exactly one status. The brief renders it in 
 | `ended` | Quiet for longer than 15 minutes, or a liveness record past its limit (10 minutes alive, 2 hours idle) | ended | 끝남 | not counted |
 | `unknown` | The transcript held no timestamp | unknown | 모름 | not counted |
 
+After 24 hours without an answer a question no longer makes its session `waiting-on-user`. The session takes its ordinary status and carries `unansweredDays`; the card names the question and its age under `Next waiting`, the board in a 🕰️ reminder. It is never the thing to do now and never a lane at work. A paused workflow frame waits at any age, and so does a session whose last words ask for `lit approve` or `lit deny` (a parked start-work step).
+
 The board never prints these codes. It maps everything into four buckets:
 
 | Bucket | English | Korean | Holds |

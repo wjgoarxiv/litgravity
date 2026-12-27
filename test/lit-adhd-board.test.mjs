@@ -10,6 +10,7 @@ import { sandbox, workspace, turn, injected, mkdirp } from './helpers.mjs';
 import { detectRoute } from '../plugin/hooks/lib/routes.mjs';
 import { collectRewind, renderRewind, runRewindCli } from '../plugin/hooks/lib/rewind/collect.mjs';
 import { barText, buildBoard, renderBoard } from '../plugin/hooks/lib/rewind/board.mjs';
+import { renderVerdict } from '../plugin/hooks/lib/rewind/verdict.mjs';
 import { transcriptPathOf } from '../plugin/hooks/lib/rewind/transcripts.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
 
@@ -210,4 +211,73 @@ test('board: the JSON carries the structured board and the ready text', () => {
   const data = JSON.parse(out);
   assert.ok(data.board && data.board.counts && Array.isArray(data.board.reminders));
   assert.ok(data.boardText.startsWith('## 🎯 지금 할 일\n'));
+});
+
+// A conversation left on a question, seen from a fresh one of the same workspace.
+const LONG = `Everything is saved. ${'The checks passed and the notes are up to date. '.repeat(12)}\n\n**이제 배포할까요?** 그래야 사람들이 받을 수 있어요.`;
+const askedAgo = (content, hoursAgo, { paused = false } = {}) => {
+  const { env } = sandbox();
+  const ws = workspace();
+  const at = new Date(Date.now() - hoursAgo * 3_600_000 - 60_000).toISOString();
+  const transcript = transcriptPathOf(join(env.HOME, '.gemini', 'antigravity-cli'), WAITING_ID);
+  mkdirSync(dirname(transcript), { recursive: true });
+  writeFileSync(transcript, [
+    { step_index: 0, type: 'USER_INPUT', created_at: at, content: '<USER_REQUEST>\nlit loop tidy the release notes\n</USER_REQUEST>' },
+    { step_index: 1, type: 'PLANNER_RESPONSE', created_at: at, content },
+  ].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const state = sessionPath(ws.dir, WAITING_ID, env);
+  mkdirSync(dirname(state), { recursive: true });
+  writeFileSync(state, JSON.stringify({ route: 'lit-loop' }));
+  if (paused) writeFileSync(state.replace(/\.json$/, '.stack.json'), JSON.stringify({ sessionId: WAITING_ID, frames: [{ skill: 'lit-loop', role: 'spine', status: 'paused', stage: 'build', at }] }));
+  const data = collectRewind({ cwd: ws.dir, sessionId: 'conv-test-0001', env, record: false, exec: () => { throw new Error('no git'); } });
+  return { data, session: data.sessions[0], card: (lang) => renderVerdict(data, { lang }) };
+};
+
+test('question: the card shows the one at the end of a long answer, with secrets masked', () => {
+  const { session, card } = askedAgo(LONG, 1);
+  assert.equal(session.result, '이제 배포할까요?');
+  assert.match(card('ko').text, /^지금 할 일: \S+ 에서 질문에 답하기: 이제 배포할까요\? #/m);
+  assert.match(card('en').text, /^Do now: in \S+: answer: 이제 배포할까요\? #/m);
+  const masked = askedAgo(`${'Done. '.repeat(80)}Use API_TOKEN=abc123def456ghi789 for it?`, 1).session.result;
+  assert.match(masked, /^Use .*for it\?$/);
+  assert.doesNotMatch(masked, /abc123def456ghi789/);
+});
+
+test('question: under 24 hours it is still the thing to do now (control)', () => {
+  const { data, session, card } = askedAgo('Shall I tag it?', 23);
+  assert.equal(session.status, 'waiting-on-user');
+  assert.equal(session.unansweredDays, undefined);
+  assert.equal(card('en').verdict.rule, 'answer-session');
+  assert.equal(data.lanes.waiting, 1);
+});
+
+test('question: from 24 hours on it is listed with its age, and is no action, no waiting conversation and no lane', () => {
+  assert.equal(askedAgo(LONG, 24).session.unansweredDays, 1);
+  const { data, session, card } = askedAgo(LONG, 48);
+  assert.equal(session.status, 'ended');
+  assert.equal(session.waitingReason, undefined);
+  assert.equal(session.unansweredDays, 2);
+  assert.equal(data.summary.waitingOnUser, 0);
+  assert.equal(data.lanes.count, 0);
+  assert.equal(data.board.counts.waiting, 0);
+  const { text, verdict } = card('en');
+  assert.notEqual(verdict.rule, 'answer-session');
+  assert.equal(verdict.waiting, 0);
+  assert.match(text, /^Next waiting: left unanswered in \S+ 2 day\(s\) ago: 이제 배포할까요\?$/m);
+  assert.match(card('ko').text, /^다음 대기: \S+에 2일 전 남은 질문: 이제 배포할까요\?$/m);
+  assert.match(renderBoard(data, { lang: 'en' }), /^- 🕰️ The \S+ conversation asked 2 days ago: “이제 배포할까요\?” → /m);
+  assert.match(renderBoard(data, { lang: 'ko' }), /^- 🕰️ \S+ 대화에 2일 전 남은 질문: “이제 배포할까요\?” → /m);
+  const stale = renderVerdict({ ...data, roadmap: { ...data.roadmap, stale: [{ plan: 'plans/old.md', days: 9 }] } }, { lang: 'en' }).text;
+  assert.match(stale, /^Next waiting: left unanswered in .* · old untouched for 9 days/m, 'before the stale plans');
+});
+
+test('question: a paused workflow and a parked start-work step wait at any age', () => {
+  const paused = askedAgo(LONG, 72, { paused: true });
+  assert.equal(paused.session.status, 'waiting-on-user');
+  assert.equal(paused.session.waitingReason, 'paused workflow');
+  assert.equal(paused.data.lanes.waiting, 1);
+  assert.deepEqual(paused.data.board.reminders.map((r) => r.kind), ['paused'], 'listed once');
+  const parked = askedAgo('Answer with one of:\n  `lit approve`   runs the 1 [B] step above\n  `lit deny`   drops every parked step', 72);
+  assert.equal(parked.session.status, 'waiting-on-user');
+  assert.equal(parked.card('en').verdict.rule, 'answer-session');
 });

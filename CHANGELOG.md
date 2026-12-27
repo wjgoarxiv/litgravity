@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `lit now` in a new conversation no longer names a question from days ago as the one thing to do. After a day without an answer the question moves to the "next waiting" line with its age, and its conversation no longer counts as another one at work. A paused workflow, or a step that waits for `lit approve`, still waits however old it is.
+- The `lit now` card shows the question itself when it stands at the end of a long answer. Before, it often said only "answer its question".
+
 ## 1.1.20 — 2026-12-27
 
 - On Windows, when the check that ends a run or a step you approved takes too long, everything it started now stops with it, also behind `npm test` or a `bash` script. Before, some of it could go on in the background.
