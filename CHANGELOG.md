@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.20 — 2026-12-27
 
 - On Windows, when the check that ends a run or a step you approved takes too long, everything it started now stops with it, also behind `npm test` or a `bash` script. Before, some of it could go on in the background.
 - Searching the task wiki no longer fails, very rarely, with "unsafe link count" when another session saves a note at that same moment.
