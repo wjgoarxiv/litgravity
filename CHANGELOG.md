@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `lit now` now sees a question the assistant closed with when it is set in bold or italics (`**Shall I push it?**`). Before, that conversation did not count as waiting for you.
+
 ## 1.1.21 — 2026-12-28
 
 - `lit now` in a new conversation no longer names a question from days ago as the one thing to do. After a day without an answer the question moves to the "next waiting" line with its age, and its conversation no longer counts as another one at work. A paused workflow, or a step that waits for `lit approve`, still waits however old it is.

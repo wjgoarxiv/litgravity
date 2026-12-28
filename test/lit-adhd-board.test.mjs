@@ -243,6 +243,15 @@ test('question: the card shows the one at the end of a long answer, with secrets
   assert.doesNotMatch(masked, /abc123def456ghi789/);
 });
 
+test('question: one set in bold or italics waits like a plain one, and is shown without the marks', () => {
+  for (const mark of ['**', '*', '__']) {
+    const { session, card } = askedAgo(`All saved.\n\n${mark}Shall I tag it?${mark}`, 1);
+    assert.equal(session.status, 'waiting-on-user', mark);
+    assert.equal(session.result, 'Shall I tag it?');
+    assert.equal(card('en').verdict.rule, 'answer-session');
+  }
+});
+
 test('question: under 24 hours it is still the thing to do now (control)', () => {
   const { data, session, card } = askedAgo('Shall I tag it?', 23);
   assert.equal(session.status, 'waiting-on-user');

@@ -115,7 +115,7 @@ const actionTarget = (args) => {
   const type = argValue(args?.TypeName);
   return typeof type === 'string' && type ? type : null;
 };
-const WAITING_TEXT = /[?？]\s*$|`?lit approve`?|`?lit deny`?|승인해\s*주|확인해\s*주|괜찮을까요|할까요/iu;
+const WAITING_TEXT = /[?？][\s*_]*$|`?lit approve`?|`?lit deny`?|승인해\s*주|확인해\s*주|괜찮을까요|할까요/iu;
 // A parked start-work step leaves only this trace in a transcript: the typed answer it asks for.
 const PARKED_TEXT = /lit (?:approve|deny)/iu;
 const APPROVAL_TEXT = /`?lit approve`?|`?lit deny`?|승인해\s*주/iu;
@@ -148,7 +148,7 @@ export const waitingReason = (lines) => {
 const closingQuestion = (text) => {
   let passed = 0;
   for (const part of text.replace(/\*\*|__|`/gu, '').split(/(?<=[.!?？。])\s+|\n+/u).reverse()) {
-    if (/[?？]\s*$/u.test(part)) return part.replace(/^[\s>#*-]+/u, '');
+    if (/[?？][\s*_]*$/u.test(part)) return part.replace(/^[\s>#*_-]+|[\s*_]+$/gu, '');
     passed += part.length;
     if (passed > 400) return null;
   }
