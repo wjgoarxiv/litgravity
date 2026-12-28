@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.22 — 2026-12-28
 
 - `lit now` now sees a question the assistant closed with when it is set in bold or italics (`**Shall I push it?**`). Before, that conversation did not count as waiting for you.
 
