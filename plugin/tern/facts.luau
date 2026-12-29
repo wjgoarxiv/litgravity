@@ -3,7 +3,7 @@
 local tern = require("tern")
 
 local QUIET_S = 10 * 60 -- a helper without a word this long is shown as waiting
-local STILL_S = 30 * 60 -- agy tells no hook that a turn was broken off; after this long without news no tool is named
+local STILL_S = 30 * 60 -- agy tells no hook that a turn was broken off; after this long without news the card holds still
 local MOST = 3 -- helper rows; the others become "+N more"
 
 local LOOKS = { work = true, idle = true, turn = true, done = true, paused = true, review = true, rewind = true }
@@ -91,14 +91,18 @@ local function view(from: { [string]: any }, input: { [string]: any }, now: numb
 	local out = table.clone(from)
 	out.at, out.since = nil, nil
 	-- Only the name: the clock beside it is text, and a picture that ticks would be read again every second.
-	out.tool = if from.tool and now - from.at / 1000 <= STILL_S then from.tool.name else nil
+	local still = now - from.at / 1000 > STILL_S
+	out.tool = if from.tool and not still then from.tool.name else nil
+	if still then
+		out.motion = "off"
+	end
 	-- The route's own clock runs with the turn; at rest it stands for nothing.
 	out.age = if out.tool and from.since then minutes(from.since, now) else nil
 	out.helpers = {}
 	for k = 1, math.min(#from.helpers, MOST) do
 		local one = table.clone(from.helpers[k])
 		if one.state == "running" and one.at then
-			one.time = minutes(one.at, now)
+			one.time = if still then nil else minutes(one.at, now)
 			if now - one.at > QUIET_S then
 				one.state = "waiting"
 			end

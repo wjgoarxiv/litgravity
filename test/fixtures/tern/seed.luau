@@ -8,7 +8,7 @@ for _, name in tern.fs.list(seeds) do
 		title = "Seed " .. tern.plugin.id .. " " .. id,
 		run = function(cx)
 			local body = tern.fs.read(seeds .. name)
-			tern.fs.write(panes.file(cx.session:focused()), (body:gsub('"at":%d+', string.format('"at":%d', os.time() * 1000 - (if id == "old" then 25 * 3600 * 1000 else 0)), 1)))
+			tern.fs.write(panes.file(cx.session:focused()), (body:gsub('"at":%d+', string.format('"at":%d', os.time() * 1000 - (if id == "old" then 25 * 3600 * 1000 elseif id == "quiet" then 31 * 60 * 1000 else 0)), 1)))
 		end,
 	})
 end

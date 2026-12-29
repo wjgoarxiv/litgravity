@@ -55,6 +55,7 @@ function hookFiles() {
   out.broken = '{ not json';
   out.odd = JSON.stringify({ ...JSON.parse(out.work), done: 'two', stages: 'none', next: { a: 1 }, tool: 5, helpers: [1, { name: 2 }], skills: { a: 1 }, foot: 1, git: [], look: 'pink' });
   out.old = out.work;
+  out.quiet = out.helpers;
   return out;
 }
 
@@ -72,7 +73,7 @@ test('each chat has its own card and status line, and one without a good file st
   mkdirSync(scenes);
   const files = hookFiles();
   for (const [name, body] of Object.entries(files)) writeFileSync(join(state, 'seeds', `${name}.json`), body);
-  const states = Object.keys(files).map((name) => `palette "Seed litgravity ${name}"\nkey Enter\nwait 2500\nshot ${name}\n`).join('');
+  const states = Object.keys(files).map((name) => `palette "Seed litgravity ${name}"\nkey Enter\nwait 2500\nshot ${name}\n${['work', 'quiet'].includes(name) ? `wait 1300\nshot ${name}-later\n` : ''}`).join('');
   for (const name of ['card.txt', 'column.txt']) {
     writeFileSync(join(scenes, name), readFileSync(join(FIXTURES, name), 'utf8').replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh'))
       .replace('STATES\n', `${states}palette "Seed litgravity helpers"\nkey Enter\nwait 2500\n`));
@@ -92,6 +93,9 @@ test('each chat has its own card and status line, and one without a good file st
     for (const name of ['broken', 'old']) assert.deepEqual(inputs(`${name}${theme}`), [bare], `${name}${theme}: nothing drawn`);
     assert.deepEqual(inputs(`idle${theme}`), [drawn(5, 1)], `idle${theme}`);
     for (const name of ['work', 'turn', 'done', 'paused', 'review', 'odd']) assert.deepEqual(inputs(`${name}${theme}`), [drawn(5, 2)], `${name}${theme}`);
+    const moves = (name) => !readFileSync(join(out, 'card', `${name}${theme}.png`)).equals(readFileSync(join(out, 'card', `${name}-later${theme}.png`)));
+    assert.deepEqual([moves('work'), moves('quiet')], [true, false], 'the card moves while agy works, and holds still after half an hour without news');
+    assert.deepEqual(inputs(`quiet${theme}`), [drawn(8, 2)], 'its facts stay');
     assert.deepEqual(inputs(`helpers${theme}`), [drawn(8, 2)], 'three helper rows, the rest is counted');
     assert.deepEqual(inputs(`second${theme}`), [drawn(8, 2), bare], 'a chat without a file has no card, and the other keeps its own');
     const two = [drawn(8, 2), drawn(5, 2)];
