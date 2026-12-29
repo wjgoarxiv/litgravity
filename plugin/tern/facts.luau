@@ -1,6 +1,7 @@
 -- A pane file's text as the facts card.luau draws. Each field is checked: a wrong type would break the drawing, where no one
 -- could say why. A fact the file does not have is not drawn.
 local tern = require("tern")
+local mark = require("./mark")
 
 local QUIET_S = 10 * 60 -- a helper without a word this long is shown as waiting
 local STILL_S = 30 * 60 -- agy tells no hook that a turn was broken off; after this long without news the card holds still
@@ -54,11 +55,13 @@ local function read(raw: string): { [string]: any }?
 		next = text(file.next),
 		waiting = text(file.waiting),
 		note = text(file.note),
-		since = number(file.since),
 		club = file.club == true,
 		last = text(file.last),
 		motion = text(file.motion),
 	})
+	if type(file.lit) == "table" and number(file.lit.at) then
+		out.lit = { name = text(file.lit.name), at = file.lit.at }
+	end
 	local stages, skills = each(file.stages, named), each(file.skills, text)
 	out.lanes = each(file.lanes, text)
 	out.stages = if #stages > 0 then stages else nil
@@ -85,19 +88,48 @@ local function minutes(at: number, now: number): string?
 	return if all >= 60 then string.format("%dh%dm", all // 60, all % 60) elseif all > 0 then string.format("%dm", all) else nil
 end
 
+local DAY = { Sun = 0, Mon = 1, Tue = 2, Wed = 3, Thu = 4, Fri = 5, Sat = 6 }
+
+--- When a limit starts anew, in seconds, from what Tern says over it: `Resets at Sat 22:00`, in the time of this computer.
+local function anew(says: string, now: number): number?
+	local hour, minute, half = string.match(says, "(%d%d?):(%d%d)%s*([AaPp]?)")
+	if not hour then return nil end
+	local at = (tonumber(hour) :: number) * 60 + (tonumber(minute) :: number)
+	if string.match(says, "%d%s*[AaPp]%.?[Mm]") then
+		at = at % 720 + (if string.lower(half) == "p" then 720 else 0)
+	end
+	local here = os.date("*t", now)
+	local passed, round = here.hour * 60 + here.min, 1440
+	for name, day in DAY do
+		if string.find(says, "%f[%a]" .. name .. "%f[%A]") then
+			at, passed, round = at + day * 1440, passed + (here.wday - 1) * 1440, 7 * 1440
+		end
+	end
+	local wait = (at - passed) % round
+	return now - here.sec + (if wait == 0 then round else wait) * 60
+end
+
+-- The time that is left: `3d6h`, `2h5m` or `45m`, in steps of so many minutes.
+local function rest(at: number?, now: number, step: number): string?
+	if not at or at <= now then return nil end
+	local all = math.ceil((at - now) // 60 / step) * step
+	if all < 60 then return all .. "m" end
+	return if all < 1440 then string.format("%dh%dm", all // 60, all % 60) else string.format("%dd%dh", all // 1440, all % 1440 // 60)
+end
+
 --- What stands in the pictures at this moment. They are drawn again when it changes, so its times are in minutes.
 --- `input` is what the chat's own input shows: context, model and limits, each only if it is there.
-local function view(from: { [string]: any }, input: { [string]: any }, now: number): { [string]: any }
+--- `step` is the number of minutes by which the time until a limit starts anew goes down.
+local function view(from: { [string]: any }, input: { [string]: any }, now: number, step: number?): { [string]: any }
 	local out = table.clone(from)
-	out.at, out.since = nil, nil
+	out.at, out.lit = nil, nil
+	out.began = if from.lit and now - from.lit.at < mark.SECONDS then from.lit.name else nil -- the workflow a prompt just started
 	-- Only the name: the clock beside it is text, and a picture that ticks would be read again every second.
 	local still = now - from.at / 1000 > STILL_S
 	out.tool = if from.tool and not still then from.tool.name else nil
 	if still then
 		out.motion = "off"
 	end
-	-- The route's own clock runs with the turn; at rest it stands for nothing.
-	out.age = if out.tool and from.since then minutes(from.since, now) else nil
 	out.helpers = {}
 	for k = 1, math.min(#from.helpers, MOST) do
 		local one = table.clone(from.helpers[k])
@@ -113,7 +145,13 @@ local function view(from: { [string]: any }, input: { [string]: any }, now: numb
 	out.more = math.max(0, #from.helpers - MOST)
 	out.model = from.model or input.model
 	out.percent, out.size, out.five, out.week = input.percent, input.size, input.five, input.week
+	out.five_rest, out.week_rest = rest(input.five_anew, now, step or 1), rest(input.week_anew, now, step or 1)
 	return out
 end
 
-return { read = read, view = view }
+--- What a chat without a prompt yet shows: agy may run its first hook only with the first prompt.
+local function blank(now: number, release: string?): { [string]: any }
+	return { at = now * 1000, look = "idle", state = "READY", title = "ready", note = "no skill yet · type `lit <task>` to start one", club = false, lanes = {}, helpers = {}, release = release }
+end
+
+return { read = read, blank = blank, view = view, anew = anew }

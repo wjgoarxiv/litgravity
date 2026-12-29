@@ -1,0 +1,8 @@
+schema = 1
+id = "litgravity-phone"
+name = "LitGravity on a phone"
+version = "2.0.0"
+description = "Shows the LIT cards of this computer's agy chats on a phone connected to it."
+icon = "sparkle"
+host = "host.luau"
+styles = ["phone.css"]

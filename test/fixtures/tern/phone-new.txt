@@ -1,0 +1,9 @@
+# A phone with nothing but the sheet that was written while a chat was new.
+remote loopback me@devbox
+phone on
+size 402 874
+ready
+agent-command "FAKE_CHAT Antigravity"
+block agent
+wait 4000
+shot new

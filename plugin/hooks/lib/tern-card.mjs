@@ -71,7 +71,7 @@ export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
     motion: motionOf(env),
   };
   if (!known) {
-    return { look: 'idle', state: live ? 'WORKING' : 'READY', title: 'ready', note: 'no lit route yet · type `lit <task>` to start one', ...common };
+    return { look: 'idle', state: live ? 'WORKING' : 'READY', title: 'ready', note: 'no skill yet · type `lit <task>` to start one', ...common };
   }
   const route = { state, dir, id };
   const plan = known === 'start-work' ? planOf(route, namedPlanOf(route) ?? undefined) : null;
@@ -102,6 +102,8 @@ export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
     state: word,
     title: plan ? tame(basename(plan.file, '.md')) : shownRoute(known),
     since: since === null ? null : Math.floor(since / 1000),
+    // For the LIT picture, which shows for a moment what a prompt started.
+    lit: since === null ? null : { name: shownRoute(known), at: Math.floor(since / 1000) },
     stages,
     done: tally?.done ?? null,
     total: tally?.total ?? null,

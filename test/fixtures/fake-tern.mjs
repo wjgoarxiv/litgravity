@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Stands in for `tern` in the LIT card tests: the plugin folder verbs the installer calls, on FAKE_TERN_DIR. Every call
-// is logged to FAKE_TERN_LOG; FAKE_TERN_FAIL=<verb> makes that verb fail as Tern does (a message, exit 1).
+// is logged to FAKE_TERN_LOG; FAKE_TERN_FAIL=<verb>, or `install <id>`, makes that fail as Tern does (a message, exit 1).
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -13,6 +13,7 @@ if (process.env.FAKE_TERN_FAIL === verb) stop(`${verb} failed on purpose`);
 if (verb === 'dir') process.stdout.write(`${JSON.stringify({ dir })}\n`);
 else if (verb === 'install') {
   const id = /^id = "([^"]+)"/m.exec(readFileSync(join(args[0], 'plugin.toml'), 'utf8'))[1];
+  if (process.env.FAKE_TERN_FAIL === `install ${id}`) stop('install failed on purpose');
   const to = join(dir, id);
   if (existsSync(join(dir, `${id}.path`))) stop(`${id} is linked`);
   if (existsSync(to) && !args.includes('--force')) stop(`${id} is already installed`);

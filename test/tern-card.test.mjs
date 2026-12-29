@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
@@ -52,6 +52,8 @@ function hookFiles() {
     say('lit start plans/signup-page.md');
     for (const TypeName of ['lit-executor', 'qa-runner', 'lit-verifier', 'lit-reviewer']) hook('pre-tool-use', { toolCall: { name: 'invoke_subagent', args: { TypeName } } });
   });
+  // Their prompts were a while ago, so the picture a `lit` prompt shows is gone.
+  for (const [name, body] of Object.entries(out)) out[name] = body.replace(/("lit":\{"name":"[^"]+","at":)\d+/, (_, lit) => `${lit}60`);
   out.broken = '{ not json';
   out.odd = JSON.stringify({ ...JSON.parse(out.work), done: 'two', stages: 'none', next: { a: 1 }, tool: 5, helpers: [1, { name: 2 }], skills: { a: 1 }, foot: 1, git: [], look: 'pink' });
   out.old = out.work;
@@ -79,8 +81,11 @@ test('each chat has its own card and status line, and one without a good file st
       .replace('STATES\n', `${states}palette "Seed litgravity helpers"\nkey Enter\nwait 2500\n`));
   }
   const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
-  const r = spawnSync(TERN, ['plugin', 'test', plugin, scenes, '--out', out], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const show = (dir, from) => {
+    const r = spawnSync(TERN, ['plugin', 'test', dir, from, '--out', out], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  };
+  show(plugin, scenes);
 
   // How high the input's part of each chat stands, from left to right and top to bottom.
   const inputs = (name, scene = 'card') => JSON.parse(readFileSync(join(out, scene, `${name}.layout.json`), 'utf8')).elements
@@ -91,18 +96,85 @@ test('each chat has its own card and status line, and one without a good file st
     // The rows of the card and of the status line with the gaps around them, less the room Tern left above.
     const drawn = (rows, below) => bare + (rows + below) * ROW + GAPS;
     for (const name of ['broken', 'old']) assert.deepEqual(inputs(`${name}${theme}`), [bare], `${name}${theme}: nothing drawn`);
-    assert.deepEqual(inputs(`idle${theme}`), [drawn(5, 1)], `idle${theme}`);
-    for (const name of ['work', 'turn', 'done', 'paused', 'review', 'odd']) assert.deepEqual(inputs(`${name}${theme}`), [drawn(5, 2)], `${name}${theme}`);
+    assert.deepEqual(inputs(`idle${theme}`), [drawn(5, 2)], `idle${theme}`);
+    assert.deepEqual(inputs(`odd${theme}`), [drawn(5, 2)], `odd${theme}`);
+    for (const name of ['work', 'turn', 'done', 'paused', 'review']) assert.deepEqual(inputs(`${name}${theme}`), [drawn(5, 3)], `${name}${theme}`);
     const moves = (name) => !readFileSync(join(out, 'card', `${name}${theme}.png`)).equals(readFileSync(join(out, 'card', `${name}-later${theme}.png`)));
     assert.deepEqual([moves('work'), moves('quiet')], [true, false], 'the card moves while agy works, and holds still after half an hour without news');
-    assert.deepEqual(inputs(`quiet${theme}`), [drawn(8, 2)], 'its facts stay');
-    assert.deepEqual(inputs(`helpers${theme}`), [drawn(8, 2)], 'three helper rows, the rest is counted');
-    assert.deepEqual(inputs(`second${theme}`), [drawn(8, 2), bare], 'a chat without a file has no card, and the other keeps its own');
-    const two = [drawn(8, 2), drawn(5, 2)];
+    assert.deepEqual(inputs(`quiet${theme}`), [drawn(8, 3)], 'its facts stay');
+    assert.deepEqual(inputs(`helpers${theme}`), [drawn(8, 3)], 'three helper rows, the rest is counted');
+    assert.deepEqual(inputs(`second${theme}`), [drawn(8, 3), bare], 'a chat without a file has no card, and the other keeps its own');
+    const two = [drawn(8, 3), drawn(5, 3)];
     for (const name of ['two', 'from-the-first', 'from-the-shell']) assert.deepEqual(inputs(`${name}${theme}`), two, `${name}${theme}: the focus moves nothing`);
     assert.deepEqual(inputs(`low${theme}`), [drawn(1, 1), drawn(1, 1)], 'a low chat keeps one row above and one below');
-    assert.deepEqual(inputs(`column${theme}`, 'column'), [bare, bare, drawn(5, 2)], 'chats nothing tells apart have no card');
+    assert.deepEqual(inputs(`column${theme}`, 'column'), [bare, bare, drawn(5, 3)], 'chats nothing tells apart have no card');
   }
+
+  // A chat without a prompt has the LIT picture above its card, before any hook ran; a lit prompt shows it for a moment.
+  const [first, panesNew, sheetNew] = ['first', 'panes-new', 'new.css'].map((name) => join(root, name));
+  cpSync(join(PLUGIN, 'tern'), first, { recursive: true });
+  mkdirSync(panesNew);
+  const asks = join(root, 'who-new');
+  // It keeps the last sheet with a chat without a prompt in it.
+  writeFileSync(asks, `#!/bin/sh\ngrep -q 'LIT · antigravity' '${sheetNew}' && cp '${sheetNew}' '${sheetNew}.kept'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
+  chmodSync(asks, 0o755);
+  writeFileSync(join(first, 'config.json'), JSON.stringify({ dir: panesNew, release: '9.9.9', phone: sheetNew, tern: asks }));
+  const lit = JSON.parse(files.work);
+  writeFileSync(join(root, 'began.json'), JSON.stringify({ ...lit, at: 'NOW000', lit: { ...lit.lit, at: 'NOW' } }).replaceAll(/"(NOW0*)"/g, '$1'));
+  writeFileSync(join(root, 'began.sh'), `[ -n "$1" ] || exec rm '${panesNew}/4.json'\nsed "s/NOW/$(($(date +%s) - $1))/g" '${root}/began.json' > '${panesNew}/4.json'\n`);
+  const step = (dir, name) => {
+    const scene = join(root, `${name}.txt`);
+    writeFileSync(scene, readFileSync(join(FIXTURES, `${name}.txt`), 'utf8').replaceAll('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh')).replaceAll('BEGAN', join(root, 'began.sh')));
+    show(dir, scene);
+  };
+  step(first, 'new');
+  const PICTURE = { start: 14 * 8 + 15 + 21 + 8, began: 12 * 8 + 15 + 5 + 8 }; // rows of pixels, the words under them, the gap
+  for (const theme of ['', '-dark']) {
+    const [bare] = inputs(`empty${theme}`);
+    const drawn = (rows, below) => bare + (rows + below) * ROW + GAPS;
+    const high = (name) => inputs(`${name}${theme}`, 'new').at(-1) - PICTURE.start;
+    assert.deepEqual([high('new'), high('new-narrow'), high('new-low') + PICTURE.start], [drawn(5, 2), drawn(5, 2), drawn(5, 2)], `${theme}: a low window has no room for the picture`);
+    assert.deepEqual([high('began') + PICTURE.start - PICTURE.began, high('after') + PICTURE.start], [drawn(5, 3), drawn(5, 3)], `${theme}: it stays for a moment`);
+    assert.equal(high('other') + PICTURE.start, bare - 24, 'the empty chat of another program is left alone; Tern leaves no room above its input');
+  }
+
+  // The phone. First this computer writes the sheet for its two chats; `who` stands in for the command the plugin asks who
+  // is connected, and says a phone is. Then a phone shows them from that sheet and nothing else.
+  const [desk, panes, who, sheet] = ['desk', 'panes', 'who', 'phone.css'].map((name) => join(root, name));
+  cpSync(join(PLUGIN, 'tern'), desk, { recursive: true });
+  mkdirSync(panes);
+  for (const [pane, name] of [[4, 'helpers'], [6, 'work'], [8, 'broken']]) writeFileSync(join(panes, `${pane}.json`), files[name]);
+  writeFileSync(who, `#!/bin/sh\necho "$@" >> '${who}.log'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
+  chmodSync(who, 0o755);
+  writeFileSync(join(desk, 'config.json'), JSON.stringify({ dir: panes, phone: sheet, tern: who }));
+  const play = (dir, name) => {
+    const scene = join(root, `${name}.txt`);
+    writeFileSync(scene, readFileSync(join(FIXTURES, `${name}.txt`), 'utf8').replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh')));
+    show(dir, scene);
+  };
+  play(desk, 'phone-sheet');
+  assert.ok(readFileSync(`${who}.log`, 'utf8').split('plugin reload litgravity-phone\n').length > 2, 'each change goes out at once, and only the small plugin starts again');
+  const css = readFileSync(sheet, 'utf8');
+  assert.ok(css.length < 60 * 1024, `the sheet goes over the phone's line, so it stays small: ${css.length}`);
+  assert.match(css, /26%/, 'the context comes from the chat\'s own input');
+  assert.match(css, /2h10m[^]*3d6h/, 'and so does the time until each limit starts anew');
+  const phone = join(root, 'phone');
+  cpSync(join(PLUGIN, 'tern-phone'), phone, { recursive: true });
+  cpSync(sheet, join(phone, 'phone.css'));
+  play(phone, 'phone');
+  for (const theme of ['', '-dark']) {
+    const [none] = inputs(`none${theme}`, 'phone');
+    // The stages and the status line have a row more there, and Tern leaves 8 px that a wide window does not.
+    const drawn = (rows, below) => [none + (rows + below) * ROW + 14 + 6 + 8];
+    assert.deepEqual(inputs(`phone${theme}`, 'phone'), drawn(9, 4), `phone${theme}: the chat in front has its card`);
+    assert.deepEqual(inputs(`typing${theme}`, 'phone'), drawn(1, 1), `typing${theme}: over the keyboard one row of each is left`);
+    assert.deepEqual(inputs(`second${theme}`, 'phone'), drawn(6, 4), `second${theme}: the next chat has its own`);
+  }
+
+  cpSync(`${sheetNew}.kept`, join(phone, 'phone.css'));
+  step(phone, 'phone-new');
+  assert.ok(inputs('new', 'phone-new')[0] > PICTURE.start + 200, 'a phone shows the picture of a new chat');
+
   const took = JSON.parse(readFileSync(join(state, 'measured.txt'), 'utf8'));
   if (process.env.TERN_CARD_OUT) writeFileSync(join(out, 'measured.json'), JSON.stringify(took));
   assert.ok(took.same.median > 0 && took.same.median < 5 && took.changed.median < 25, `one look stays below Tern's 50 ms: ${JSON.stringify(took)}`);

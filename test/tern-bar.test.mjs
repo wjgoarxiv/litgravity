@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
 import { install, update } from '../lib/install.mjs';
 import { bundleHashes } from '../lib/bundle.mjs';
+import { pluginVersion } from '../plugin/hooks/lib/common.mjs';
 import { ternBar } from '../lib/tern-bar.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { PLUGIN, ROOT, collect, mkdirp, sandbox } from './helpers.mjs';
@@ -21,7 +22,7 @@ const REAL = resolveOnPath('tern') ?? (existsSync(APP) ? APP : null);
 function desk(extra = {}) {
   const { home, env } = sandbox();
   const dir = join(home, 'tern-plugins');
-  return { home, dir, ours: join(dir, 'litgravity'), record: join(env.XDG_DATA_HOME, 'litgravity', 'tern-bar.json'), env: { ...env, LITGRAVITY_TERN_BIN: FAKE, FAKE_TERN_DIR: dir, FAKE_TERN_LOG: join(home, 'tern.log'), ...extra } };
+  return { home, dir, ours: join(dir, 'litgravity'), phone: join(dir, 'litgravity-phone'), sheet: join(env.XDG_STATE_HOME, 'litgravity', 'tern', 'phone.css'), record: join(env.XDG_DATA_HOME, 'litgravity', 'tern-bar.json'), env: { ...env, LITGRAVITY_TERN_BIN: FAKE, FAKE_TERN_DIR: dir, FAKE_TERN_LOG: join(home, 'tern.log'), ...extra } };
 }
 const calls = (d) => (existsSync(d.env.FAKE_TERN_LOG) ? readFileSync(d.env.FAKE_TERN_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)[1]) : []);
 const changes = (d) => calls(d).filter((verb) => verb !== 'dir');
@@ -59,11 +60,11 @@ test('a yes installs the card with the folder the hooks write to; Enter and no t
 
   const yes = await tern(d, ['install'], {}, { interactive: true, ask: person(true).ask });
   assert.equal(yes.code, 0, yes.text);
-  assert.deepEqual(JSON.parse(readFileSync(join(d.ours, 'config.json'), 'utf8')), { dir: join(d.env.XDG_STATE_HOME, 'litgravity', 'tern') });
+  assert.deepEqual(JSON.parse(readFileSync(join(d.ours, 'config.json'), 'utf8')), { dir: join(d.env.XDG_STATE_HOME, 'litgravity', 'tern'), release: pluginVersion(), phone: d.sheet, tern: FAKE });
   assert.match((await tern(d, ['status'])).text, /installed/);
   const again = await tern(d, ['install'], { yes: true });
   assert.match(again.text, /already/);
-  assert.deepEqual(changes(d), ['install'], 'nothing to do the second time');
+  assert.deepEqual(changes(d), ['install', 'install'], 'nothing to do the second time');
 });
 
 test('--yes needs no person, and a failing tern leaves no record and a non-zero exit', async () => {
@@ -110,6 +111,40 @@ test('a plugin that is not ours, a linked one and an edited copy are never repla
     await product(uninstall, d, null, { yes: true });
     assert.equal(changes(d).length, before, `${name}: tern was asked to change nothing`);
   }
+});
+
+test('the phone\'s part reads its sheet through a link to a private file, and never stands in the way of the card', async () => {
+  const d = desk();
+  await tern(d, ['install'], { yes: true });
+  assert.equal(readlinkSync(join(d.phone, 'phone.css')), d.sheet);
+  assert.equal(lstatSync(d.sheet).mode & 0o777, 0o600);
+  writeFileSync(d.sheet, '.card {}');
+  assert.match((await tern(d, ['install'], { yes: true })).text, /already/, 'a card that was drawn is no change');
+  rmSync(d.phone, { recursive: true });
+  assert.equal((await tern(d, ['install'], { yes: true })).code, 0);
+  assert.ok(lstatSync(join(d.phone, 'phone.css')).isSymbolicLink(), 'a lost one comes back');
+
+  // A release before it had only the card: an update adds the phone's part without a question.
+  const older = desk();
+  await tern(older, ['install'], { yes: true });
+  rmSync(older.phone, { recursive: true });
+  writeFileSync(join(older.ours, 'config.json'), JSON.stringify({ dir: 'x' }));
+  writeFileSync(older.record, JSON.stringify({ files: bundleHashes(older.ours) }));
+  assert.equal((await product(update, older, person(false), {})).code, 0);
+  assert.ok(existsSync(older.phone));
+
+  const theirs = desk();
+  mkdirp(theirs.phone);
+  writeFileSync(join(theirs.phone, 'plugin.toml'), 'schema = 1\nid = "litgravity-phone"\n');
+  assert.equal((await tern(theirs, ['install'], { yes: true })).code, 0);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(theirs.ours, 'config.json'), 'utf8'))), ['dir', 'release'], 'then nothing is drawn for a phone');
+  assert.match((await tern(theirs, ['install'], { yes: true })).text, /already/);
+  assert.equal((await tern(theirs, ['remove'], { yes: true })).code, 0);
+  assert.ok(existsSync(theirs.phone) && !existsSync(theirs.ours));
+
+  const alone = desk({ FAKE_TERN_FAIL: 'install litgravity' });
+  assert.equal((await tern(alone, ['install'], { yes: true })).code, 1);
+  assert.ok(!existsSync(alone.phone), 'without the card it does not stay');
 });
 
 test('install asks once, --yes is no answer, a No is remembered, and a later tern install still works', async () => {
@@ -168,7 +203,7 @@ test('remove asks, takes ours out and counts as a No; uninstall takes it out too
   assert.match((await product(uninstall, d, null, { dryRun: true })).text, /tern card/);
   assert.ok(existsSync(d.ours));
   await product(uninstall, d, null, { yes: true });
-  assert.ok(!existsSync(d.ours) && !existsSync(d.record));
+  assert.ok(!existsSync(d.ours) && !existsSync(d.phone) && !existsSync(d.record));
 });
 
 test('an unknown verb ends with 2', async () => {
@@ -186,6 +221,7 @@ test('the real tern installs and removes the card in a throwaway settings folder
   assert.ok(existsSync(join(plugins, 'litgravity', 'config.json')));
   const list = spawnSync(REAL, ['plugin', 'list', '--json'], { env: own, encoding: 'utf8' }).stdout;
   assert.match(list, /"litgravity"/);
+  assert.match(list, /"litgravity-phone"/);
   assert.match(list, /"ready"/);
   assert.equal(cli('remove', '--yes').status, 0);
   assert.deepEqual(readdirSync(plugins), []);

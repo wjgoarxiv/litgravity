@@ -180,3 +180,12 @@ test('the E badge: a Tokyo Night pill on truecolor only (on a dark or a light gr
   assert.ok(visibleWidth(narrow) <= 16, 'the tty width from statusline.mjs is a budget too');
   assert.match(narrow.replace(/\u001b\[[0-9;]*m/g, ''), /^ 🔥LIT /, 'the pill is kept first');
 });
+
+test("the picture in Tern has the pixels and the colours of the terminal's smallest mark", () => {
+  const source = readFileSync(join(PLUGIN, 'tern', 'mark.luau'), 'utf8');
+  assert.deepEqual([...source.matchAll(/^\t"(.{24})",$/gmu)].map(([, row]) => row), [...PIXEL_ROWS['B-S']]);
+  const drawn = markRows({ cols: 24, depth: 'truecolor' }).join('');
+  const colours = [...source.matchAll(/\{ "(.)", "(#[0-9a-f]{6})" \}/gu)];
+  assert.deepEqual(new Set(colours.map(([, sign]) => sign)), new Set(PIXEL_ROWS['B-S'].join('')));
+  for (const [, , hex] of colours) assert.ok(drawn.includes([1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(';')), hex);
+});

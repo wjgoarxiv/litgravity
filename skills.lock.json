@@ -1395,12 +1395,17 @@
     "plugin/skills/wikify/references/source-notes-and-citations.md",
     "plugin/skills/wikify/references/wiki-layout.md",
     "plugin/skills/wikify/scripts/wikify-knowledge.mjs",
+    "plugin/tern-phone/host.luau",
+    "plugin/tern-phone/phone.css",
+    "plugin/tern-phone/plugin.toml",
     "plugin/tern/card.luau",
     "plugin/tern/evening.luau",
     "plugin/tern/facts.luau",
     "plugin/tern/glow.luau",
     "plugin/tern/host.luau",
+    "plugin/tern/mark.luau",
     "plugin/tern/panes.luau",
+    "plugin/tern/phone.luau",
     "plugin/tern/plugin.toml",
     "plugin/tern/window.luau"
   ]

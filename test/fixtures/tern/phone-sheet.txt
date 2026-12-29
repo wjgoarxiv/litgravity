@@ -1,0 +1,14 @@
+# Two chats in two tabs, long enough for the plugin to read the first one's input behind the other and to write the sheet for phones.
+size 1500 1000
+ready
+agent-command "FAKE_CHAT"
+block agent
+wait 2500
+shot first
+block agent
+wait 3000
+shot both
+wait 3000
+shot later
+wait 6000
+shot last

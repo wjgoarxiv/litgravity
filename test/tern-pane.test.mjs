@@ -28,6 +28,7 @@ test('a chat is READY, then shows its running plan with the count, then its end'
   const { version, session, look, state, title, tool, model, release } = read(env);
   assert.deepEqual([version, session, look, state, title, tool, model], [1, 'conv-test-0001', 'idle', 'READY', 'ready', null, 'GF3.8 medium']);
   assert.match(release, /^\d/);
+  assert.ok(!read(env).lit, 'no workflow yet');
   assert.ok(Math.abs(Date.now() - read(env).at) < 60_000, 'at is the time in milliseconds');
   assert.equal(statSync(paneFile(env)).mode & 0o777, 0o600);
 
@@ -37,6 +38,8 @@ test('a chat is READY, then shows its running plan with the count, then its end'
   assert.deepEqual([work.state, work.title, work.done, work.total, work.skills, work.waiting, work.next], ['WORK', 'csv-export', 1, 2, ['start-work'], null, '2. Test it']);
   assert.deepEqual(work.stages.map((s) => `${s.name} ${s.state}`), ['interview done', 'plan done', 'work 1/2 now', 'review todo', 'done todo']);
   assert.equal(work.tool.name, 'thinking');
+  assert.equal(work.lit.name, 'start-work');
+  assert.ok(Math.abs(Date.now() / 1000 - work.lit.at) < 60, 'the workflow a prompt started, and when');
   assert.ok(!readFileSync(paneFile(env), 'utf8').includes(ws.dir), 'no full path');
 
   plan(ws, 'csv-export.md', ['- [x] 1. Add the flag', '- [x] 2. Test it']);

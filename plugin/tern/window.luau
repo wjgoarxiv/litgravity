@@ -9,15 +9,17 @@ local card = require("./card")
 local DAY_MS = 24 * 60 * 60 * 1000
 local READ_MS = 150 -- the time Tern gets to read new pictures
 local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
+local AGAIN_S = 60 -- how often phone.luau hears them again
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
-type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, key: string?, css: string, pictures: { string }, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
+type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, empty: boolean?, key: string?, css: string, pictures: { string }, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
 local chats: { [number]: Chat } = {}
 local wanted: { [string]: boolean } = {} -- the evenings of the cards on screen
 local nights: { [string]: boolean } = {} -- those Tern has, by theme
 local sheet, clock = "", ""
 local coming: string? = nil -- the sheet whose pictures Tern reads now
+local told: { [number]: { at: number, text: string } } = {} -- what phone.luau knows of each chat's input
 
 -- Tern names no pane on the page, but marks which edges of the window each touches. Two chats that touch the same edges
 -- cannot be told apart, so neither gets a card: better none than the card of the other.
@@ -64,9 +66,9 @@ end
 -- agy tells its hooks neither the context nor the limits; what the chat's own input shows of them is read there. A limit
 -- shown twice belongs to two groups of models, and which one runs is not said, so it stays unknown.
 local function asked(session, pane: number): { [string]: any }
-	local out, words = {}, {}
+	local out, words, says = {}, {}, {}
 	local function walk(node)
-		local p = node.p or {}
+		local p, first = node.p or {}, #words + 1
 		if p.role == "omp.composer.context" and type(p.value) == "number" then
 			out.percent = tonumber(string.match(tostring(p.label), "^(%d+)%%$")) or math.floor(p.value * 100 + 0.5)
 			out.size = if type(p.total) == "string" then string.lower(p.total) else nil
@@ -87,6 +89,9 @@ local function asked(session, pane: number): { [string]: any }
 			end
 			walk(child)
 		end
+		if type(p.title) == "string" then
+			says[table.concat(words, " ", first)] = p.title
+		end
 	end
 	walk(session:surface(pane, { root = "dock" }).main)
 	local line = table.concat(words, " ")
@@ -97,9 +102,57 @@ local function asked(session, pane: number): { [string]: any }
 				table.insert(found, tonumber(used))
 			end
 		end
-		out[name] = if #found == 1 then found[1] else nil
+		if #found == 1 then
+			out[name] = found[1]
+			for shown, title in says do
+				if table.find(labels, (string.match(shown, "^(%w+)%s"))) then
+					out[name .. "_anew"] = facts.anew(title, os.time())
+				end
+			end
+		end
 	end
 	return out
+end
+
+-- Tern greets with the program's name; until the first prompt a chat has nothing else but what Tern sets up itself.
+local function wordless(session, pane: number): boolean
+	local ok, answer = pcall(function()
+		local all = session:surface(pane, { root = "main", nodes = 40 }).main.c
+		for _, one in all do
+			if one.p.role ~= "omp.welcome" and one.p.role ~= "omp.custom" then return false end
+		end
+		local function name(node): string?
+			if node.p.role == "omp.welcome.wordmark" then return node.p.spans[1].t end
+			for _, child in node.c or {} do
+				local found = name(child)
+				if found then return found end
+			end
+			return nil
+		end
+		return name(all[1]) == "Antigravity"
+	end)
+	return ok and answer
+end
+
+-- The cards for phones are drawn by the host half, which sees no chat. A phone may show any chat, also one that is not
+-- in the tab in front here.
+local function tell(cx, now: number)
+	for _, info in cx.session:panes() do
+		local pane = info.pane
+		local empty = info.kind == "agent" and wordless(cx.session, pane)
+		if info.kind == "agent" and (empty or tern.fs.exists(panes.file(pane))) then
+			local ok, input = pcall(asked, cx.session, pane)
+			if ok then input.empty = empty end
+			local text = if ok then tern.json.encode(input) else ""
+			local known = told[pane]
+			if ok and next(input) and not (known and known.text == text and now - known.at < AGAIN_S) then
+				told[pane] = { at = now, text = text }
+				pcall(function()
+					cx.hosts:send("local", { pane = pane, input = input })
+				end)
+			end
+		end
+	end
 end
 
 local function read(pane: number): string?
@@ -121,6 +174,10 @@ local function known(session, pane: number, now: number): Chat?
 		chat.raw = raw
 		local good, found = pcall(facts.read, raw or "")
 		chat.facts = if good then found else nil
+	end
+	chat.empty = (raw == nil or chat.facts ~= nil and not chat.facts.last) and wordless(session, pane)
+	if raw == nil then
+		chat.facts = if chat.empty then facts.blank(now, panes.release) else nil
 	end
 	if not chat.facts or math.abs(now * 1000 - chat.facts.at) > DAY_MS then
 		return nil
@@ -173,6 +230,7 @@ local function look(session)
 		local chat = known(session, pane, now)
 		if chat then
 			local model = facts.view(chat.facts :: any, chat.input, now)
+			model.empty = chat.empty
 			work(chat, model)
 			local key = all[pane] .. chat.round .. tern.json.encode(model)
 			if key ~= chat.key then
@@ -228,6 +286,13 @@ local function tick(cx)
 end
 tern.css("litgravity-film", card.keyframes)
 tern.timer(0, tick)
+if panes.phone then
+	local function again(cx)
+		tern.timer(INPUT_S * 1000, again)
+		pcall(tell, cx, os.time())
+	end
+	tern.timer(1000, again)
+end
 for _, name in { "focus", "split_resized" } do
 	tern.on(name, function(_, cx)
 		pcall(look, cx.session)

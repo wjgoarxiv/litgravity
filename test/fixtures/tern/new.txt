@@ -1,0 +1,29 @@
+# A new chat of Antigravity without a file, in windows of three sizes; then a `lit` prompt in it, now and a while ago; then a new chat of another program.
+size 1100 900
+ready
+agent-command "FAKE_CHAT Antigravity"
+block agent
+# Long enough for the sheet for phones too, which is looked at every 5 s.
+wait 6000
+shot new
+size 700 900
+wait 1500
+shot new-narrow
+size 1100 540
+wait 1500
+shot new-low
+size 1100 900
+focus left
+run "sh BEGAN 0"
+wait 2200
+shot began
+run "sh BEGAN 10"
+wait 2200
+shot after
+# Tern plays this once for each appearance, so the file goes again.
+run "sh BEGAN"
+focus right
+agent-command "FAKE_CHAT Another"
+block agent
+wait 2500
+shot other
