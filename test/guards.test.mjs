@@ -248,6 +248,8 @@ test('M1 the PostToolUse tool line of a park masks the secrets the park line mas
 test('redact strips key shapes', () => {
   assert.equal(redact('token ghp_abcdefghijklmnopqrstuvwxyz0123 end'), 'token [redacted] end');
   assert.equal(redact('NPM_TOKEN=abc123'), '[redacted]');
+  assert.equal(redact('TOKEN=abc123 then PASSWORD="two words" and SECRETS=x'), '[redacted] then [redacted] and [redacted]');
+  assert.equal(redact('KEY=5 MAX=3'), 'KEY=5 MAX=3');
 });
 
 test('a .litgravity directory that is a symlink gets no ledger writes', () => {

@@ -8,7 +8,7 @@ const SHAPES = [
   /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bnpm_[A-Za-z0-9]{30,}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi,
-  /\b(?:[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?)\s*=\s*\S+/g,
+  /\b(?:[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g,
 ];
 
 export function redact(text) {
@@ -35,7 +35,9 @@ const STEP_SECRETS = [
   // Secret-named query parameters.
   [new RegExp(`([?&]${SECRET_NAME}[A-Za-z0-9_-]*=)[^&\\s"'#]+`, 'gi'), `$1${SECRET_MARK}`],
   // Secret-named environment assignments.
-  [/\b([A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?[A-Za-z0-9_]*=)\S+/gi, `$1${SECRET_MARK}`],
+  [/\b([A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?[A-Za-z0-9_]*=)(?:"[^"]*"|'[^']*'|\S+)/gi, `$1${SECRET_MARK}`],
+  // The bare names; a query parameter of that name has its own rule above. `KEY=` alone is too common to be one.
+  [/(?<![\w?&-])((?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)S?=)(?:"[^"]*"|'[^']*'|\S+)/gi, `$1${SECRET_MARK}`],
   // Token shapes anywhere.
   [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, SECRET_MARK],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, SECRET_MARK],

@@ -821,6 +821,8 @@ test('R6d maskSecrets hides secret-named flag values, user:pass, auth headers, U
   for (const cmd of ['git commit --author="A B <a@b.c>" -m x', 'npm test', 'curl https://example.com/a?page=2', 'git push origin main']) {
     assert.deepEqual(maskSecrets(cmd), { text: cmd, masked: false }, cmd);
   }
+  assert.equal(maskSecrets('TOKEN=abc123 password="two words" API_KEY=\'a b\' npm test').text, 'TOKEN=[secret] password=[secret] API_KEY=[secret] npm test', 'bare names and quoted values');
+  assert.equal(maskSecrets('curl "https://example.com/a?token=abc123&page=2" KEY=5').text, 'curl "https://example.com/a?token=[secret]&page=2" KEY=5', 'only the value goes');
   assert.equal(maskSecrets('echo [secret]').masked, true, 'a step already masked stays masked');
 });
 
