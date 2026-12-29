@@ -38,17 +38,19 @@ wait 400
 size 1100 430
 wait 400
 shot low
-size 1100 700
+# From a shell beside the chat the card stays, under the chat's pane.
+size 1200 700
 split right
 ready
 wait 1500
-shot other-empty
+shot beside
+size 1100 700
 palette "Seed litgravity turn"
 key Enter
 wait 1500
 shot turn
 focus left
-wait 200
+wait 400
 shot split
 # The pane's command ends: the host half removes its file.
 run "echo over"
@@ -72,4 +74,16 @@ wait 1500
 shot old
 # The pane goes: so does its file.
 run "exit"
+wait 1500
+# Another chat has no card of ours, and the one beside it does not stay.
+palette "Seed litgravity work"
+key Enter
+wait 1500
+palette "New agent block"
+key Enter
+wait 1500
+shot other-chat
+focus left
+run "echo over"
+expect "over"
 wait 1500

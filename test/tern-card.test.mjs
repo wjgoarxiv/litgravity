@@ -81,6 +81,7 @@ function read(out, scene, name) {
   return {
     stage: seen.find((e) => last(e).startsWith('div.tn-stage')).rect,
     mounts: mounts.length,
+    panes: seen.filter((e) => last(e).startsWith('section.tn-pane')).map((e) => e.rect).sort((a, b) => a[0] - b[0]),
     card: inCard.find((e) => last(e).startsWith('div.card'))?.rect,
     all: (cls) => inCard.filter((e) => last(e).split('.').slice(1).includes(cls)).map((e) => e.rect),
     toast: seen.some((e) => /toast/.test(last(e))),
@@ -98,11 +99,11 @@ test('the card follows the focused pane through every state and leaves nothing b
   for (const theme of ['', '-dark']) {
     const shot = (name) => read(out, 'card', `${name}${theme}`);
     const empty = shot('empty');
-    for (const name of ['empty', 'other-empty', 'finished', 'broken', 'old']) {
+    for (const name of ['empty', 'other-chat', 'finished', 'broken', 'old']) {
       assert.equal(shot(name).mounts, 0, `${name}${theme}: nothing drawn`);
       assert.deepEqual(shot(name).stage, empty.stage, `${name}${theme}: no gap`);
     }
-    const heights = { idle: 100, work: 100, done: 100, paused: 100, review: 100, helpers: 160, turn: 100, split: 160, back: 100, odd: 100, folded: 20, low: 20 };
+    const heights = { idle: 100, work: 100, done: 100, paused: 100, review: 100, helpers: 160, beside: 160, turn: 100, split: 160, back: 100, odd: 100, folded: 20, low: 20 };
     for (const [name, height] of Object.entries(heights)) {
       const s = shot(name);
       assert.equal(s.card?.[3], height, `${name}${theme}: the card's height`);
@@ -110,6 +111,10 @@ test('the card follows the focused pane through every state and leaves nothing b
       assert.equal(s.toast, false, `${name}${theme}: no toast`);
     }
     assert.equal(shot('helpers').all('helper').filter((r) => r[3] === 20).length, 3, 'three helper rows, the rest is counted');
+    const { card, panes } = shot('beside');
+    const middle = ([x, , width]) => x + width / 2;
+    assert.equal(panes.length, 2);
+    assert.ok(Math.abs(middle(card) - middle(panes[0])) <= 2, `beside${theme}: from the shell the card stays under the chat's own pane: ${card} under ${panes[0]}`);
     assert.equal(shot('review').all('lane').length, 5);
     assert.equal(shot('work').all('spin').length, 0, 'the last tool has no turning ring');
     assert.equal(shot('helpers').all('spin').length, 1);
@@ -128,7 +133,7 @@ test('beside another product the pane decides whose card shows, and the chat is 
     const state = join(root, `state-${folder}`);
     mkdirSync(join(root, 'two'), { recursive: true });
     plugin(join(root, 'two', folder), state, id);
-    for (const name of ['work', 'helpers']) writeFileSync(join(state, 'seeds', `${name}.json`), files[name]);
+    for (const name of ['work', 'helpers', 'broken']) writeFileSync(join(state, 'seeds', `${name}.json`), files[name]);
   }
   mkdirSync(join(root, 'scenes'));
   cpSync(join(FIXTURES, 'two.txt'), join(root, 'scenes', 'two.txt'));

@@ -23,7 +23,7 @@ tern.command({
 			for k = 1, 21 do
 				if change then tern.fs.write(file, body .. string.rep(" ", k)) else second = os.time() end
 				local from = os.clock()
-				look(cx.session:focused())
+				look(cx.session)
 				table.insert(took, (os.clock() - from) * 1000)
 			end
 			table.sort(took)
