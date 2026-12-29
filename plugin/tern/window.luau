@@ -12,8 +12,10 @@ local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
-type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, key: string?, css: string, pictures: { string } }
+type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, key: string?, css: string, pictures: { string }, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
 local chats: { [number]: Chat } = {}
+local wanted: { [string]: boolean } = {} -- the evenings of the cards on screen
+local nights: { [string]: boolean } = {} -- those Tern has, by theme
 local sheet, clock = "", ""
 local coming: string? = nil -- the sheet whose pictures Tern reads now
 
@@ -111,7 +113,7 @@ end
 local function known(session, pane: number, now: number): Chat?
 	local chat = chats[pane]
 	if not chat then
-		chat = { asked = 0, input = {}, css = "", pictures = {} }
+		chat = { asked = 0, input = {}, css = "", pictures = {}, fresh = {}, round = 0 }
 		chats[pane] = chat
 	end
 	local raw = read(pane)
@@ -131,6 +133,29 @@ local function known(session, pane: number, now: number): Chat?
 	return chat
 end
 
+-- The badges a chat works at. One that was not there before opens with a flash, and every change begins a new round of motion
+-- under a new name, because one that runs already would go on over the opening.
+local function work(chat: Chat, model: { [string]: any })
+	local badges, fresh, changed = {}, {}, false
+	local function badge(text: string)
+		local name = string.gsub(text, " %d+/%d+$", "") -- a count that goes on makes no new badge
+		badges[name] = true
+		if chat.badges and not chat.badges[name] then
+			fresh[text], changed = true, true
+		end
+	end
+	for _, stage in model.stages or {} do
+		if stage.state == "now" then badge(stage.name) end
+	end
+	for _, skill in model.skills or {} do
+		if skill.now then badge(skill.id) end
+	end
+	chat.badges = badges
+	if changed then
+		chat.fresh, chat.round = fresh, chat.round + 1
+	end
+end
+
 local function look(session)
 	local now = os.time()
 	local all = chosen(session)
@@ -139,7 +164,7 @@ local function look(session)
 			chats[pane] = nil
 		end
 	end
-	local order, rules, ticks, pictures = {}, {}, {}, {}
+	local order, rules, ticks, pictures, skies = {}, {}, {}, {}, {}
 	for pane in all do
 		table.insert(order, pane)
 	end
@@ -148,16 +173,19 @@ local function look(session)
 		local chat = known(session, pane, now)
 		if chat then
 			local model = facts.view(chat.facts :: any, chat.input, now)
-			local key = all[pane] .. tern.json.encode(model)
+			work(chat, model)
+			local key = all[pane] .. chat.round .. tern.json.encode(model)
 			if key ~= chat.key then
-				chat.css, chat.pictures = card.sheet(all[pane], model)
+				chat.css, chat.pictures = card.sheet(all[pane], model, string.format("litgravity-%d-%d", pane, chat.round), chat.fresh)
 				chat.key = key
 			end
+			skies[card.sky(model)] = true
 			table.insert(rules, chat.css)
 			table.insert(ticks, if model.tool then card.clock(all[pane], model, (chat.facts :: any).tool, now) else "")
 			table.move(chat.pictures, 1, #chat.pictures, #pictures + 1, pictures)
 		end
 	end
+	wanted = skies
 	local css = table.concat(rules, "\n")
 	-- Tern reads a picture on the side, so the card would blink with a new one. The sheet waits until its pictures are read.
 	if css == sheet then
@@ -179,9 +207,24 @@ local function look(session)
 	end
 end
 
+-- An evening takes a while to draw, and Tern gives a plugin little time at once: one a second, until all are there.
+local function dusk()
+	for name in wanted do
+		for _, theme in { "dark", "light" } do
+			local key = theme .. "-" .. name
+			if not nights[key] then
+				nights[key] = true
+				tern.css("litgravity-" .. key, card.night(name, theme))
+				return
+			end
+		end
+	end
+end
+
 local function tick(cx)
 	tern.timer(1000, tick)
 	pcall(look, cx.session)
+	tern.timer(20, dusk)
 end
 tern.css("litgravity-film", card.keyframes)
 tern.timer(0, tick)

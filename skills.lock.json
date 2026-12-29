@@ -1398,6 +1398,7 @@
     "plugin/tern/card.luau",
     "plugin/tern/evening.luau",
     "plugin/tern/facts.luau",
+    "plugin/tern/glow.luau",
     "plugin/tern/host.luau",
     "plugin/tern/panes.luau",
     "plugin/tern/plugin.toml",
