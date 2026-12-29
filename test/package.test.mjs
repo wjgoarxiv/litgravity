@@ -80,7 +80,7 @@ test('the retired pictures are deleted and no README, doc or test shows them', (
   }
 });
 
-test('READMEs: both languages, the seven-member cover, install line, no "X, not Y" pairs', () => {
+test('READMEs: both languages, the eight-member cover, install line, no "X, not Y" pairs', () => {
   for (const f of ['README.md', 'README_ko-KR.md']) {
     const text = readFileSync(join(ROOT, f), 'utf8');
     assert.doesNotMatch(text, /TODO\(cover\)/, `${f}: cover slot still open`);
@@ -89,7 +89,7 @@ test('READMEs: both languages, the seven-member cover, install line, no "X, not 
       assert.ok(existsSync(join(ROOT, 'docs', 'assets', asset)), `docs/assets/${asset}`);
     }
     assert.match(text, /prefers-reduced-motion: reduce\)" srcset="\.\/docs\/assets\/cover-motion-still\.webp"/, `${f}: still under reduced motion`);
-    assert.match(text, /\bseven\b|일곱/, `${f}: seven-member family`);
+    assert.match(text, /\bone of eight\b|여덟 형제/, `${f}: eight-member family`);
     assert.doesNotMatch(text, /\b(five|다섯) (LitFamily|armored|products|robots|machines)|(다섯 제품|로봇 다섯|기계 다섯)/i, `${f}: five-member family wording`);
     assert.match(text, /npx @litfamily\/litgravity@latest install/, `${f}: install line`);
     assert.doesNotMatch(text, /\b\w+, not \w+/, `${f}: X, not Y pair`);
