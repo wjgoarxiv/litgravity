@@ -17,4 +17,4 @@ run((payload) => {
   if (!problem) return note ? inject(note) : {};
   appendLedger(payload, { kind: 'note', text: `${problem.kind} reported to the model (${problem.count}/${BOUNDARY_HOLDS})` });
   return { ...inject(note ? `${problem.message}\n\n${note}` : problem.message), terminationBehavior: 'force_continue' };
-}, {}, writeTernPane);
+}, {}, (payload) => writeTernPane(payload, { live: true }));

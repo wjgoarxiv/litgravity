@@ -1,30 +1,35 @@
--- Appended to a test copy of window.luau: palette commands that write the focused pane's file as the hooks would. A
--- headless pane has no TERN_PANE, so only the window knows its number.
-local function seed(id: string, file: { [string]: any } | string, age_ms: number?)
+-- Appended to a test copy of window.luau: palette commands that give the focused pane a file the hooks wrote, from
+-- `<state>/seeds`. A headless pane has no TERN_PANE, so only the window knows its number. "Measure" times one look.
+local seeds = panes.file(0):gsub("[^/]+$", "seeds/")
+for _, name in tern.fs.list(seeds) do
+	local id = name:gsub("%.json$", "")
 	tern.command({
 		id = id,
-		title = "Seed " .. id,
+		title = "Seed " .. tern.plugin.id .. " " .. id,
 		run = function(cx)
-			if type(file) == "table" then
-				file.version = 1
-				file.session = "conv-test"
-				file.at = os.time() * 1000 - (age_ms or 0)
-			end
-			tern.fs.write(panes.file(cx.session:focused()), if type(file) == "table" then tern.json.encode(file) else file)
+			local body = tern.fs.read(seeds .. name)
+			tern.fs.write(panes.file(cx.session:focused()), (body:gsub('"at":%d+', string.format('"at":%d', os.time() * 1000 - (if id == "old" then 25 * 3600 * 1000 else 0)), 1)))
 		end,
 	})
 end
-
-local plan = { state = "WORK", title = "csv-export", done = 2, total = 5, skill = "debugging" }
-seed("plan", plan)
-seed("question", { state = "YOUR TURN", waiting = "a question", title = "lit-plan", skill = "lit-plan" })
-seed("long", {
-	state = "YOUR TURN",
-	waiting = "approval of 2 steps",
-	title = "내보내기-기능을-처음부터-다시-만들고-모든-형식을-지원하는-아주-긴-계획-이름",
-	done = 12,
-	total = 40,
-	skill = "start-work",
+tern.command({
+	id = "measure",
+	title = "Measure a look",
+	run = function(cx)
+		local file = panes.file(cx.session:focused())
+		local body = tern.fs.read(file)
+		local function median(change)
+			local took = {}
+			for k = 1, 21 do
+				if change then tern.fs.write(file, body .. string.rep(" ", k)) else second = os.time() end
+				local from = os.clock()
+				look(cx.session:focused())
+				table.insert(took, (os.clock() - from) * 1000)
+			end
+			table.sort(took)
+			return { median = took[11], worst = took[21] }
+		end
+		local kept = median(false)
+		tern.fs.write(seeds .. "../measured.txt", tern.json.encode({ same = kept, changed = median(true) }))
+	end,
 })
-seed("broken", "{ not json")
-seed("old", table.clone(plan), 25 * 60 * 60 * 1000)

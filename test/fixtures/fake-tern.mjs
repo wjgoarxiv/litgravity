@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stands in for `tern` in the LIT line tests: the plugin folder verbs the installer calls, on FAKE_TERN_DIR. Every call
+// Stands in for `tern` in the LIT card tests: the plugin folder verbs the installer calls, on FAKE_TERN_DIR. Every call
 // is logged to FAKE_TERN_LOG; FAKE_TERN_FAIL=<verb> makes that verb fail as Tern does (a message, exit 1).
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

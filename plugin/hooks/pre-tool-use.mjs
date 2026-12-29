@@ -10,6 +10,7 @@ import {
 import { openLane } from './lib/lanes.mjs';
 import { otherRun, watchOnly } from './lib/run-owner.mjs';
 import { lastUserRequest } from './lib/transcript.mjs';
+import { touchTernTool } from './lib/tern-pane.mjs';
 
 const YES = /^\s*(?:yes|y|ok|okay|go|sure|네|응|좋아|진행)(?=$|[\s,.!])/iu;
 
@@ -145,4 +146,4 @@ run((payload) => {
     }
   }
   return PASS;
-}, PASS);
+}, PASS, async (payload, out) => { if (out.decision === 'allow') await touchTernTool(payload, { running: true }); });

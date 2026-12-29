@@ -11,6 +11,7 @@ import { recordToolUse } from './lib/quality.mjs';
 import { READ_ONLY_DISCIPLINES, applyStackEvent, readStack, writeStack } from './lib/workflow-stack.mjs';
 import { ROUTE_LOOKS } from '../hud/looks.mjs';
 import { editsFiles, plannedRead } from './lib/skill-plan.mjs';
+import { touchTernTool } from './lib/tern-pane.mjs';
 
 const GOAL_FILE = /\.litgravity\/goals\/([A-Za-z0-9._-]+\.json)/;
 // PostToolUse carries no start time, so "asked by this call" is read as "asked within the last 150 s".
@@ -135,4 +136,4 @@ run((payload) => {
     try { recordLane(workspaceOf(payload), payload.conversationId, payload); } catch { /* lane tracking never blocks */ }
   }
   return {};
-});
+}, {}, (payload) => touchTernTool(payload));

@@ -81,7 +81,7 @@ run((payload) => {
     if (reason) return finish(holdStop(reason));
   }
   return finish(out);
-}, {}, writeTernPane);
+}, {}, (payload, out) => writeTernPane(payload, { live: out?.decision === 'continue' }));
 
 // A goal LitGravity armed is checked at every normal turn end (advisory: agy's own /goal is not reachable from a hook).
 // When it is met the record is cleared and the turn is held once, so the user hears the fixed status line.

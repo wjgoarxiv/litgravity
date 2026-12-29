@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync
 import { join } from 'node:path';
 import { sandbox, workspace, turn, runHook, basePayload, modelStep, writeTranscript, mkdirp } from './helpers.mjs';
 
-// The pane file agy's chat in Tern gets its LIT line from: `<state>/tern/<TERN_PANE>.json`, written by the four hook
-// events a chat fires. A pane file never changes a hook's answer.
+// The pane file agy's chat in Tern gets its LIT card from: `<state>/tern/<TERN_PANE>.json`, written by the hook events a
+// chat fires. A pane file never changes a hook's answer.
 
 const HOUR = 60 * 60 * 1000;
 const dirOf = (env) => join(env.XDG_STATE_HOME, 'litgravity', 'tern');
@@ -25,19 +25,23 @@ test('a chat is READY, then shows its running plan with the count, then its end'
   const ws = workspace();
   writeTranscript(ws, []);
   start(ws, env);
-  assert.deepEqual({ ...read(env), at: 0 }, { version: 1, session: 'conv-test-0001', at: 0, state: 'READY', title: '', done: null, total: null, waiting: null, skill: '' });
+  const { version, session, look, state, title, tool, model, release } = read(env);
+  assert.deepEqual([version, session, look, state, title, tool, model], [1, 'conv-test-0001', 'idle', 'READY', 'ready', null, 'GF3.8 medium']);
+  assert.match(release, /^\d/);
   assert.ok(Math.abs(Date.now() - read(env).at) < 60_000, 'at is the time in milliseconds');
   assert.equal(statSync(paneFile(env)).mode & 0o777, 0o600);
 
   plan(ws, 'csv-export.md', ['- [x] 1. Add the flag', '- [ ] 2. Test it']);
   turn(ws, env, 'lit start plans/csv-export.md', 1);
   const work = read(env);
-  assert.deepEqual([work.state, work.title, work.done, work.total, work.skill, work.waiting], ['WORK', 'csv-export', 1, 2, 'start-work', null]);
+  assert.deepEqual([work.state, work.title, work.done, work.total, work.skills, work.waiting, work.next], ['WORK', 'csv-export', 1, 2, ['start-work'], null, '2. Test it']);
+  assert.deepEqual(work.stages.map((s) => `${s.name} ${s.state}`), ['interview done', 'plan done', 'work 1/2 now', 'review todo', 'done todo']);
+  assert.equal(work.tool.name, 'thinking');
   assert.ok(!readFileSync(paneFile(env), 'utf8').includes(ws.dir), 'no full path');
 
   plan(ws, 'csv-export.md', ['- [x] 1. Add the flag', '- [x] 2. Test it']);
   runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
-  assert.deepEqual([read(env).state, read(env).done, read(env).total], ['DONE', 2, 2]);
+  assert.deepEqual([read(env).state, read(env).look, read(env).done, read(env).total], ['DONE', 'done', 2, 2]);
   assert.deepEqual(readdirSync(dirOf(env)), ['7.json'], 'no temp file stays');
 });
 
@@ -45,12 +49,12 @@ test('a turn that ends on a question is YOUR TURN and says what waits; the next 
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
   turn(ws, env, 'lit loop fix the export', 1);
-  assert.equal(read(env).state, 'WORK');
+  assert.equal(read(env).state, 'PIN');
   reply(ws, modelStep(2, 'Two formats are possible. Shall I use CSV?'));
   stop(ws, env);
-  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'a question']);
+  assert.deepEqual([read(env).state, read(env).look, read(env).waiting, read(env).tool], ['YOUR TURN', 'turn', 'it asked you a question', null]);
   turn(ws, env, 'yes', 3);
-  assert.equal(read(env).waiting, null);
+  assert.ok(!read(env).waiting);
 });
 
 test('a plan whose open rows are all blocked, with a step to approve, names the step count', () => {
@@ -58,22 +62,71 @@ test('a plan whose open rows are all blocked, with a step to approve, names the 
   const ws = workspace();
   plan(ws, 'a.md', ['- [x] 1. Add the flag', '- [ ] 2. BLOCKED: needs the push']);
   turn(ws, env, 'lit start plans/a.md', 1);
-  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'your reply']);
+  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'it waits for your reply']);
   const sessions = join(env.XDG_STATE_HOME, 'litgravity', 'sessions');
   const run = join(sessions, readdirSync(sessions)[0], 'conv-test-0001.run.json');
   writeFileSync(run, JSON.stringify({ plan: 'plans/a.md', parked: [{ tier: 'B' }, { tier: 'X' }, { tier: 'X', held: 'a secret' }] }));
   runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
-  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'approval of 2 steps']);
+  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', '`lit approve` runs 2 steps · `lit deny` drops them']);
 });
 
-test('two chats in one folder each keep their own line', () => {
+test('a tool that came back is named without working the rest out again; a helper shows from its start to the end of the turn', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const tool = (event, name, args = {}, extra = {}) => runHook(event, basePayload(ws, { toolCall: { name, args }, ...extra }), env);
+  tool('post-tool-use', 'run_command');
+  assert.ok(!existsSync(dirOf(env)), 'a tool alone starts no file');
+  turn(ws, env, 'lit loop fix it', 1);
+  const before = read(env);
+  tool('post-tool-use', 'run_command', { CommandLine: 'cat /Users/me/secret.txt' });
+  assert.deepEqual([read(env).tool.name, read(env).tool.running], ['run_command', false]);
+  assert.deepEqual({ ...read(env), at: 0, tool: 0 }, { ...before, at: 0, tool: 0 });
+  runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  assert.equal(read(env).tool.name, 'run_command', 'the last tool stays while the turn goes on');
+
+  const answer = tool('pre-tool-use', 'invoke_subagent', { TypeName: 'lit-executor' });
+  tool('pre-tool-use', 'invoke_subagent', { TypeName: 'qa-runner' });
+  assert.deepEqual(answer.json, { decision: 'allow' });
+  assert.deepEqual([read(env).tool.name, read(env).tool.running], ['invoke_subagent', true]);
+  assert.deepEqual(read(env).helpers.map((h) => `${h.name} ${h.state}`), ['lit-executor running', 'qa-runner running']);
+  tool('post-tool-use', 'invoke_subagent', { TypeName: 'lit-executor' });
+  assert.deepEqual(read(env).helpers.map((h) => `${h.name} ${h.state}`), ['qa-runner running', 'lit-executor back']);
+  tool('post-tool-use', 'run_command', {}, { conversationId: 'conv-other' });
+  assert.equal(read(env).session, 'conv-test-0001', 'another conversation does not touch it');
+});
+
+test('no prompt text, secret or full path reaches the file', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  plan(ws, 'a.md', ['- [ ] 1. Copy /Users/me/private/notes.md with API_KEY=abcdef0123456789 to ~/work/out.txt and add GET /api/users']);
+  turn(ws, env, 'lit start plans/a.md please keep my words private', 1);
+  const text = readFileSync(paneFile(env), 'utf8');
+  assert.equal(read(env).next, '1. Copy …/notes.md with API_KEY=[secret] to …/out.txt and add GET /api/users');
+  assert.doesNotMatch(text, /my words|abcdef0123456789/);
+});
+
+test('a paused run is PAUSED once its turn ended, and names the word that goes on', () => {
+  const env = inPane(sandbox({ autonomy: 'ask' }).env, 7);
+  const ws = workspace();
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two']);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  turn(ws, env, 'lit pause', 3);
+  assert.equal(read(env).look, 'work');
+  reply(ws, modelStep(4, 'Paused after row 1.'));
+  stop(ws, env);
+  assert.deepEqual([read(env).look, read(env).state, read(env).waiting], ['paused', 'PAUSED', '`lit resume` goes on']);
+});
+
+test('two chats in one folder each keep their own card', () => {
   const { env } = sandbox();
   const ws = workspace();
   plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two']);
   turn(ws, inPane(env, 1), 'lit start plans/a.md', 1);
+  runHook('post-tool-use', basePayload(ws, { toolCall: { name: 'run_command', args: {} } }), inPane(env, 1));
   turn(ws, inPane(env, 2), 'lit plan a tiny todo app', 3, { conversationId: 'conv-test-0002' });
   assert.deepEqual([read(env, 1).session, read(env, 1).title, read(env, 1).state], ['conv-test-0001', 'a', 'WORK']);
   assert.deepEqual([read(env, 2).session, read(env, 2).title, read(env, 2).state], ['conv-test-0002', 'lit-plan', 'PLAN']);
+  assert.equal(read(env, 2).others, '+1 running', 'the other chat is counted');
 });
 
 test('no file outside a Tern pane, for a pane that is no number, or for a helper conversation', () => {

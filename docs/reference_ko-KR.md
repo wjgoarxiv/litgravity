@@ -106,7 +106,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
    - agy 프롬프트 아래에 상태 표시줄을 보일까? 내가 보는 부분이고 둥근 끝도 여기에 나오며, --status-line을 줄 때만 켜져. 기본값은 예. agy에 이미 다른 상태 표시줄이 있으면 --status-line을 뺄지 --replace-status-line을 더할지 내가 골라(옛것은 저장되고 uninstall이 되돌려 놔).
    - 대화창이 차오르면 컨텍스트가 몇 퍼센트일 때 LitGravity가 인계 문서를 쓰게 할까? 기본값은 끔이고 40이 무난한 시작이야. agy는 플러그인이 대화를 압축하게 두지 않으니 기록을 쓴 뒤에는 내가 새 대화를 열어. 숫자를 주려면 아래의 모든 install, update 명령에 --auto-handoff <퍼센트>를 붙여. 모든 프로젝트에 저장되고, 나중에 내가 바꿀 수 있어: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
    - LitFamily 확장 17개(문서, 슬라이드, 통합 문서, 그림, 웹 인터페이스, 표지와 영상, 3D 장면을 만드는 스킬)를 github.com/wjgoarxiv/wjgoarxiv-skills에서 더할까? 기본값은 아니요. 대답이 없거나 "모두 기본값"이면 아니요야: 아무것도 설치하지 말고 그것에 대해 더 말하지도 마. 4번의 승인이나 설치의 --yes는 이것에 대한 예가 아니야. 3D 장면을 렌더링하려면 Blender가 필요하고, 이 묶음은 그것을 설치하지 않아. 분명히 예라고 할 때만, 그리고 5번이 끝난 뒤에만 실행해: npx --yes @litfamily/litgravity@latest extensions install --all --yes
-   - 나에게 Tern 앱이 있을 때만: agy 채팅의 상태, 계획, 스킬을 Tern 위젯 막대에 보여 주는 LIT 줄을 더할까? 기본값은 아니요. 설치의 --yes는 이것에 대한 예가 아니야. 분명히 예라고 할 때만, 그리고 5번이 끝난 뒤에만 실행해: npx --yes @litfamily/litgravity@latest tern install --yes
+   - 나에게 Tern 앱이 있을 때만: Tern의 agy 채팅 아래에서 상태, 단계, 계획, 도우미, 스킬을 보여 주는 LIT 카드를 더할까? 기본값은 아니요. 설치의 --yes는 이것에 대한 예가 아니야. 분명히 예라고 할 때만, 그리고 5번이 끝난 뒤에만 실행해: npx --yes @litfamily/litgravity@latest tern install --yes
 4. 내 승인을 기다려.
 5. 설치: npx --yes @litfamily/litgravity@latest install --yes --status-line
    설치는 아이콘 글꼴이 하나도 없을 때만 SymbolsNerdFontMono-Regular.ttf와 라이선스 파일(Nerd Fonts v3.5.1, 기호만)을 macOS는 ~/Library/Fonts, Linux는 ~/.local/share/fonts($XDG_DATA_HOME이 있으면 $XDG_DATA_HOME/fonts)에 묻지 않고 함께 넣어. 공식 Nerd Fonts 릴리스에서 받아 SHA-256을 확인해. Windows에서는 아무것도 넣지 않아. 내려받기가 실패하면 그 사실을 한 줄로 알리고 설치는 그대로 성공해.
@@ -134,7 +134,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 | 프로젝트 블록 | `npx @litfamily/litgravity agent-file project --dir <경로>` (저장소의 `AGENTS.md`에 표시된 블록만 씀) |
 | 확인 | `npx @litfamily/litgravity@latest doctor` |
 | 확장 | `npx @litfamily/litgravity extensions list` (그다음 `install`, `update`, `remove`, `check`, `prune-backups`) |
-| Tern의 LIT 줄 | `npx @litfamily/litgravity tern install` (그다음 `status`, `remove`. [Tern의 LIT 줄](#tern의-lit-줄) 참고) |
+| Tern의 LIT 카드 | `npx @litfamily/litgravity tern install` (그다음 `status`, `remove`. [Tern의 LIT 카드](#tern의-lit-카드) 참고) |
 | 제거 | `npx @litfamily/litgravity uninstall --yes` |
 
 설치기는 자기 플러그인 폴더, 데이터 디렉터리, 규칙 파일, 그리고 요청했을 때 상태 표시줄 키와 설치가 더하는 아이콘 글꼴 파일만 쓰며, agy 자격 증명 파일은 읽지 않습니다.
@@ -369,20 +369,23 @@ agy는 `SKILL.md`의 앞 24,000바이트만 불러오므로, 필요할 때 읽�
 
 몇몇 순간에는 줄의 모양이 바뀝니다. `lit now` 카드가 나올 때(모델이 수집기를 돌리거나 그 스킬을 읽었고, 도는 작업 경로가 없을 때)는 칸마다 색이 다른 느린 무지개가 됩니다. 턴이 질문, 승인 요청, BLOCKED 보고로 끝나거나 목표가 결정을 기다리면, 줄이 호박색이 되고 다시 입력할 때까지 `⚠ YOUR TURN · <이유>`를 띄웁니다. `lit review work`가 도는 동안에는 다섯 레인(goal, qa, quality, security, context)이 보고하는 대로 레인마다 제 색과 판정 표시를 달고 나타나며, `2/5` 같은 수도 함께 보입니다. 경로가 도는 사이 계획이나 목표가 끝나면 `✦ DONE ✦`이 20초 동안 뜹니다. 같은 워크스페이스의 다른 대화는 `+2 running · 1 idle` 같은 수 하나로 보이고(줄이 좁으면 `+3 others`로 줄어듭니다), 각 대화의 훅이 남기는 작은 liveness 기록에서 읽습니다. 방금 끝난 start-work는 1분 동안 끝난 것으로 셉니다. agy는 줄을 다시 그리는 때를 스스로 정하므로 어떤 모양도 다시 그려지기를 기다려야 뜻이 통하는 일은 없습니다. 글자는 그대로 있고 노을만 다시 그릴 때 움직이며, `NO_COLOR`에서도 표시 글자는 평문으로 남습니다.
 
-### Tern의 LIT 줄
+### Tern의 LIT 카드
 
-Tern 앱에서 `agy`를 실행하면 Tern이 자기 채팅창을 띄우므로 agy의 상태 표시줄이 보이지 않습니다. `litgravity tern install`은 지금 있는 칸의 상태를 Tern 위젯 막대에 한 줄로 보여 줍니다. `🔥 LIT` 표시, 상태(READY, PLAN, WORK, REVIEW, DONE), `2/5` 같은 개수가 붙은 계획이나 경로 이름, 지금 쓰는 스킬이 차례로 나옵니다. 당신을 기다리는 일이 있으면 YOUR TURN과 그 내용이 주황색으로 맨 앞에 나옵니다. 줄 위에 포인터를 올리면 전체 내용이 보입니다. agy 채팅이 없는 칸에는 아무것도 나오지 않습니다.
+Tern 앱에서 `agy`를 실행하면 Tern이 자기 채팅창을 띄우므로 agy의 상태 표시줄이 보이지 않습니다. `litgravity tern install`은 지금 있는 칸의 채팅 아래에 같은 LIT 카드를 놓습니다. `🔥 LIT` 표시와 계획이나 경로 이름과 시계, 상태(READY, PLAN, WORK, REVIEW, DONE), 지금 단계가 켜진 단계 길, 할 일 개수와 막대와 다음 할 일, 마지막 도구, 도우미 셋까지, 스킬이 보이고, 아래쪽 가장자리에는 브랜치, 모델, 이 폴더의 다른 대화, 버전이 나옵니다. 당신을 기다리는 일이 있으면 카드가 주황색이 되고 YOUR TURN과 그 내용을 보여 줍니다. 채팅은 카드 자리만큼 위로 올라가고, agy 채팅이 없는 칸에는 카드도 빈자리도 없습니다.
+
+`🔥 LIT`를 누르면 카드가 한 줄로 접히고, 다시 누르면 펴집니다. Tern이 그 선택을 기억합니다. 높이가 520 px보다 낮은 창에서는 저절로 한 줄만 나옵니다. 시스템이나 Tern이 움직임을 줄이면 카드의 움직임도 멈춥니다.
 
 | 명령 | 하는 일 |
 |---|---|
 | `npx @litfamily/litgravity tern install` | 할 일을 보여 주고 y/N을 물은 뒤, Tern이 자기 플러그인 폴더에 복사하게 합니다. 터미널이 없으면 할 일만 보여 주고, `--yes`를 주면 진행합니다 |
-| `npx @litfamily/litgravity tern status` | Tern에 줄이 있는지, 어디에 있는지 알려 줍니다 |
+| `npx @litfamily/litgravity tern status` | Tern에 카드가 있는지, 어디에 있는지 알려 줍니다 |
 | `npx @litfamily/litgravity tern remove` | y/N을 묻거나 `--yes`를 받고 다시 뺍니다. `uninstall`도 함께 뺍니다 |
 
-- `install`과 `update`는 Tern이 있을 때 한 번만 묻고, 아니요라고 하면 기억합니다. 이미 넣은 줄은 `update`가 묻지 않고 새 판으로 바꿉니다.
+- `install`과 `update`는 Tern이 있을 때 한 번만 묻고, 아니요라고 하면 기억합니다. 이미 넣은 카드는 `update`가 묻지 않고 새 판으로 바꿉니다.
 - 직접 만들었거나, 링크로 걸었거나, 고친 `litgravity` 플러그인은 바꾸지도 지우지도 않고 자리만 알려 줍니다.
-- 줄은 이 컴퓨터의 상태만 보여 줍니다. ssh로 다른 컴퓨터에 연결한 칸의 채팅은 나오지 않습니다.
-- 훅은 칸마다 작은 파일 하나를 `~/.local/state/litgravity/tern/`(`$XDG_STATE_HOME/litgravity/tern/`)에 둡니다. 상태, 계획 이름, 개수, 스킬만 있고 프롬프트 글과 전체 경로는 없습니다. 채팅이 끝나면 Tern이 지우고, 하루가 지난 파일은 다음 새 대화가 시작될 때 지워집니다.
+- 카드는 이 컴퓨터의 상태만 보여 줍니다. ssh로 다른 컴퓨터에 연결한 칸의 채팅은 나오지 않습니다.
+- 컨텍스트, 쿼터, 비용은 없습니다. agy가 상태 표시줄에만 알려 주고 훅에는 알려 주지 않기 때문입니다. 도구 이름은 끝난 뒤에 나오고, 도우미만 도는 동안에도 보입니다.
+- 훅은 칸마다 작은 파일 하나를 `~/.local/state/litgravity/tern/`(`$XDG_STATE_HOME/litgravity/tern/`)에 둡니다. 카드에 나오는 이름, 개수, 시각과 다음 할 일의 제목만 있고 프롬프트 글과 전체 경로는 없습니다. 채팅이 끝나면 Tern이 지우고, 하루가 지난 파일은 다음 새 대화가 시작될 때 지워집니다.
 - 채팅 안에서 agy가 다른 agy를 실행하면, 채팅의 다음 단계까지 그쪽 상태가 보일 수 있습니다.
 - agy의 Tern 채팅에서는 자동 인계가 시작되지 않습니다. agy가 거기서는 훅에 컨텍스트 창 크기를 알려 주지 않기 때문입니다. `tern plain agy`는 agy의 원래 화면을 띄우고, 상태 표시줄이 켜져 있으면 거기서는 자동 인계가 됩니다.
 

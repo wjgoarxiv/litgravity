@@ -206,7 +206,7 @@ function windowSize(size) {
   return `${Math.max(1, Math.round(size / 1000))}k`;
 }
 
-function modelOf(input) {
+export function modelOf(input) {
   const m = input.model;
   const name = typeof m === 'string' ? m : obj(m) ? (m.display_name ?? m.displayName ?? m.name ?? m.id) : null;
   if (typeof name !== 'string' || !name.trim()) return null;
@@ -344,7 +344,7 @@ const parseSemver = (v) => {
   const m = /^(\d+)\.(\d+)\.(\d+)/u.exec(String(v ?? '').trim());
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 };
-function installedNewerVersion(env, dir) {
+export function installedNewerVersion(env, dir) {
   const loaded = parseSemver(pluginVersion());
   if (!loaded) return null;
   const home = env.HOME || homedir();
@@ -566,7 +566,7 @@ function settledGoalOf(route) {
   return { open: null, pass: rec.criteria.length, total: rec.criteria.length, paths: [], stage: { current: MAPS.loop.length - 1, id: '' } };
 }
 
-function goalOf(route) {
+export function goalOf(route) {
   const payload = { conversationId: route.id, workspacePaths: [route.dir] };
   const goal = openGoal(payload, route.state, route.dir);
   if (!goal) return settledGoalOf(route);
@@ -580,7 +580,7 @@ function goalOf(route) {
   return { ...goal, paths, stage: stageOf({ ...goal, paths }, route.dir) };
 }
 
-function teamOf(route) {
+export function teamOf(route) {
   const base = join(route.dir, '.litgravity', 'team');
   let best = null;
   for (const name of list(base, 40)) {
@@ -625,7 +625,7 @@ function doneOf(route, now) {
 
 // The review-work lanes of the review folder written since the route started (`.litgravity/evidence/<slug>/review/`),
 // each with the verdict its `lane-N-<name>.md` reports, or null while it has not reported. null before any folder.
-function reviewLanesOf(route) {
+export function reviewLanesOf(route) {
   const since = num(route.state.activatedAt) ?? 0;
   const base = join(route.dir, '.litgravity', 'evidence');
   let best = null;
@@ -972,12 +972,9 @@ function finishedWork(dir, id, env) {
   }
 }
 
-// The other conversations of this workspace, from their liveness records: `+N running · M idle`, and `K done` for a
-// start-work that finished in the last minute. One row has room for counts only; a lone other session still shows.
-function othersSegment(input, ctx) {
-  const { g, env, now } = ctx;
-  const self = input.conversation_id ?? input.conversationId;
-  const dir = workspaceDirs(input)[0];
+// The other conversations of this workspace, from their liveness records: `N running`, `M idle`, and `K done` for a
+// start-work that finished in the last minute. null when there is none.
+export function otherCounts(dir, self, env, now) {
   const probe = dir ? sessionPath(dir, 'probe', env) : null;
   if (!probe) return null;
   const counts = { running: 0, idle: 0, done: 0 };
@@ -990,8 +987,15 @@ function othersSegment(input, ctx) {
     }
   }
   const parts = Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
-  if (!parts.length) return null;
-  const total = counts.running + counts.idle + counts.done;
+  return parts.length ? parts : null;
+}
+
+// One row has room for counts only; a lone other session still shows.
+function othersSegment(input, ctx) {
+  const { g, env, now } = ctx;
+  const parts = otherCounts(workspaceDirs(input)[0], input.conversation_id ?? input.conversationId, env, now);
+  if (!parts) return null;
+  const total = parts.reduce((sum, part) => sum + parseInt(part, 10), 0);
   const sp = (t) => ({ t, role: 'dim' });
   return { id: 'others', prio: 6, forms: [[sp(`+${parts.join(` ${g.mid} `)}`)], [sp(`+${total} other${total === 1 ? '' : 's'}`)], [sp(`+${total}`)]] };
 }

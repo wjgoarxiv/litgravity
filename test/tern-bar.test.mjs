@@ -41,9 +41,9 @@ async function product(verb, d, p, flags = {}) {
   const code = await verb({ env: d.env, flags, interactive: Boolean(p), ask: p?.ask, cwd: d.home, print: out.print });
   return { code, text: out.text() };
 }
-const edit = (d) => appendFileSync(join(d.ours, 'bar.css'), '\n.mark { color: red; }\n');
+const edit = (d) => appendFileSync(join(d.ours, 'card.css'), '\n.mark { color: red; }\n');
 
-test('a yes installs the line with the folder the hooks write to; Enter and no terminal change nothing', async () => {
+test('a yes installs the card with the folder the hooks write to; Enter and no terminal change nothing', async () => {
   const d = desk();
   const piped = await tern(d, ['install']);
   assert.equal(piped.code, 0);
@@ -136,12 +136,12 @@ test('an update replaces an older copy of ours without a question; one the user 
   const d = desk();
   await tern(d, ['install'], { yes: true });
   // An older release: other bytes, recorded as ours.
-  writeFileSync(join(d.ours, 'bar.css'), '.old {}\n');
+  writeFileSync(join(d.ours, 'card.css'), '.old {}\n');
   writeFileSync(d.record, JSON.stringify({ files: bundleHashes(d.ours) }));
   const p = person(false);
   assert.equal((await product(update, d, p, {})).code, 0);
   assert.ok(!p.asked.includes('Tern'));
-  assert.equal(readFileSync(join(d.ours, 'bar.css'), 'utf8'), readFileSync(join(PLUGIN, 'tern', 'bar.css'), 'utf8'));
+  assert.equal(readFileSync(join(d.ours, 'card.css'), 'utf8'), readFileSync(join(PLUGIN, 'tern', 'card.css'), 'utf8'));
 
   spawnSync(FAKE, ['plugin', 'remove', 'litgravity'], { env: d.env });
   const after = person(true);
@@ -165,7 +165,7 @@ test('remove asks, takes ours out and counts as a No; uninstall takes it out too
   await tern(d, ['install'], { yes: true });
   await product(uninstall, d, null, { yes: true, scope: 'project' });
   assert.ok(existsSync(d.ours));
-  assert.match((await product(uninstall, d, null, { dryRun: true })).text, /tern line/);
+  assert.match((await product(uninstall, d, null, { dryRun: true })).text, /tern card/);
   assert.ok(existsSync(d.ours));
   await product(uninstall, d, null, { yes: true });
   assert.ok(!existsSync(d.ours) && !existsSync(d.record));
@@ -175,7 +175,7 @@ test('an unknown verb ends with 2', async () => {
   assert.equal((await tern(desk(), ['instal'])).code, 2);
 });
 
-test('the real tern installs and removes the line in a throwaway settings folder', { skip: !REAL && 'no Tern here' }, () => {
+test('the real tern installs and removes the card in a throwaway settings folder', { skip: !REAL && 'no Tern here' }, () => {
   const { home, env } = sandbox();
   const own = { ...env, LITGRAVITY_TERN_BIN: REAL, TERN_CONFIG_DIR: join(home, 'c'), TERN_DAEMON_SOCKET: join(home, 'd.sock') };
   mkdirSync(own.TERN_CONFIG_DIR);

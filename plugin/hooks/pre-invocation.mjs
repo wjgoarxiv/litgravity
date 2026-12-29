@@ -330,7 +330,7 @@ run((payload) => {
   try { noteNamedReads(payload); } catch { /* the run then asks before it reads such a file */ }
   const finish = (r) => withNote(withHandoffLine(payload, r), reread ? REREAD_NOTICE : null);
   return out && typeof out.then === 'function' ? out.then(finish) : finish(out);
-}, {}, writeTernPane);
+}, {}, (payload) => writeTernPane(payload, { live: true }));
 
 // A prompt that only asks where things stand (now-view.mjs). The route, its run, a waiting question and YOUR TURN stay as
 // they are. Only the boundary snapshot of an active route is renewed, as at the start of every lit turn, so files the
