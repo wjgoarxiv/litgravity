@@ -13,6 +13,7 @@ import { autoUpdate } from './lib/auto-update.mjs';
 import { startFontInstall } from './lib/font-start.mjs';
 import { archiveIdleSessions } from './lib/session-archive.mjs';
 import { ensureStateIgnore } from './lib/project-state.mjs';
+import { writeTernPane } from './lib/tern-pane.mjs';
 
 const OUTPUT_STYLES = {
   eli5: 'Output style (ELI5): explain concepts and changes in plain, everyday English with short sentences and concrete analogies; avoid unexplained jargon.',
@@ -121,4 +122,4 @@ run(async (payload) => {
   const nudge = 'This workspace has recent lit sessions. The user can say `lit now` to see a cross-session brief of what was asked, done and left open.';
   if (hasRecentLitSessions(ws, env) && noticeOnce(payload, 'adhd', nudge)) parts.push(nudge);
   return injectSystem(parts.join('\n\n'));
-});
+}, {}, writeTernPane);

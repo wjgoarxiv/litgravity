@@ -11,6 +11,7 @@ import { list } from '../lib/list.mjs';
 import { inbox } from '../lib/inbox.mjs';
 import { why } from '../lib/why.mjs';
 import { extensions, EXTENSION_HELP } from '../lib/extension-manager.mjs';
+import { ternBar } from '../lib/tern-bar.mjs';
 import { packageVersion, destState } from '../lib/bundle.mjs';
 import { paths } from '../lib/paths.mjs';
 import { agyVersion } from '../lib/agy.mjs';
@@ -40,6 +41,8 @@ Commands
                skill folders (check first, move an old copy aside, copy, write a receipt). In a terminal install, update and remove
                show their plan and ask y/N; without a terminal they are a dry run until --yes.
                litgravity extensions help explains each verb
+  tern         tern install|remove|status: the LIT line of an agy chat in the Tern app's widget bar (asks y/N; a dry run
+               without a terminal until --yes)
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
                motion, accent, appearance, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
                config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
@@ -147,6 +150,8 @@ async function main() {
       return inbox({ env, cwd, flags, print });
     case 'extensions':
       return extensions({ env, args, flags, cwd, print, interactive, ask });
+    case 'tern':
+      return ternBar({ env, args, flags, print, interactive, ask });
     case 'config':
       return runConfig({ env, args, cwd, print });
     case 'prune':

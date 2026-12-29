@@ -1,6 +1,7 @@
 import { run, inject, activeRoute, appendLedger, workspaceOf } from './lib/common.mjs';
 import { takeBoundaryReport, BOUNDARY_HOLDS } from './lib/boundary.mjs';
 import { takeEditNote } from './lib/quality.mjs';
+import { writeTernPane } from './lib/tern-pane.mjs';
 
 // Runs after the tool calls of every model invocation finish. While a lit route is active it compares the workspace with
 // the snapshot taken when the turn began (see lib/boundary.mjs). A problem is reported to the model once per
@@ -16,4 +17,4 @@ run((payload) => {
   if (!problem) return note ? inject(note) : {};
   appendLedger(payload, { kind: 'note', text: `${problem.kind} reported to the model (${problem.count}/${BOUNDARY_HOLDS})` });
   return { ...inject(note ? `${problem.message}\n\n${note}` : problem.message), terminationBehavior: 'force_continue' };
-});
+}, {}, writeTernPane);

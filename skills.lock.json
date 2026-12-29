@@ -833,6 +833,7 @@
     "lib/settings-command.mjs",
     "lib/statusline.mjs",
     "lib/synthwave-data.mjs",
+    "lib/tern-bar.mjs",
     "lib/uninstall.mjs",
     "lib/update-check.mjs",
     "lib/why.mjs",
@@ -891,6 +892,7 @@
     "plugin/hooks/lib/rewind/transcripts.mjs",
     "plugin/hooks/lib/rewind/verdict.mjs",
     "plugin/hooks/lib/route-ladder.mjs",
+    "plugin/hooks/lib/route-status.mjs",
     "plugin/hooks/lib/routes.mjs",
     "plugin/hooks/lib/run-owner.mjs",
     "plugin/hooks/lib/run-snapshot.mjs",
@@ -902,6 +904,7 @@
     "plugin/hooks/lib/started-commands.mjs",
     "plugin/hooks/lib/steps.mjs",
     "plugin/hooks/lib/suggest.mjs",
+    "plugin/hooks/lib/tern-pane.mjs",
     "plugin/hooks/lib/transcript.mjs",
     "plugin/hooks/lib/windows-tree.mjs",
     "plugin/hooks/lib/workflow-stack.mjs",
@@ -1390,6 +1393,12 @@
     "plugin/skills/wikify/references/query-protocol.md",
     "plugin/skills/wikify/references/source-notes-and-citations.md",
     "plugin/skills/wikify/references/wiki-layout.md",
-    "plugin/skills/wikify/scripts/wikify-knowledge.mjs"
+    "plugin/skills/wikify/scripts/wikify-knowledge.mjs",
+    "plugin/tern/bar.css",
+    "plugin/tern/bar.luau",
+    "plugin/tern/host.luau",
+    "plugin/tern/panes.luau",
+    "plugin/tern/plugin.toml",
+    "plugin/tern/window.luau"
   ]
 }

@@ -1,0 +1,12 @@
+schema = 1
+id = "litgravity"
+name = "LitGravity"
+version = "1.0.0"
+description = "Where the focused agy chat stands: its LIT state, plan and skill, in the widget bar."
+icon = "sparkle"
+host = "host.luau"
+window = "window.luau"
+
+[ui.bar]
+entry = "bar.luau"
+styles = ["bar.css"]

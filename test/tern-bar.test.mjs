@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
+import { install, update } from '../lib/install.mjs';
+import { bundleHashes } from '../lib/bundle.mjs';
+import { ternBar } from '../lib/tern-bar.mjs';
+import { uninstall } from '../lib/uninstall.mjs';
+import { PLUGIN, ROOT, collect, mkdirp, sandbox } from './helpers.mjs';
+
+// `litgravity tern install|remove|status`, the one question at the end of install and update, and what uninstall takes
+// back. fake-tern.mjs stands in for Tern; the last test uses the real one in a throwaway settings folder.
+
+const FAKE = join(ROOT, 'test', 'fixtures', 'fake-tern.mjs');
+chmodSync(FAKE, 0o755);
+const APP = '/Applications/Tern.app/Contents/MacOS/tern';
+const REAL = resolveOnPath('tern') ?? (existsSync(APP) ? APP : null);
+
+function desk(extra = {}) {
+  const { home, env } = sandbox();
+  const dir = join(home, 'tern-plugins');
+  return { home, dir, ours: join(dir, 'litgravity'), record: join(env.XDG_DATA_HOME, 'litgravity', 'tern-bar.json'), env: { ...env, LITGRAVITY_TERN_BIN: FAKE, FAKE_TERN_DIR: dir, FAKE_TERN_LOG: join(home, 'tern.log'), ...extra } };
+}
+const calls = (d) => (existsSync(d.env.FAKE_TERN_LOG) ? readFileSync(d.env.FAKE_TERN_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l)[1]) : []);
+const changes = (d) => calls(d).filter((verb) => verb !== 'dir');
+
+function person(answer) {
+  const asked = [];
+  return { asked, ask: async (question, card) => { asked.push(card?.title ?? question); return card?.title === 'Tern' || !card ? answer : card.title !== 'Extensions'; } };
+}
+
+async function tern(d, args, flags = {}, extra = {}) {
+  const out = collect();
+  const code = await ternBar({ env: d.env, args, flags, print: out.print, ...extra });
+  return { code, text: out.text() };
+}
+async function product(verb, d, p, flags = {}) {
+  const out = collect();
+  const code = await verb({ env: d.env, flags, interactive: Boolean(p), ask: p?.ask, cwd: d.home, print: out.print });
+  return { code, text: out.text() };
+}
+const edit = (d) => appendFileSync(join(d.ours, 'bar.css'), '\n.mark { color: red; }\n');
+
+test('a yes installs the line with the folder the hooks write to; Enter and no terminal change nothing', async () => {
+  const d = desk();
+  const piped = await tern(d, ['install']);
+  assert.equal(piped.code, 0);
+  assert.match(piped.text, /--yes/);
+  assert.ok(piped.text.includes(d.ours), 'the plan names the place');
+  const no = person(false);
+  assert.equal((await tern(d, ['install'], {}, { interactive: true, ask: no.ask })).code, 0);
+  assert.deepEqual(no.asked.length, 1);
+  assert.match(no.asked[0], /\[y\/N\] $/);
+  await tern(d, ['install'], { dryRun: true, yes: true });
+  assert.deepEqual(changes(d), []);
+  assert.ok(!existsSync(d.record));
+
+  const yes = await tern(d, ['install'], {}, { interactive: true, ask: person(true).ask });
+  assert.equal(yes.code, 0, yes.text);
+  assert.deepEqual(JSON.parse(readFileSync(join(d.ours, 'config.json'), 'utf8')), { dir: join(d.env.XDG_STATE_HOME, 'litgravity', 'tern') });
+  assert.match((await tern(d, ['status'])).text, /installed/);
+  const again = await tern(d, ['install'], { yes: true });
+  assert.match(again.text, /already/);
+  assert.deepEqual(changes(d), ['install'], 'nothing to do the second time');
+});
+
+test('--yes needs no person, and a failing tern leaves no record and a non-zero exit', async () => {
+  const d = desk();
+  assert.equal((await tern(d, ['install'], { yes: true })).code, 0);
+  assert.ok(existsSync(join(d.ours, 'plugin.toml')));
+
+  const bad = desk({ FAKE_TERN_FAIL: 'install' });
+  const r = await tern(bad, ['install'], { yes: true });
+  assert.equal(r.code, 1);
+  assert.match(r.text, /install failed on purpose/);
+  assert.ok(!existsSync(bad.record));
+
+  const none = desk({ LITGRAVITY_TERN_BIN: '/no/such/tern' });
+  assert.equal((await tern(none, ['install'], { yes: true })).code, 1);
+  assert.equal((await tern(none, ['status'])).code, 0);
+});
+
+test('a plugin that is not ours, a linked one and an edited copy are never replaced or removed, and the place is named', async () => {
+  const foreign = desk();
+  mkdirp(foreign.ours);
+  writeFileSync(join(foreign.ours, 'plugin.toml'), 'schema = 1\nid = "litgravity"\nname = "Mine"\nversion = "9"\nwindow = "w.luau"\n');
+  const renamed = desk();
+  mkdirp(join(renamed.dir, 'my-copy'));
+  writeFileSync(join(renamed.dir, 'my-copy', 'plugin.toml'), "schema = 1\nid = 'litgravity' # mine\nname = \"Mine\"\n");
+  const linked = desk();
+  mkdirp(linked.dir);
+  writeFileSync(join(linked.dir, 'litgravity.path'), `${linked.home}/src\n`);
+  const symlinked = desk();
+  mkdirp(symlinked.dir);
+  cpSync(join(PLUGIN, 'tern'), join(symlinked.home, 'src'), { recursive: true });
+  symlinkSync(join(symlinked.home, 'src'), symlinked.ours);
+  const edited = desk();
+  await tern(edited, ['install'], { yes: true });
+  edit(edited);
+  for (const [name, d, place] of [['foreign', foreign, foreign.ours], ['renamed', renamed, join(renamed.dir, 'my-copy')], ['linked', linked, join(linked.dir, 'litgravity.path')], ['symlinked', symlinked, symlinked.ours], ['edited', edited, edited.ours]]) {
+    const before = changes(d).length;
+    for (const verb of ['install', 'remove']) {
+      const r = await tern(d, [verb], { yes: true });
+      assert.equal(r.code, 1, `${name} ${verb}: ${r.text}`);
+      assert.ok(r.text.includes(place), `${name} ${verb} names ${place}`);
+    }
+    assert.equal((await product(install, d, person(true))).code, 0, name);
+    await product(uninstall, d, null, { yes: true });
+    assert.equal(changes(d).length, before, `${name}: tern was asked to change nothing`);
+  }
+});
+
+test('install asks once, --yes is no answer, a No is remembered, and a later tern install still works', async () => {
+  const d = desk();
+  const agent = await product(install, d, null, { yes: true });
+  assert.match(agent.text, /litgravity(?:@latest)? tern install/);
+  assert.deepEqual(changes(d), []);
+  const no = person(false);
+  await product(install, d, no, { yes: true });
+  assert.deepEqual(no.asked.filter((t) => t === 'Tern'), ['Tern'], 'the product --yes does not answer it');
+  const later = person(true);
+  await product(update, d, later, {});
+  assert.ok(!later.asked.includes('Tern'));
+  assert.deepEqual(changes(d), []);
+  assert.equal((await tern(d, ['install'], { yes: true })).code, 0);
+
+  const yes = desk();
+  const r = await product(install, yes, person(true));
+  assert.equal(r.code, 0, r.text);
+  assert.ok(existsSync(yes.record));
+});
+
+test('an update replaces an older copy of ours without a question; one the user took out in Tern stays out', async () => {
+  const d = desk();
+  await tern(d, ['install'], { yes: true });
+  // An older release: other bytes, recorded as ours.
+  writeFileSync(join(d.ours, 'bar.css'), '.old {}\n');
+  writeFileSync(d.record, JSON.stringify({ files: bundleHashes(d.ours) }));
+  const p = person(false);
+  assert.equal((await product(update, d, p, {})).code, 0);
+  assert.ok(!p.asked.includes('Tern'));
+  assert.equal(readFileSync(join(d.ours, 'bar.css'), 'utf8'), readFileSync(join(PLUGIN, 'tern', 'bar.css'), 'utf8'));
+
+  spawnSync(FAKE, ['plugin', 'remove', 'litgravity'], { env: d.env });
+  const after = person(true);
+  await product(update, d, after, {});
+  assert.ok(!after.asked.includes('Tern'));
+  assert.ok(!existsSync(d.ours));
+});
+
+test('remove asks, takes ours out and counts as a No; uninstall takes it out too, but not at project scope', async () => {
+  const d = desk();
+  await tern(d, ['install'], { yes: true });
+  await tern(d, ['remove']);
+  await tern(d, ['remove'], {}, { interactive: true, ask: person(false).ask });
+  assert.ok(existsSync(d.ours));
+  assert.equal((await tern(d, ['remove'], {}, { interactive: true, ask: person(true).ask })).code, 0);
+  assert.ok(!existsSync(d.ours));
+  const p = person(true);
+  await product(install, d, p);
+  assert.ok(!p.asked.includes('Tern'));
+
+  await tern(d, ['install'], { yes: true });
+  await product(uninstall, d, null, { yes: true, scope: 'project' });
+  assert.ok(existsSync(d.ours));
+  assert.match((await product(uninstall, d, null, { dryRun: true })).text, /tern line/);
+  assert.ok(existsSync(d.ours));
+  await product(uninstall, d, null, { yes: true });
+  assert.ok(!existsSync(d.ours) && !existsSync(d.record));
+});
+
+test('an unknown verb ends with 2', async () => {
+  assert.equal((await tern(desk(), ['instal'])).code, 2);
+});
+
+test('the real tern installs and removes the line in a throwaway settings folder', { skip: !REAL && 'no Tern here' }, () => {
+  const { home, env } = sandbox();
+  const own = { ...env, LITGRAVITY_TERN_BIN: REAL, TERN_CONFIG_DIR: join(home, 'c'), TERN_DAEMON_SOCKET: join(home, 'd.sock') };
+  mkdirSync(own.TERN_CONFIG_DIR);
+  const cli = (...args) => spawnSync(process.execPath, [join(ROOT, 'bin', 'litgravity.mjs'), 'tern', ...args], { env: own, cwd: home, encoding: 'utf8' });
+  const plugins = join(own.TERN_CONFIG_DIR, 'plugins');
+  const put = cli('install', '--yes');
+  assert.equal(put.status, 0, put.stdout + put.stderr);
+  assert.ok(existsSync(join(plugins, 'litgravity', 'config.json')));
+  const list = spawnSync(REAL, ['plugin', 'list', '--json'], { env: own, encoding: 'utf8' }).stdout;
+  assert.match(list, /"litgravity"/);
+  assert.match(list, /"ready"/);
+  assert.equal(cli('remove', '--yes').status, 0);
+  assert.deepEqual(readdirSync(plugins), []);
+});

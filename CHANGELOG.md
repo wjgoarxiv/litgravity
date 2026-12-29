@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- agy's chat in the Tern app can show where the work stands: a `🔥 LIT` line in Tern's widget bar with the state, the plan with its count and the current skill, and in amber what waits for you. Add it with `npx @litfamily/litgravity tern install`, take it out with `tern remove`. `install` and `update` ask once when Tern is here, with No as the default, and `--yes` does not answer that question. `uninstall` takes the line out again.
+
 ## 1.1.22 — 2026-12-28
 
 - `lit now` now sees a question the assistant closed with when it is set in bold or italics (`**Shall I push it?**`). Before, that conversation did not count as waiting for you.

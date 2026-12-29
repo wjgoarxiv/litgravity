@@ -41,12 +41,13 @@ function trace(payload, out) {
 
 // Every hook prints one JSON object and exits 0 on its own errors: a broken hook must never block the user's session.
 // An empty object is the "no opinion" answer for every event except PreToolUse, where agy reads it as a denial, so that
-// hook passes its own fallback.
-export function run(main, fallback = {}) {
+// hook passes its own fallback. `after(payload)` is async work that starts once the answer is out; its errors are dropped.
+export function run(main, fallback = {}, after = null) {
   let payload = {};
   const print = (out) => {
     trace(payload, out);
     process.stdout.write(`${JSON.stringify(out ?? {})}\n`);
+    after?.(payload).catch(() => {});
   };
   try {
     payload = readPayload();

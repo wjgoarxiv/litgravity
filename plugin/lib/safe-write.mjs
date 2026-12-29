@@ -28,12 +28,12 @@ export function assertWritableTarget(target) {
 }
 
 // Writes through a temp file in the same directory and a rename, which replaces the entry instead of following it.
-export function writeFileAtomic(target, content) {
+export function writeFileAtomic(target, content, { mode } = {}) {
   assertWritableTarget(target);
   mkdirSync(dirname(target), { recursive: true });
   const tmp = join(dirname(target), `.${basename(target)}.tmp-${process.pid}`);
   try {
-    writeFileSync(tmp, content, { flag: 'wx' });
+    writeFileSync(tmp, content, { flag: 'wx', mode });
     renameSync(tmp, target);
   } finally {
     rmSync(tmp, { force: true });

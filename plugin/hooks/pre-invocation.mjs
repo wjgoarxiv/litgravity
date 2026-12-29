@@ -24,6 +24,7 @@ import { pruneLines, pruneReport } from './lib/prune.mjs';
 import { inviteMessage, parseInvitePrompt, recordInvite, shareLine } from './lib/invite.mjs';
 import { nowNote } from './lib/now-view.mjs';
 import { REREAD_NOTICE, autoHandoffWord, compactedSinceLastPrompt } from './lib/context-pressure.mjs';
+import { writeTernPane } from './lib/tern-pane.mjs';
 
 // agy has no UserPromptSubmit event. PreInvocation fires before every model call; invocationNum 0 is the first call of a
 // user turn, and its transcript already holds the prompt. The router reads that prompt, applies the D1 re-entry rule
@@ -329,7 +330,7 @@ run((payload) => {
   try { noteNamedReads(payload); } catch { /* the run then asks before it reads such a file */ }
   const finish = (r) => withNote(withHandoffLine(payload, r), reread ? REREAD_NOTICE : null);
   return out && typeof out.then === 'function' ? out.then(finish) : finish(out);
-});
+}, {}, writeTernPane);
 
 // A prompt that only asks where things stand (now-view.mjs). The route, its run, a waiting question and YOUR TURN stay as
 // they are. Only the boundary snapshot of an active route is renewed, as at the start of every lit turn, so files the

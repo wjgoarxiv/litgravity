@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { sandbox, workspace, turn, runHook, basePayload, modelStep, writeTranscript, mkdirp } from './helpers.mjs';
+
+// The pane file agy's chat in Tern gets its LIT line from: `<state>/tern/<TERN_PANE>.json`, written by the four hook
+// events a chat fires. A pane file never changes a hook's answer.
+
+const HOUR = 60 * 60 * 1000;
+const dirOf = (env) => join(env.XDG_STATE_HOME, 'litgravity', 'tern');
+const paneFile = (env, pane = env.TERN_PANE) => join(dirOf(env), `${pane}.json`);
+const read = (env, pane) => JSON.parse(readFileSync(paneFile(env, pane), 'utf8'));
+const inPane = (env, pane) => ({ ...env, TERN_PANE: String(pane) });
+const reply = (ws, step) => writeFileSync(ws.transcript, `${readFileSync(ws.transcript, 'utf8')}${step}\n`);
+const stop = (ws, env, extra = {}) => runHook('stop', basePayload(ws, { terminationReason: 'NO_TOOL_CALL', ...extra }), env);
+const start = (ws, env, extra = {}) => runHook('session-start', basePayload(ws, { hookEventName: 'SessionStart', ...extra }), env);
+const plan = (ws, name, rows) => {
+  mkdirp(join(ws.dir, 'plans'));
+  writeFileSync(join(ws.dir, 'plans', name), `Status: approved\n${rows.join('\n')}\n`);
+};
+
+test('a chat is READY, then shows its running plan with the count, then its end', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  writeTranscript(ws, []);
+  start(ws, env);
+  assert.deepEqual({ ...read(env), at: 0 }, { version: 1, session: 'conv-test-0001', at: 0, state: 'READY', title: '', done: null, total: null, waiting: null, skill: '' });
+  assert.ok(Math.abs(Date.now() - read(env).at) < 60_000, 'at is the time in milliseconds');
+  assert.equal(statSync(paneFile(env)).mode & 0o777, 0o600);
+
+  plan(ws, 'csv-export.md', ['- [x] 1. Add the flag', '- [ ] 2. Test it']);
+  turn(ws, env, 'lit start plans/csv-export.md', 1);
+  const work = read(env);
+  assert.deepEqual([work.state, work.title, work.done, work.total, work.skill, work.waiting], ['WORK', 'csv-export', 1, 2, 'start-work', null]);
+  assert.ok(!readFileSync(paneFile(env), 'utf8').includes(ws.dir), 'no full path');
+
+  plan(ws, 'csv-export.md', ['- [x] 1. Add the flag', '- [x] 2. Test it']);
+  runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  assert.deepEqual([read(env).state, read(env).done, read(env).total], ['DONE', 2, 2]);
+  assert.deepEqual(readdirSync(dirOf(env)), ['7.json'], 'no temp file stays');
+});
+
+test('a turn that ends on a question is YOUR TURN and says what waits; the next prompt clears it', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  turn(ws, env, 'lit loop fix the export', 1);
+  assert.equal(read(env).state, 'WORK');
+  reply(ws, modelStep(2, 'Two formats are possible. Shall I use CSV?'));
+  stop(ws, env);
+  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'a question']);
+  turn(ws, env, 'yes', 3);
+  assert.equal(read(env).waiting, null);
+});
+
+test('a plan whose open rows are all blocked, with a step to approve, names the step count', () => {
+  const env = inPane(sandbox({ autonomy: 'ask' }).env, 7);
+  const ws = workspace();
+  plan(ws, 'a.md', ['- [x] 1. Add the flag', '- [ ] 2. BLOCKED: needs the push']);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'your reply']);
+  const sessions = join(env.XDG_STATE_HOME, 'litgravity', 'sessions');
+  const run = join(sessions, readdirSync(sessions)[0], 'conv-test-0001.run.json');
+  writeFileSync(run, JSON.stringify({ plan: 'plans/a.md', parked: [{ tier: 'B' }, { tier: 'X' }, { tier: 'X', held: 'a secret' }] }));
+  runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', 'approval of 2 steps']);
+});
+
+test('two chats in one folder each keep their own line', () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two']);
+  turn(ws, inPane(env, 1), 'lit start plans/a.md', 1);
+  turn(ws, inPane(env, 2), 'lit plan a tiny todo app', 3, { conversationId: 'conv-test-0002' });
+  assert.deepEqual([read(env, 1).session, read(env, 1).title, read(env, 1).state], ['conv-test-0001', 'a', 'WORK']);
+  assert.deepEqual([read(env, 2).session, read(env, 2).title, read(env, 2).state], ['conv-test-0002', 'lit-plan', 'PLAN']);
+});
+
+test('no file outside a Tern pane, for a pane that is no number, or for a helper conversation', () => {
+  for (const pane of [undefined, '', '../x', '1/2', '1.5', '-1', '07', '9'.repeat(40)]) {
+    const { env } = sandbox();
+    const ws = workspace();
+    turn(ws, pane === undefined ? env : { ...env, TERN_PANE: pane }, 'lit loop x', 1);
+    assert.ok(!existsSync(dirOf(env)), `TERN_PANE=${pane}`);
+  }
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  turn(ws, env, 'lit loop x', 1, { rootConversationId: 'conv-parent' });
+  assert.ok(!existsSync(dirOf(env)), 'a helper writes nothing');
+  turn(ws, env, 'lit loop x', 3, { rootConversationId: 'conv-test-0001' });
+  assert.ok(existsSync(paneFile(env)), 'the main conversation is its own root');
+});
+
+test('a pane file that cannot be written changes neither the answer nor the exit code, and no link is followed', () => {
+  const plain = sandbox().env;
+  const first = workspace();
+  const want = turn(first, plain, 'lit loop fix it', 1);
+
+  const linked = inPane(sandbox().env, 7);
+  const away = mkdirp(join(linked.HOME, 'away'));
+  mkdirp(join(linked.XDG_STATE_HOME, 'litgravity'));
+  symlinkSync(away, dirOf(linked));
+  const file = inPane(sandbox().env, 7);
+  mkdirp(join(file.XDG_STATE_HOME, 'litgravity'));
+  writeFileSync(dirOf(file), 'not a folder');
+  const target = inPane(sandbox().env, 7);
+  mkdirp(dirOf(target));
+  const other = join(target.HOME, 'other.json');
+  writeFileSync(other, 'keep');
+  symlinkSync(other, paneFile(target));
+  for (const env of [linked, file, target]) {
+    // Each home starts fresh, so the same prompt gets the same answer once the temp paths are taken out.
+    const ws = workspace();
+    const r = turn(ws, env, 'lit loop fix it', 1);
+    const same = (text, e, w) => text.replaceAll(w.dir, '<ws>').replaceAll(e.HOME, '<home>');
+    assert.equal(r.status, 0);
+    assert.equal(r.stderr, '');
+    assert.equal(same(r.stdout, env, ws), same(want.stdout, plain, first));
+  }
+  assert.deepEqual(readdirSync(away), []);
+  assert.equal(readFileSync(other, 'utf8'), 'keep');
+});
+
+test('an unchanged state is not written again until the file is an hour old', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  turn(ws, env, 'lit loop fix it', 1);
+  const at = read(env).at;
+  runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  assert.equal(read(env).at, at);
+  writeFileSync(paneFile(env), JSON.stringify({ ...read(env), at: at - 2 * HOUR }));
+  runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  assert.ok(read(env).at >= at, 'a chat still at work does not go stale');
+});
+
+test('a new conversation removes pane files older than a day and leaves the rest', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  writeTranscript(ws, []);
+  mkdirSync(dirOf(env), { recursive: true });
+  const old = new Date(Date.now() - 25 * HOUR);
+  for (const name of ['1.json', '2.json', 'notes.json']) writeFileSync(join(dirOf(env), name), '{}');
+  utimesSync(join(dirOf(env), '1.json'), old, old);
+  utimesSync(join(dirOf(env), 'notes.json'), old, old);
+  start(ws, env);
+  assert.deepEqual(readdirSync(dirOf(env)).sort(), ['2.json', '7.json', 'notes.json']);
+});

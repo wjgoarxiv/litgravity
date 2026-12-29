@@ -1,0 +1,44 @@
+# The LIT line follows the focused pane, and is gone with nothing to say.
+size 1000 320
+ready
+wait 1500
+shot empty
+palette "Seed plan"
+key Enter
+wait 1500
+shot plan
+split right
+ready
+wait 1500
+shot other-empty
+palette "Seed question"
+key Enter
+wait 1500
+shot question
+focus left
+wait 1500
+shot back
+# The pane's command ends: the host half removes its file.
+run "echo over"
+expect "over"
+wait 1500
+shot finished
+focus right
+wait 1500
+shot still-question
+palette "Seed broken"
+key Enter
+wait 1500
+shot broken
+palette "Seed long"
+key Enter
+size 700 320
+wait 1500
+shot long
+palette "Seed old"
+key Enter
+wait 1500
+shot old
+# The pane goes: so does its file.
+run "exit"
+wait 1500

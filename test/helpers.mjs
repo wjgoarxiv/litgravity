@@ -30,6 +30,7 @@ export function sandbox({ autonomy } = {}) {
     XDG_STATE_HOME: join(home, '.local', 'state'),
     XDG_CACHE_HOME: join(home, '.cache'),
     LITGRAVITY_AGY_BIN: FAKE_AGY,
+    LITGRAVITY_TERN_BIN: join(home, 'no-tern'), // no test finds this machine's Tern
     LITGRAVITY_HUD_GLYPHS: 'square', // no test reads this machine's fonts
     LITGRAVITY_ICON_FONT_SOURCE: join(home, 'no-such-font.zip'), // the font step fails at once; no test downloads the font
     LITGRAVITY_NO_UPDATE_CHECK: '1',

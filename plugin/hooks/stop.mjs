@@ -15,6 +15,7 @@ import { autoHandoffHold } from './lib/context-pressure.mjs';
 import { qualityHold } from './lib/quality.mjs';
 import { asksStatus } from './lib/now-question.mjs';
 import { openIds, planDecisions, settlesByUse, skippedIds } from './lib/skill-plan.mjs';
+import { writeTernPane } from './lib/tern-pane.mjs';
 
 // The newest plans/*.md written since the route started, as `plans/<name>.md`, or null.
 function planWrittenSince(cwd, since) {
@@ -80,7 +81,7 @@ run((payload) => {
     if (reason) return finish(holdStop(reason));
   }
   return finish(out);
-});
+}, {}, writeTernPane);
 
 // A goal LitGravity armed is checked at every normal turn end (advisory: agy's own /goal is not reachable from a hook).
 // When it is met the record is cleared and the turn is held once, so the user hears the fixed status line.
