@@ -123,6 +123,19 @@ test('a paused run is PAUSED once its turn ended, and names the word that goes o
   assert.deepEqual([read(env).look, read(env).state, read(env).waiting], ['paused', 'PAUSED', '`lit resume` goes on']);
 });
 
+test("the user's motion setting reaches the card", () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const config = join(mkdirp(join(env.XDG_DATA_HOME, 'litgravity')), 'config.json');
+  let step = 1;
+  for (const [settings, motion] of [[{}, null], [{ motion: 'subtle' }, 'subtle'], [{ motion: 'off' }, 'off'], [{ look: 'still' }, 'off']]) {
+    writeFileSync(config, JSON.stringify(settings));
+    turn(ws, env, 'lit loop fix it', step);
+    assert.equal(read(env).motion, motion);
+    step += 2;
+  }
+});
+
 test('two chats in one folder each keep their own card', () => {
   const { env } = sandbox();
   const ws = workspace();

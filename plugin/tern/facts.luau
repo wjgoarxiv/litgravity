@@ -57,6 +57,7 @@ local function read(raw: string): { [string]: any }?
 		since = number(file.since),
 		club = file.club == true,
 		last = text(file.last),
+		motion = text(file.motion),
 	})
 	local stages, skills = each(file.stages, named), each(file.skills, text)
 	out.lanes = each(file.lanes, text)

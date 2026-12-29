@@ -47,6 +47,12 @@ function stagesOf(entry, goal, count, finished) {
   return labels.map((name, i) => ({ name: i === at && count ? `${name} ${count.done}/${count.total}` : name, state: i < at ? 'done' : i === at ? 'now' : 'todo' }));
 }
 
+// The user's own word on the card's sunset (`config look still`, `config motion subtle|off`); null when it moves in full.
+function motionOf(env) {
+  const motion = readSetting('look', env) === 'still' ? 'off' : readSetting('motion', env);
+  return motion === 'full' ? null : motion;
+}
+
 /** `live`: the turn goes on. `turn`: when it began, in ms. */
 export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
   const known = state?.route && !state.corrupt ? state.route : null;
@@ -62,6 +68,7 @@ export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
     restart,
     release: /^\d/.test(version) ? version : null,
     club: Boolean(readInvite(env)) && readSetting('club', env) !== 'off',
+    motion: motionOf(env),
   };
   if (!known) {
     return { look: 'idle', state: live ? 'WORKING' : 'READY', title: 'ready', note: 'no lit route yet · type `lit <task>` to start one', ...common };

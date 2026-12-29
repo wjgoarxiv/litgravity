@@ -1396,6 +1396,7 @@
     "plugin/skills/wikify/references/wiki-layout.md",
     "plugin/skills/wikify/scripts/wikify-knowledge.mjs",
     "plugin/tern/card.luau",
+    "plugin/tern/evening.luau",
     "plugin/tern/facts.luau",
     "plugin/tern/host.luau",
     "plugin/tern/panes.luau",

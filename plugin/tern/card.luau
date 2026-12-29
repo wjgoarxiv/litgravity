@@ -2,11 +2,13 @@
 -- plugin no place inside a chat, but generated content stands in its flow: it moves with the input, covers nothing and is
 -- gone with the sheet. It has one colour for all its letters, so the letters are in pictures; only the clock is text.
 
+local evening = require("./evening")
+
 local CELL = 7.2 -- px, a cell of the 12 px mono face
 local ROW = 20
 local MOST = 720 -- px, as wide as the card gets
-local HALF = 380 -- px, the picture at the right end: the state and the evening
-local EVENING = 186 -- px the evening takes with its margin
+local HALF = 380 -- px, the picture at the right end: the state and the frame
+local ASIDE = 186 -- px the evening takes with its margin
 local TIGHT = 700 -- px; a narrower chat gets shorter rows, and one under NARROW no evening
 local NARROW = 560
 
@@ -22,29 +24,37 @@ local INK = {
 }
 local FIRE = { "flame", "rose", "pink", "plum", "violet", "cyan" } -- the stages, and the rules of the status line
 
--- By look: the leading ink, the chip of the stage at work, the LIT pill, and for each theme the edge from left to right and
--- the sun's three stripes with the sea.
+-- By look: the leading ink, the chip of the stage at work, the LIT pill, for each theme the edge from left to right and the
+-- sun's three stripes with the sea from under the sun outward, and whether the evening moves.
 local NEON = { dark = { "#ff2d95", "#b48cff", "#5fd7ff" }, light = { "#e0247f", "#8a5cf0", "#1c9ccb" } }
 local GOLD = { dark = { "#ffaf3c", "#ffd080", "#ffaf3c" }, light = { "#d08a1c", "#e8b04e", "#d08a1c" } }
-local COOL = { dark = { "#7dcfff", "#7aa2f7", "#c890dc", "#8f7fd0" }, light = { "#7dcfff", "#7aa2f7", "#c890dc", "#8d7cc4" } }
-local WARM = { dark = { "#ffc95a", "#ffaf3c", "#e08a1e", "#9a6420" }, light = { "#ffc95a", "#ffaf3c", "#e08a1e", "#b98a45" } }
+local function both(evening) return { dark = evening, light = evening } end
+local COOL = both({ sun = { "#7dcfff", "#7aa2f7", "#c890dc" }, sea = { "#f7768e", "#bb9af7", "#7aa2f7", "#7dcfff", "#3d59a1" } })
+local WARM = both({ sun = { "#ffc95a", "#ffaf3c", "#e08a1e" }, sea = { "#ffd98a", "#ffaf3c", "#e08a1e", "#9a6420", "#5a4020" } })
+local MINT = both({ sun = { "#d6f5aa", "#96e696", "#6bdb8f" }, sea = { "#d6f5aa", "#6bdb8f", "#5fd7ff", "#7aa2f7", "#3d59a1" } })
+local CLUB = both({ sun = { "#ffe882", "#ffd24a", "#daa520" }, sea = { "#ffec96", "#ffd24a", "#daa520", "#a0782a", "#604a22" } })
+local NIGHT = {
+	dark = { sun = { "#466f82", "#46587f", "#6b5276" }, sea = { "#6b5276", "#5d5c86", "#46587f", "#466f82", "#30405e" } },
+	light = { sun = { "#bfe0ee", "#bccaec", "#e0cbe6" }, sea = { "#e0cbe6", "#c9bfe2", "#bccaec", "#bfe0ee", "#a9b8d6" } },
+}
+local FAINT = { dark = "#30363d", light = "#d5dae2" }
 local BRAND, SKY = { "#7dcfff", "#7aa2f7", "#bb9af7", "#f7768e" }, { "#b48cff", "#5fd7ff" }
 local LOOKS = {
-	work = { lead = "cyan", chip = SKY, pill = BRAND, edge = NEON, sun = COOL },
-	review = { lead = "cyan", chip = SKY, pill = BRAND, edge = NEON, sun = COOL },
+	work = { moves = true, lead = "cyan", chip = SKY, pill = BRAND, edge = NEON, sun = COOL },
+	review = { moves = true, lead = "cyan", chip = SKY, pill = BRAND, edge = NEON, sun = COOL },
 	idle = {
 		lead = "dim", chip = SKY, pill = BRAND,
 		edge = { dark = { "#82305a", "#67578c", "#3f7286" }, light = { "#d9a3bf", "#b9a9dc", "#9cc4d4" } },
-		sun = { dark = { "#466f82", "#46587f", "#6b5276", "#554d78" }, light = { "#bfe0ee", "#bccaec", "#e0cbe6", "#b9b0d2" } },
+		sun = NIGHT,
 	},
 	turn = { lead = "amber", chip = { "#ff9a3c", "#ffc95a" }, pill = { "#ffc95a", "#ffaf3c" }, edge = GOLD, sun = WARM, warm = true },
 	paused = { lead = "amber", chip = { "#c9a063", "#dcbb84" }, pill = BRAND, edge = GOLD, sun = WARM, warm = true },
 	done = {
 		lead = "green", chip = { "#5fd7ff", "#6bdb8f" }, pill = BRAND,
 		edge = { dark = { "#5fd7ff", "#6bdb8f", "#5fd7ff" }, light = { "#1c9ccb", "#2ca45c", "#1c9ccb" } },
-		sun = { dark = { "#d6f5aa", "#96e696", "#6bdb8f", "#3f8f8a" }, light = { "#c4ec90", "#86dd86", "#55c97b", "#4d9c74" } },
+		sun = MINT,
 	},
-	rewind = { lead = "violet", chip = { "#ff6337", "#ffd23c", "#6bdb8f", "#5fd7ff" }, pill = { "#ff2d95", "#ff6337", "#ffd23c", "#6bdb8f", "#5fd7ff" }, edge = { dark = { "#ff2d95", "#ffd23c", "#9b6bff" }, light = { "#ff2d95", "#d9a400", "#9b6bff" } }, sun = COOL },
+	rewind = { moves = true, lead = "violet", chip = { "#ff6337", "#ffd23c", "#6bdb8f", "#5fd7ff" }, pill = { "#ff2d95", "#ff6337", "#ffd23c", "#6bdb8f", "#5fd7ff" }, edge = { dark = { "#ff2d95", "#ffd23c", "#9b6bff" }, light = { "#ff2d95", "#d9a400", "#9b6bff" } }, sun = COOL },
 }
 local HELPER = { running = { "●", "green" }, waiting = { "○", "dim" }, back = { "✓", "green" }, failed = { "✗", "red" }, blocked = { "!", "amber" }, paused = { "‖", "dim" } }
 local LANE = { "cyan", "violet", "plum", "green", "gold" }
@@ -302,9 +312,19 @@ local function status(m, tight: boolean): { any }
 	return if m.last then { line, row(2):put("└─ " .. m.last, "dim") } else { line }
 end
 
-local SUN = [[<g transform="translate(%d %d)"><path fill="%s" d="M39 23A62 52 0 0 1 131 23Z"/><path fill="%s" d="M36 26H134A62 52 0 0 1 143.6 41H26.4A62 52 0 0 1 36 26Z"/><path fill="%s" d="M25.3 44H144.7A62 52 0 0 1 147 58H23A62 52 0 0 1 25.3 44Z"/><g fill="none" stroke-linecap="round" stroke-width="1.2"><path stroke="%s" d="M12 8V16M8 12H16M156 6V14M152.5 8L159.5 12M159.5 8L152.5 12M150 27V31M148 29H152"/><path stroke="%s" stroke-width="1.4" d="M0 51H5M8 51Q10 48 12 51T16 51M150 51Q152 48 154 51T158 51M161 51H165M168 51H169"/></g></g>]]
+-- A film is the same for every chat of a look, so it is drawn once and kept.
+local films: { [string]: string } = {}
+local function film(colours, theme: string, still: boolean): string
+	local key = table.concat({ table.concat(colours[theme].sun), theme, tostring(still) }, " ")
+	if not films[key] then
+		films[key] = picture(evening.film(colours[theme].sun, colours[theme].sea, FAINT[theme], still))
+	end
+	return films[key]
+end
 
 local BOX = 'content: ""; display: block; box-sizing: border-box; background-repeat: no-repeat;'
+local SOLID = "linear-gradient(#000, #000)"
+local CLEAR = "linear-gradient(90deg, transparent 104px, #000 116px)" -- the evening's left end, where words may stand
 local FADE = "linear-gradient(90deg, #000 calc(100% - 24px), transparent)"
 local CORNER = string.format("position: absolute; z-index: 1; pointer-events: none; right: max(12px, calc(50%% - %dpx));", MOST / 2)
 
@@ -316,6 +336,8 @@ end
 --- The sheet of one chat and its pictures. `where` is the selector of the chat's pane.
 local function sheet(where: string, m: { [string]: any }): (string, { string })
 	local look = LOOKS[m.look]
+	local moves = look.moves and m.motion ~= "off"
+	local colours = if m.club and look.sun == COOL then CLUB else look.sun
 	local top = row(2):chip("🔥 LIT", "night", "url(#lit)"):gap():put("· ", "dim"):put(cut(m.title, 34), look.lead)
 	if m.club then top:gap():put("★ club", "gold") end
 	if m.age then top:gap():put(m.age, "dim") end
@@ -359,7 +381,7 @@ local function sheet(where: string, m: { [string]: any }): (string, { string })
 		return url
 	end
 	local function images(theme: string): string
-		local palette, edge, sun = INK[theme], look.edge[theme], look.sun[theme]
+		local palette, edge = INK[theme], look.edge[theme]
 		local function word(from: number): string
 			return string.format('<text x="%.1f" y="14" text-anchor="end" fill="%s">%s</text>', HALF - from * CELL, palette[look.lead], safe(state))
 		end
@@ -370,23 +392,24 @@ local function sheet(where: string, m: { [string]: any }): (string, { string })
 			return own(left, high, shapes)
 		end
 		local frame = string.format('<path fill="none" stroke="%s" stroke-width="1.5" d="M%d 10H%dA9 9 0 0 1 %d 19V%dA9 9 0 0 1 %d %dH%d"/>', edge[3], HALF - 13, HALF - 10, HALF - 1, foot + 1, HALF - 10, foot + 10, HALF - 13)
-		local evening = string.format(SUN, HALF - 182, foot - 60, sun[1], sun[2], sun[3], if m.look == "idle" then palette.dim else palette.violet, sun[4])
+		local sky = film(colours, theme, not moves)
+		table.insert(pictures, sky)
+		local side = own(HALF, high, { frame, word(2.6) })
 		local bar = string.format("linear-gradient(90deg, %s, %s 45%%, %s)", edge[1], edge[2], edge[3])
 		local out = { string.format("%s .sf-dock { --litgravity-words: %s; } @container litgravity (width < %dpx) { %s .sf-dock { --litgravity-words: %s; } }", where, words(rows), TIGHT, where, words(tight)) }
 		for k, one in lower do
-			local rule = string.format("%s { background-image: var(--litgravity-words), %s, %s, %s; } %s .sf-dock { --litgravity-base: %s; }", card, own(one.at * CELL, ROW, draw({ one }, theme, look)), bar, bar, where, px(if #lower == 1 and #one.pieces == 0 then 12 else one.at * CELL))
+			local rule = string.format("%s { background-image: var(--litgravity-words), %s, %s, %s, %s; } %s .sf-dock { --litgravity-base: %s; }", card, side, own(one.at * CELL, ROW, draw({ one }, theme, look)), bar, bar, where, px(if #lower == 1 and #one.pieces == 0 then 12 else one.at * CELL))
 			-- The one before needs its width, the corner and a piece of the edge.
 			table.insert(out, if k == 1 then rule else string.format("@container litgravity (width < %.0fpx) { %s }", lower[k - 1].at * CELL + 48, rule))
 		end
-		table.insert(out, string.format("%s { background-image: %s; } %s { background-image: %s; }", right, own(HALF, high, { frame, word(2.6), evening }), line, own(under, low, draw(below, theme, look))))
+		table.insert(out, string.format("%s { background-image: %s; } %s { background-image: %s; }", right, sky, line, own(under, low, draw(below, theme, look))))
 		table.insert(out, string.format("@container litgravity (width < %dpx) { %s { background-image: %s; } }", TIGHT, line, own(under, low, draw(close, theme, look))))
-		table.insert(out, string.format("@container litgravity (width < %dpx) { %s { background-image: %s; } }", NARROW, right, own(HALF, high, { frame, word(2.6) })))
 		table.insert(out, string.format("@container litgravity (height < 460px) { %s { background-image: %s; } %s { background-image: %s; } }", card, own(brief, ROW, draw({ short }, theme, look)), right, own(HALF, ROW, { word(1) })))
 		return table.concat(out, "\n")
 	end
 
-	-- Where the words of a row end: before the evening, the tool that runs, or the frame. The two edges are never cut.
-	local masks, sizes, spots = { "linear-gradient(#000, #000)", "linear-gradient(#000, #000)" }, { "100% " .. px(ROW), "100% " .. px(ROW) }, { "0 0", "0 " .. px(foot) }
+	-- Where the words of a row end: before the evening, the tool that runs, or the frame. The edges are never cut.
+	local masks, sizes, spots = { SOLID, SOLID, SOLID }, { "100% " .. px(ROW), "100% " .. px(ROW), px(14) .. " 100%" }, { "0 0", "0 " .. px(foot), "100% 0" }
 	for k = 1, #rows - 1 do
 		local free = if k * ROW >= foot - 60 then "var(--litgravity-aside)" else "16px"
 		if k == 2 and m.tool then
@@ -400,18 +423,21 @@ local function sheet(where: string, m: { [string]: any }): (string, { string })
 	local from = top.at * CELL
 	return table.concat({
 		-- Tern leaves 24 px above the input's part. The card stands there, so both its halves start at the same height.
-		string.format("%s .tn-body { container: litgravity / size; } %s .tv-dock { --litgravity-aside: %dpx; } %s .sf-dock { padding-top: 0; }", where, where, EVENING, where),
+		string.format("%s .tn-body { container: litgravity / size; } %s .tv-dock { --litgravity-aside: %dpx; } %s .sf-dock { padding-top: 0; }", where, where, ASIDE, where),
 		string.format("%s { %s width: calc(100%% - 24px); max-width: %s; height: %s; margin: 0 auto %s;", card, BOX, px(MOST), px(high), px(14)),
-		-- The words, the lower edge's facts, and the free piece of each edge.
-		string.format("background-size: %s %s, var(--litgravity-base) %s, calc(100%% - %.1fpx / var(--sf-zoom, 1)) 1.5px, calc(100%% - var(--litgravity-base) - %s) 1.5px;", px(left), px(high), px(ROW), from + ends, px(12)),
-		string.format("background-position: 0 0, 0 %s, %s %s, var(--litgravity-base) %s;", px(foot), px(from), px(9.2), px(foot + 9.2)),
+		-- The words, the state with the right side of the frame, the lower edge's facts, and the free piece of each edge.
+		string.format("background-size: %s %s, %s %s, var(--litgravity-base) %s, calc(100%% - %.1fpx / var(--sf-zoom, 1)) 1.5px, calc(100%% - var(--litgravity-base) - %s) 1.5px;", px(left), px(high), px(HALF), px(high), px(ROW), from + ends, px(12)),
+		string.format("background-position: 0 0, 100%% 0, 0 %s, %s %s, var(--litgravity-base) %s;", px(foot), px(from), px(9.2), px(foot + 9.2)),
 		string.format("mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; }", table.concat(masks, ", "), table.concat(sizes, ", "), table.concat(spots, ", ")),
-		string.format("%s { %s %s top: 0; width: %dpx; height: %dpx; }", right, BOX, CORNER, HALF, high),
+		-- Only the sea may reach out to the skills, and only as far as they leave it room.
+		string.format("%s { %s %s top: %dpx; width: %dpx; height: %dpx; mask-image: %s, %s; mask-size: 100%% 40px, 100%% 18px; mask-position: 0 0, 0 40px; mask-repeat: no-repeat; %s }", right, BOX, CORNER, foot - 60, evening.WIDE, evening.HIGH, CLEAR, SOLID, if moves then evening.play(m.motion == "subtle") else ""),
+		string.format("@container litgravity (width < %.0fpx) { %s { mask-image: %s, %s; } }", math.max(rows[#rows].at, tight[#tight].at) * CELL + evening.WIDE + 40, right, CLEAR, CLEAR),
+		string.format("@media (prefers-reduced-motion: reduce) { %s { animation: none; } }", right),
 		string.format("%s { %s width: calc(100%% - 24px); max-width: %s; height: %s; margin: %s auto 0; background-size: %s %s; mask-image: %s; }", line, BOX, px(MOST), px(low), px(6), px(under), px(low), FADE),
 		-- Little width: no evening. Little height: one row for the card and one for the status line.
-		string.format("@container litgravity (width < %dpx) { %s .tv-dock { --litgravity-aside: 16px; } }", NARROW, where),
-		string.format("@container litgravity (height < 460px) { %s { height: %s; background-size: %s %s; background-position: 0 0; mask-image: linear-gradient(90deg, #000 calc(100%% - %.1fpx), transparent calc(100%% - %.1fpx)); mask-size: 100%% 100%%; mask-position: 0 0; } %s { height: %dpx; } %s { height: %s; } %s { display: none; } }",
-			card, px(ROW), px(brief), px(ROW), ends + 20, ends, right, ROW, line, px(ROW), clock),
+		string.format("@container litgravity (width < %dpx) { %s .tv-dock { --litgravity-aside: 16px; } %s { display: none; } }", NARROW, where, right),
+		string.format("@container litgravity (height < 460px) { %s { height: %s; background-size: %s %s; background-position: 0 0; mask-image: linear-gradient(90deg, #000 calc(100%% - %.1fpx), transparent calc(100%% - %.1fpx)); mask-size: 100%% 100%%; mask-position: 0 0; } %s { display: block; top: 0; width: %dpx; height: %dpx; mask-image: none; animation: none; } %s { height: %s; } %s { display: none; } }",
+			card, px(ROW), px(brief), px(ROW), ends + 20, ends, right, HALF, ROW, line, px(ROW), clock),
 		images("dark"),
 		string.format("@media (prefers-color-scheme: light) { %s }", images("light")),
 	}, "\n"), pictures
@@ -434,4 +460,4 @@ local function clock(where: string, model: any, tool: { name: string, at: number
 		at, if tool.running then SPIN[now % #SPIN + 1] else "›", string.gsub(name, '[\\"]', "\\%0"), time, 2 * ROW, MOST / 2, if #model.helpers < 2 then "var(--litgravity-aside)" else "16px", ink("dark"), at, ink("light"))
 end
 
-return { sheet = sheet, clock = clock }
+return { sheet = sheet, clock = clock, keyframes = evening.keyframes }
