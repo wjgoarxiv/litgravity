@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- agy's chat in the Tern app can have the LIT card you know from the status line. It stands under its own chat, also when the window is split, and stays while you work in a shell or a file beside it. It shows the state, the stages, the plan with its count and next task, the last tool, helpers, skills, the branch and the model, and in amber what waits for you. Click `🔥 LIT` to fold it to one row. Add it with `npx @litfamily/litgravity tern install`, take it out with `tern remove`. `install` and `update` ask once when Tern is here, with No as the default, and `--yes` does not answer that question. `uninstall` takes the card out again.
+- agy's chat in the Tern app can have the LIT card and the status line you know from the terminal, inside the chat. The card stands above the input and shows the state, the stages, the plan with its count and next task, the last tool, helpers, skills, the branch and the model, and turns amber when something waits for you. The status line stands below the input: version, model, context, the 5-hour and weekly limits, the branch and your last request. Both move with the input and every chat has its own. In a low window each keeps one row. A number agy tells nobody reads `--%`. For your last request the hooks now keep its first 120 characters in the chat's small file on your computer, which only you can read. Add it with `npx @litfamily/litgravity tern install`, take it out with `tern remove`. `install` and `update` ask once when Tern is here, with No as the default, and `--yes` does not answer that question. `uninstall` takes it out again.
 
 ## 1.1.22 — 2026-12-28
 

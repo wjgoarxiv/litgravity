@@ -41,7 +41,7 @@ async function product(verb, d, p, flags = {}) {
   const code = await verb({ env: d.env, flags, interactive: Boolean(p), ask: p?.ask, cwd: d.home, print: out.print });
   return { code, text: out.text() };
 }
-const edit = (d) => appendFileSync(join(d.ours, 'card.css'), '\n.mark { color: red; }\n');
+const edit = (d) => appendFileSync(join(d.ours, 'card.luau'), '\n-- mine\n');
 
 test('a yes installs the card with the folder the hooks write to; Enter and no terminal change nothing', async () => {
   const d = desk();
@@ -136,12 +136,12 @@ test('an update replaces an older copy of ours without a question; one the user 
   const d = desk();
   await tern(d, ['install'], { yes: true });
   // An older release: other bytes, recorded as ours.
-  writeFileSync(join(d.ours, 'card.css'), '.old {}\n');
+  writeFileSync(join(d.ours, 'card.luau'), '-- old\n');
   writeFileSync(d.record, JSON.stringify({ files: bundleHashes(d.ours) }));
   const p = person(false);
   assert.equal((await product(update, d, p, {})).code, 0);
   assert.ok(!p.asked.includes('Tern'));
-  assert.equal(readFileSync(join(d.ours, 'card.css'), 'utf8'), readFileSync(join(PLUGIN, 'tern', 'card.css'), 'utf8'));
+  assert.equal(readFileSync(join(d.ours, 'card.luau'), 'utf8'), readFileSync(join(PLUGIN, 'tern', 'card.luau'), 'utf8'));
 
   spawnSync(FAKE, ['plugin', 'remove', 'litgravity'], { env: d.env });
   const after = person(true);

@@ -41,8 +41,8 @@ Commands
                skill folders (check first, move an old copy aside, copy, write a receipt). In a terminal install, update and remove
                show their plan and ask y/N; without a terminal they are a dry run until --yes.
                litgravity extensions help explains each verb
-  tern         tern install|remove|status: the LIT card under an agy chat in the Tern app (asks y/N; a dry run
-               without a terminal until --yes)
+  tern         tern install|remove|status: the LIT card and the status line inside agy's chats in the Tern app
+               (asks y/N; a dry run without a terminal until --yes)
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
                motion, accent, appearance, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
                config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder

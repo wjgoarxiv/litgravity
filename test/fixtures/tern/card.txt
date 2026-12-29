@@ -1,89 +1,33 @@
-# The LIT card follows the focused pane, and leaves nothing behind when there is nothing to say.
-size 1100 700
+# One agy chat beside a shell through every state, then a second chat. The test reads in the pictures how high the part of each
+# chat's input stands, since what the plugin draws is no element of the page.
+size 1500 1000
 ready
-wait 1500
+palette "Forget every file"
+key Enter
+agent-command "FAKE_CHAT"
+block agent
+wait 2500
 shot empty
-palette "Seed litgravity idle"
-key Enter
-wait 1500
-shot idle
-palette "Seed litgravity work"
-key Enter
-wait 1500
-shot work
+STATES
 palette "Measure a look"
 key Enter
-wait 300
-palette "Seed litgravity done"
-key Enter
-wait 1500
-shot done
-palette "Seed litgravity paused"
-key Enter
-wait 1500
-shot paused
-palette "Seed litgravity review"
-key Enter
-wait 1500
-shot review
-palette "Seed litgravity helpers"
-key Enter
-wait 1500
-shot helpers
-click ".mark"
-wait 400
-shot folded
-click ".mark"
-wait 400
-size 1100 430
-wait 400
-shot low
-# From a shell beside the chat the card stays, under the chat's pane.
-size 1200 700
-split right
-ready
-wait 1500
-shot beside
-size 1100 700
+wait 500
+# A second chat has no file yet, so it stays as Tern draws it, and the first keeps its card.
+block agent
+wait 2500
+shot second
 palette "Seed litgravity turn"
 key Enter
-wait 1500
-shot turn
+wait 2500
+shot two
 focus left
-wait 400
-shot split
-# The pane's command ends: the host half removes its file.
-run "echo over"
-expect "over"
 wait 1500
-shot finished
+shot from-the-first
+focus left
+wait 1500
+shot from-the-shell
 focus right
+focus right
+size 1500 440
 wait 1500
-shot back
-palette "Seed litgravity broken"
-key Enter
-wait 1500
-shot broken
-palette "Seed litgravity odd"
-key Enter
-wait 1500
-shot odd
-palette "Seed litgravity old"
-key Enter
-wait 1500
-shot old
-# The pane goes: so does its file.
-run "exit"
-wait 1500
-# Another chat has no card of ours, and the one beside it does not stay.
-palette "Seed litgravity work"
-key Enter
-wait 1500
-palette "New agent block"
-key Enter
-wait 1500
-shot other-chat
-focus left
-run "echo over"
-expect "over"
-wait 1500
+shot low

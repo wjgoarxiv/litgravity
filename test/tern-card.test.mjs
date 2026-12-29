@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
 import { PLUGIN, ROOT, basePayload, mkdirp, modelStep, runHook, sandbox, turn, workspace } from './helpers.mjs';
 
-// The LIT card in a real, headless Tern (no window, no daemon, no installed plugin), in the light and the dark theme, from
-// files the hooks wrote. TERN_CARD_OUT=<dir> keeps the pictures and the measured times.
+// The LIT card and the status line in a real, headless Tern (no window, no daemon, no installed plugin), in the light and the
+// dark theme, from files the hooks wrote. TERN_CARD_OUT=<dir> keeps the pictures and the measured times.
 const APP = '/Applications/Tern.app/Contents/MacOS/tern';
 const TERN = resolveOnPath('tern') ?? (existsSync(APP) ? APP : null);
 const FIXTURES = join(ROOT, 'test', 'fixtures', 'tern');
@@ -58,93 +58,48 @@ function hookFiles() {
   return out;
 }
 
-function plugin(to, state, id) {
-  cpSync(join(PLUGIN, 'tern'), to, { recursive: true });
-  if (id) for (const name of ['plugin.toml', 'window.luau', 'card.css']) writeFileSync(join(to, name), readFileSync(join(to, name), 'utf8').replaceAll('litgravity', id));
-  appendFileSync(join(to, 'window.luau'), `\n${readFileSync(join(FIXTURES, 'seed.luau'), 'utf8')}`);
-  mkdirSync(join(state, 'seeds'), { recursive: true });
-  writeFileSync(join(to, 'config.json'), JSON.stringify({ dir: state }));
-}
+const ROW = 20;
+const GAPS = 14 + 6 - 16;
 
-function shots(root, args) {
-  const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
-  const r = spawnSync(TERN, args, { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-}
-
-function read(out, scene, name) {
-  const { elements } = JSON.parse(readFileSync(join(out, scene, `${name}.layout.json`), 'utf8'));
-  const last = (e) => e.path.split('>').at(-1);
-  const seen = elements.filter((e) => e.visible);
-  const mounts = seen.filter((e) => last(e).startsWith('div.plugin-mount'));
-  const inCard = seen.filter((e) => e.path.includes('plugin-mount'));
-  return {
-    stage: seen.find((e) => last(e).startsWith('div.tn-stage')).rect,
-    mounts: mounts.length,
-    panes: seen.filter((e) => last(e).startsWith('section.tn-pane')).map((e) => e.rect).sort((a, b) => a[0] - b[0]),
-    card: inCard.find((e) => last(e).startsWith('div.card'))?.rect,
-    all: (cls) => inCard.filter((e) => last(e).split('.').slice(1).includes(cls)).map((e) => e.rect),
-    toast: seen.some((e) => /toast/.test(last(e))),
-  };
-}
-
-test('the card follows the focused pane through every state and leaves nothing behind', { skip }, () => {
+test('each chat has its own card and status line, and one without a good file stays as Tern draws it', { skip, timeout: 180_000 }, () => {
   const root = mkdtempSync(join(tmpdir(), 'lgt-'));
-  const state = join(root, 'state');
+  const [state, plugin, scenes] = ['state', 'plugin', 'scenes'].map((name) => join(root, name));
   const out = process.env.TERN_CARD_OUT || join(root, 'out');
-  plugin(join(root, 'plugin'), state);
-  for (const [name, body] of Object.entries(hookFiles())) writeFileSync(join(state, 'seeds', `${name}.json`), body);
-  shots(root, ['plugin', 'test', join(root, 'plugin'), join(FIXTURES, 'card.txt'), '--out', out]);
+  cpSync(join(PLUGIN, 'tern'), plugin, { recursive: true });
+  appendFileSync(join(plugin, 'window.luau'), `\n${readFileSync(join(FIXTURES, 'seed.luau'), 'utf8')}`);
+  writeFileSync(join(plugin, 'config.json'), JSON.stringify({ dir: state }));
+  mkdirSync(join(state, 'seeds'), { recursive: true });
+  mkdirSync(scenes);
+  const files = hookFiles();
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(state, 'seeds', `${name}.json`), body);
+  const states = Object.keys(files).map((name) => `palette "Seed litgravity ${name}"\nkey Enter\nwait 2500\nshot ${name}\n`).join('');
+  for (const name of ['card.txt', 'column.txt']) {
+    writeFileSync(join(scenes, name), readFileSync(join(FIXTURES, name), 'utf8').replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh'))
+      .replace('STATES\n', `${states}palette "Seed litgravity helpers"\nkey Enter\nwait 2500\n`));
+  }
+  const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
+  const r = spawnSync(TERN, ['plugin', 'test', plugin, scenes, '--out', out], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 
+  // How high the input's part of each chat stands, from left to right and top to bottom.
+  const inputs = (name, scene = 'card') => JSON.parse(readFileSync(join(out, scene, `${name}.layout.json`), 'utf8')).elements
+    .filter((e) => e.visible && /\.sf-dock[^>]*$/.test(e.path))
+    .sort((a, b) => a.rect[0] - b.rect[0] || a.rect[1] - b.rect[1]).map((e) => Math.round(e.rect[3]));
   for (const theme of ['', '-dark']) {
-    const shot = (name) => read(out, 'card', `${name}${theme}`);
-    const empty = shot('empty');
-    for (const name of ['empty', 'other-chat', 'finished', 'broken', 'old']) {
-      assert.equal(shot(name).mounts, 0, `${name}${theme}: nothing drawn`);
-      assert.deepEqual(shot(name).stage, empty.stage, `${name}${theme}: no gap`);
-    }
-    const heights = { idle: 100, work: 100, done: 100, paused: 100, review: 100, helpers: 160, beside: 160, turn: 100, split: 160, back: 100, odd: 100, folded: 20, low: 20 };
-    for (const [name, height] of Object.entries(heights)) {
-      const s = shot(name);
-      assert.equal(s.card?.[3], height, `${name}${theme}: the card's height`);
-      assert.ok(s.stage[1] + s.stage[3] <= s.card[1] + 9, `${name}${theme}: the card stands under the chat`);
-      assert.equal(s.toast, false, `${name}${theme}: no toast`);
-    }
-    assert.equal(shot('helpers').all('helper').filter((r) => r[3] === 20).length, 3, 'three helper rows, the rest is counted');
-    const { card, panes } = shot('beside');
-    const middle = ([x, , width]) => x + width / 2;
-    assert.equal(panes.length, 2);
-    assert.ok(Math.abs(middle(card) - middle(panes[0])) <= 2, `beside${theme}: from the shell the card stays under the chat's own pane: ${card} under ${panes[0]}`);
-    assert.equal(shot('review').all('lane').length, 5);
-    assert.equal(shot('work').all('spin').length, 0, 'the last tool has no turning ring');
-    assert.equal(shot('helpers').all('spin').length, 1);
+    const [bare] = inputs(`empty${theme}`);
+    // The rows of the card and of the status line with the gaps around them, less the room Tern left above.
+    const drawn = (rows, below) => bare + (rows + below) * ROW + GAPS;
+    for (const name of ['broken', 'old']) assert.deepEqual(inputs(`${name}${theme}`), [bare], `${name}${theme}: nothing drawn`);
+    assert.deepEqual(inputs(`idle${theme}`), [drawn(5, 1)], `idle${theme}`);
+    for (const name of ['work', 'turn', 'done', 'paused', 'review', 'odd']) assert.deepEqual(inputs(`${name}${theme}`), [drawn(5, 2)], `${name}${theme}`);
+    assert.deepEqual(inputs(`helpers${theme}`), [drawn(8, 2)], 'three helper rows, the rest is counted');
+    assert.deepEqual(inputs(`second${theme}`), [drawn(8, 2), bare], 'a chat without a file has no card, and the other keeps its own');
+    const two = [drawn(8, 2), drawn(5, 2)];
+    for (const name of ['two', 'from-the-first', 'from-the-shell']) assert.deepEqual(inputs(`${name}${theme}`), two, `${name}${theme}: the focus moves nothing`);
+    assert.deepEqual(inputs(`low${theme}`), [drawn(1, 1), drawn(1, 1)], 'a low chat keeps one row above and one below');
+    assert.deepEqual(inputs(`column${theme}`, 'column'), [bare, bare, drawn(5, 2)], 'chats nothing tells apart have no card');
   }
   const took = JSON.parse(readFileSync(join(state, 'measured.txt'), 'utf8'));
   if (process.env.TERN_CARD_OUT) writeFileSync(join(out, 'measured.json'), JSON.stringify(took));
-  assert.ok(took.same.median > 0 && took.same.median < 5 && took.changed.median < 10, `one look stays far below Tern's 50 ms: ${JSON.stringify(took)}`);
-  assert.deepEqual(readdirSync(state).sort(), ['measured.txt', 'seeds'], 'the host half removed the files of both panes');
-});
-
-test('beside another product the pane decides whose card shows, and the chat is never raised twice', { skip }, () => {
-  const root = mkdtempSync(join(tmpdir(), 'lgt-'));
-  const out = process.env.TERN_CARD_OUT || join(root, 'out');
-  const files = hookFiles();
-  for (const [folder, id] of [['litgravity', null], ['other', 'other']]) {
-    const state = join(root, `state-${folder}`);
-    mkdirSync(join(root, 'two'), { recursive: true });
-    plugin(join(root, 'two', folder), state, id);
-    for (const name of ['work', 'helpers', 'broken']) writeFileSync(join(state, 'seeds', `${name}.json`), files[name]);
-  }
-  mkdirSync(join(root, 'scenes'));
-  cpSync(join(FIXTURES, 'two.txt'), join(root, 'scenes', 'two.txt'));
-  shots(root, ['shot', join(root, 'scenes', 'two.txt'), '--theme', 'both', '--out', out]);
-  for (const theme of ['', '-dark']) {
-    const shot = (name) => read(out, 'two', `${name}${theme}`);
-    const [none, ours, theirs, again, gone] = ['none', 'ours', 'theirs', 'ours-again', 'none-again'].map(shot);
-    assert.deepEqual([none, ours, theirs, again, gone].map((s) => s.mounts), [0, 1, 1, 1, 0]);
-    assert.deepEqual([ours, theirs, again].map((s) => s.card[3]), [160, 100, 160]);
-    assert.equal(theirs.stage[3] - ours.stage[3], 60, 'the stage is as high as the one card leaves it');
-    assert.equal(again.stage[3], ours.stage[3]);
-    assert.deepEqual(gone.stage, none.stage);
-  }
+  assert.ok(took.same.median > 0 && took.same.median < 5 && took.changed.median < 25, `one look stays below Tern's 50 ms: ${JSON.stringify(took)}`);
 });

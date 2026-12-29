@@ -106,7 +106,7 @@ Use only the official npm package @litfamily/litgravity; add no other source, ex
    - Show the status line under agy's prompt? It is the part I see, round ends show there, and it is on only with --status-line. Default: yes. If agy already shows another status line, I choose between leaving out --status-line and adding --replace-status-line (the old one is saved and uninstall puts it back).
    - At how much context should LitGravity write a handoff note when the chat fills up? Default: off; 40 is a good start. agy lets no plugin compact a chat, so I open a fresh conversation after the note. For a number: add --auto-handoff <percent> to every install and update command below. It is saved for every project, and I can change it later with: npx --yes @litfamily/litgravity@latest config autoHandoffDefault <1-99|off>
    - Add the 17 LitFamily extensions (skills that make decks, documents, workbooks, figures, web interfaces, covers and films, and 3D scenes) from github.com/wjgoarxiv/wjgoarxiv-skills? Default: no. No answer or "keep every default" means no: install nothing and say nothing more about it. My yes to step 4 or to the install's own --yes is not a yes to this. Rendering 3D scenes needs Blender, which it does not install. Only on an explicit yes, and only once step 5 has finished, run: npx --yes @litfamily/litgravity@latest extensions install --all --yes
-   - Only if I have the Tern app: add the LIT card, which stands under an agy chat in Tern and shows its state, stages, plan, helpers and skills? Default: no. The install's own --yes is not a yes to this. Only on an explicit yes, and only once step 5 has finished, run: npx --yes @litfamily/litgravity@latest tern install --yes
+   - Only if I have the Tern app: add the LIT card and the status line, which stand inside each agy chat in Tern and show its state, stages, plan, helpers, model and last request? Default: no. The install's own --yes is not a yes to this. Only on an explicit yes, and only once step 5 has finished, run: npx --yes @litfamily/litgravity@latest tern install --yes
 4. Wait for my yes.
 5. Install: npx --yes @litfamily/litgravity@latest install --yes --status-line
    The install also adds one icon font, SymbolsNerdFontMono-Regular.ttf with its licence file (Nerd Fonts v3.5.1, symbols only), to ~/Library/Fonts on macOS or ~/.local/share/fonts on Linux ($XDG_DATA_HOME/fonts when that is set), with no question and only when no icon font is here. It comes from the official Nerd Fonts release with its SHA-256 checked. Nothing on Windows. If the download fails, the install prints one line about it and still succeeds.
@@ -373,9 +373,12 @@ Some moments change the look of the row. While the `lit now` card is on (the mod
 
 ### The LIT card in Tern
 
-The Tern app shows its own chat when you run `agy` in it, so agy's status line is not on the screen there. `litgravity tern install` puts the same LIT card under the chat's own pane, also when the window is split, and it stays there while you work in a shell or a file beside the chat: the `🔥 LIT` mark with the plan or route and its clock, the state (READY, PLAN, WORK, REVIEW, DONE), the stages with the current one lit, the task count with its gauge and the next task, the last tool, up to three helpers, the skills, and on the bottom edge the branch, the model, other conversations here and the version. When something waits for you the card turns amber and says YOUR TURN and what it is. The chat moves up to make room, and a tab without an agy chat has no card and no gap, as does another agent's chat.
+The Tern app shows its own chat when you run `agy` in it, so neither agy's status line nor the LIT card is on the screen there. `litgravity tern install` puts both inside the chat:
 
-Click `🔥 LIT` to fold the card to one row, and again to unfold it; Tern remembers your choice. A window lower than 520 px shows the one row on its own. The motion stops when your system or Tern reduces motion.
+- The card stands above the input: the `🔥 LIT` mark with the plan or route and its clock, the state (READY, PLAN, WORK, REVIEW, DONE), the stages with the current one lit, the task count and the next task, the last tool, up to three helpers, the skills, and on the bottom edge the context, the branch, the model, other conversations here and the version. When something waits for you it turns amber and says YOUR TURN and what it is.
+- The status line stands below the input: version, model, context, the 5-hour and weekly limits, the branch, and under it your last request.
+
+Every chat has its own, also side by side, and both move with the input, so they cover nothing. A chat that has not used `lit` shows READY. A narrow chat leaves out the picture and the last facts, and one less than 460 px high keeps one row of each. In a crowded split, two chats that touch the same edges of the window (the middle ones of four in a column) cannot be told apart, so neither of them shows a card.
 
 | Command | What it does |
 |---|---|
@@ -386,10 +389,10 @@ Click `🔥 LIT` to fold the card to one row, and again to unfold it; Tern remem
 - `install` and `update` ask once when Tern is here and remember a No. An `update` renews a card you already have without asking.
 - A plugin named `litgravity` that you wrote, linked or edited is never replaced or removed; the command names its place.
 - The card shows only this computer's state. A chat in a pane on another machine (ssh) shows none.
-- Context, quota and cost are missing, because agy tells them to its status line and to no hook. A tool is named once it came back, except a helper, which shows while it runs.
-- The hooks keep one small file per pane in `~/.local/state/litgravity/tern/` (`$XDG_STATE_HOME/litgravity/tern/`): the names, counts and times on the card and the next task's title, without prompt text or full paths. Tern removes it when the chat ends, and files older than a day go at the next new conversation.
+- agy tells context, quota and cost to its own status line and to no hook. The context is read from the chat's input, where Tern shows it, and so are the limits if they stand there. A number that is not there reads `--%`. The cost is left out. A tool is named once it came back, except a helper, which shows while it runs.
+- The hooks keep one small file per pane in `~/.local/state/litgravity/tern/` (`$XDG_STATE_HOME/litgravity/tern/`): the names, counts and times on the card, the next task's title and the first 120 characters of your last request, with secrets masked and full paths shortened. Only you can read it. Tern removes it when the chat ends, and files older than a day go at the next new conversation.
 - If agy runs another agy inside your chat, the card can show that one until your chat's next step.
-- The automatic handoff does not start in agy's Tern chat, because agy tells its hooks no window size there. `tern plain agy` runs agy's own screen, where it works with the status line on.
+- The automatic handoff does not start in agy's Tern chat, because agy tells its hooks no window size there. `tern plain agy` runs agy's own screen, where it works with the status line on. So the line in the chat names no `handoff@N%`.
 
 ## How a lit turn runs
 

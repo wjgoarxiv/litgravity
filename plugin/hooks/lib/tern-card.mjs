@@ -1,5 +1,5 @@
-// What the LIT card in Tern shows of a conversation: the facts the status line's card draws, as far as a hook knows them.
-// Context, quota and cost reach the status line only, so they are left out. Names, counts and times; no prompt text and no
+// What the LIT card and the status line in a Tern chat show of a conversation, as far as a hook knows it. Context, quota and
+// cost reach agy's own status line only, so they are left out. Names, counts, times and the first words of the last request; no
 // full path. tern-pane.mjs writes them, plugin/tern/window.luau reads them; `at` and `since` are Unix seconds there.
 
 import { basename, dirname } from 'node:path';
@@ -10,6 +10,7 @@ import { maskSecrets } from './redact.mjs';
 import { ENTRY, GOAL_ROUTES, MAPS, namedPlanOf, num, parkedOf, planOf, recordedWait, restedOf } from './route-status.mjs';
 import { readSetting } from './settings.mjs';
 import { currentBranch } from './steps.mjs';
+import { lastUserRequest } from './transcript.mjs';
 import { readStack } from './workflow-stack.mjs';
 import { tame } from '../../hud/card.mjs';
 import { ROUTE_LOOKS, shownRoute } from '../../hud/looks.mjs';
@@ -24,6 +25,12 @@ const MEMBERS = { active: 'running', reported: 'back', blocked: 'blocked' };
 const FULL_PATH = /(?:~|\/(?:Users|home|root|private|tmp|var|etc|opt|mnt|Volumes)|[A-Za-z]:\\)[^\s"'`)]*[\\/]/g;
 
 const words = (text) => maskSecrets(tame(text)).text.replace(FULL_PATH, '…/').slice(0, 160);
+
+/** The first words of the user's last request, for the status line; null when there is none. */
+export function lastRequest(payload) {
+  const text = lastUserRequest(payload.transcriptPath)?.text;
+  return text ? [...words(text.slice(0, 2000).replaceAll('`', ' '))].slice(0, 120).join('').trim() || null : null;
+}
 
 /** Helpers of this conversation: the running ones, then those that came back in this turn while others still run. */
 export function helpersOf(dir, id, env, now, turn) {

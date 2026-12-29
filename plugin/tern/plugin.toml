@@ -1,12 +1,8 @@
 schema = 1
 id = "litgravity"
 name = "LitGravity"
-version = "1.0.0"
-description = "The LIT card under an agy chat: its state, plan, stages, tool, helpers and skills."
+version = "2.0.0"
+description = "The LIT card and the status line inside each agy chat: its state, plan, stages, tool, helpers and skills."
 icon = "sparkle"
 host = "host.luau"
 window = "window.luau"
-
-[ui.card]
-entry = "card.luau"
-styles = ["card.css"]

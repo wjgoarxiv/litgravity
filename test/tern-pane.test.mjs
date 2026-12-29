@@ -95,14 +95,20 @@ test('a tool that came back is named without working the rest out again; a helpe
   assert.equal(read(env).session, 'conv-test-0001', 'another conversation does not touch it');
 });
 
-test('no prompt text, secret or full path reaches the file', () => {
+test('the last request is kept in its first 120 characters, and no secret or full path reaches the file', () => {
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
   plan(ws, 'a.md', ['- [ ] 1. Copy /Users/me/private/notes.md with API_KEY=abcdef0123456789 to ~/work/out.txt and add GET /api/users']);
-  turn(ws, env, 'lit start plans/a.md please keep my words private', 1);
+  turn(ws, env, 'lit start plans/a.md with\n`API_TOKEN=abcdef0123456789` from /Users/me/private/notes.md', 1);
   const text = readFileSync(paneFile(env), 'utf8');
   assert.equal(read(env).next, '1. Copy …/notes.md with API_KEY=[secret] to …/out.txt and add GET /api/users');
-  assert.doesNotMatch(text, /my words|abcdef0123456789/);
+  assert.equal(read(env).last, 'lit start plans/a.md with API_TOKEN=[secret] from …/notes.md');
+  assert.doesNotMatch(text, /abcdef0123456789|\/Users/);
+  reply(ws, modelStep(2, 'Done.'));
+  stop(ws, env);
+  assert.match(read(env).last, /^lit start/, 'it stays when the turn ends');
+  turn(ws, env, `가${'나'.repeat(300)}`, 3);
+  assert.equal(read(env).last, `가${'나'.repeat(119)}`);
 });
 
 test('a paused run is PAUSED once its turn ended, and names the word that goes on', () => {

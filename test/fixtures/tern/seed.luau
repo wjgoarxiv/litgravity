@@ -1,5 +1,5 @@
 -- Appended to a test copy of window.luau: palette commands that give the focused pane a file the hooks wrote, from
--- `<state>/seeds`. A headless pane has no TERN_PANE, so only the window knows its number. "Measure" times one look.
+-- `<state>/seeds`. "Measure" times one look.
 local seeds = panes.file(0):gsub("[^/]+$", "seeds/")
 for _, name in tern.fs.list(seeds) do
 	local id = name:gsub("%.json$", "")
@@ -13,6 +13,15 @@ for _, name in tern.fs.list(seeds) do
 	})
 end
 tern.command({
+	id = "forget",
+	title = "Forget every file",
+	run = function()
+		for _, name in tern.fs.list(seeds .. "..") do
+			if name:match("^%d+%.json$") then tern.fs.remove(seeds .. "../" .. name) end
+		end
+	end,
+})
+tern.command({
 	id = "measure",
 	title = "Measure a look",
 	run = function(cx)
@@ -20,16 +29,17 @@ tern.command({
 		local body = tern.fs.read(file)
 		local function median(change)
 			local took = {}
-			for k = 1, 21 do
-				if change then tern.fs.write(file, body .. string.rep(" ", k)) else second = os.time() end
+			for k = 1, 7 do -- one command has 50 ms for all of them
+				if change then tern.fs.write(file, (body:gsub('"title":"', '"title":"' .. k, 1))) end
 				local from = os.clock()
 				look(cx.session)
 				table.insert(took, (os.clock() - from) * 1000)
 			end
 			table.sort(took)
-			return { median = took[11], worst = took[21] }
+			return { median = took[4], worst = took[7] }
 		end
 		local kept = median(false)
 		tern.fs.write(seeds .. "../measured.txt", tern.json.encode({ same = kept, changed = median(true) }))
+		tern.fs.write(file, body)
 	end,
 })

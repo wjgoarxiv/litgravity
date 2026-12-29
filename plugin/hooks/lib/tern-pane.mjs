@@ -1,5 +1,5 @@
-// The Tern pane file: where this conversation stands, for the LIT card plugin/tern draws under Tern's chat. Tern shows its
-// own chat instead of agy's screen, so the status line is not there. `<state>/tern/<TERN_PANE>.json` is written by the hook
+// The Tern pane file: where this conversation stands, for the LIT card and the status line plugin/tern draws in Tern's chat.
+// Tern shows its own chat instead of agy's screen, so neither is there. `<state>/tern/<TERN_PANE>.json` is written by the hook
 // events such a chat fires, after the hook has answered (common.mjs `run`), and only when something changed. agy has no
 // session-end event: the plugin's host half removes the file when the pane's command ends.
 //
@@ -59,11 +59,13 @@ export async function writeTernPane(payload, { live = false, clean = false, env 
   const old = readOld(file);
   const mine = old?.session === id ? old : null;
   const turn = payload.invocationNum !== 0 && Number.isFinite(mine?.turn) ? mine.turn : now;
-  const { cardFacts } = await import('./tern-card.mjs');
+  const { cardFacts, lastRequest } = await import('./tern-card.mjs');
   const last = mine?.tool;
   const kept = last && !last.running && last.at * 1000 >= turn - 1000 && now - last.at * 1000 <= TOOL_FRESH_MS;
   const tool = !live ? null : kept ? last : { name: THINKING, at: Math.floor(turn / 1000), running: true };
   const next = { version: 1, session: id, at: now, turn, tool, ...cardFacts(payload, readSession(payload), { dir: workspace, id, env, now, live, turn }) };
+  // The transcript holds a turn's prompt from its first call on.
+  next.last = mine && payload.invocationNum !== 0 ? mine.last ?? null : lastRequest(payload);
   if (!old || now - old.at >= REFRESH_MS || JSON.stringify({ ...old, at: now }) !== JSON.stringify(next)) save(file, next);
   if (clean) sweep(dir, now);
 }

@@ -1,0 +1,20 @@
+# Chats one over the other under a shell: the two in the middle touch the same edges of the window, so nothing tells them apart.
+size 700 2400
+ready
+palette "Forget every file"
+key Enter
+agent-command "FAKE_CHAT"
+block agent
+wait 2500
+palette "Seed litgravity work"
+key Enter
+block agent
+wait 2500
+palette "Seed litgravity work"
+key Enter
+block agent
+wait 2500
+palette "Seed litgravity work"
+key Enter
+wait 2500
+shot column
