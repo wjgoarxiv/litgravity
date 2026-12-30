@@ -50,7 +50,7 @@ local AWAY = "-200px 0"
 
 --- The keyframes that move all of it. A style has one list of positions, so every layer is in every step: `before` and
 --- `after` are those of the layers that stand still. `edge` says where the comet may run, `px` writes a length.
-local function keyframes(name: string, before: { string }, badges: { Badge }, lights: { Light }, after: { string }, high: number, edge: { from: number, ends: number, base: number, foot: number }, px: (number) -> string): string
+local function keyframes(name: string, before: { string }, badges: { Badge }, lights: { Light }, after: { string }, high: number, edge: { from: number, ends: number, foot: number }, px: (number) -> string): string
 	local function step(k: number, opening: number?): string
 		local list = table.clone(before)
 		for _, badge in badges do
@@ -63,7 +63,7 @@ local function keyframes(name: string, before: { string }, badges: { Badge }, li
 		-- From behind the title to before the state, and back from the corner to the facts.
 		local way = 2 * k / STEPS
 		table.insert(list, if way < 1 then string.format("calc(%s + (100%% - %s) * %.3f) %s", px(edge.from), px(edge.from + edge.ends), way, px(8.8)) else AWAY)
-		table.insert(list, if way < 1 then AWAY else string.format("calc(%s + (100%% - %s) * %.3f) %s", px(edge.base), px(edge.base + 14), 2 - way, px(edge.foot + 8.8)))
+		table.insert(list, if way < 1 then AWAY else string.format("calc(var(--litgravity-base) + max(0px, 100%% - var(--litgravity-base) - %s) * %.3f) %s", px(14), 2 - way, px(edge.foot + 8.8)))
 		table.move(after, 1, #after, #list + 1, list)
 		return table.concat(list, ", ")
 	end

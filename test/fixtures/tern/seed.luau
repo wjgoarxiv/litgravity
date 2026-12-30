@@ -32,7 +32,7 @@ tern.command({
 			for k = 1, 7 do -- one command has 50 ms for all of them
 				if change then tern.fs.write(file, (body:gsub('"title":"', '"title":"' .. k, 1))) end
 				local from = os.clock()
-				look(cx.session)
+				look(cx)
 				table.insert(took, (os.clock() - from) * 1000)
 			end
 			table.sort(took)

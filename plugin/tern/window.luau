@@ -5,6 +5,7 @@ local tern = require("tern")
 local panes = require("./panes")
 local facts = require("./facts")
 local card = require("./card")
+local measure = require("./measure")
 
 local DAY_MS = 24 * 60 * 60 * 1000
 local READ_MS = 150 -- the time Tern gets to read new pictures
@@ -208,8 +209,8 @@ local function work(chat: Chat, model: { [string]: any })
 	end
 end
 
-local function look(session)
-	local now = os.time()
+local function look(cx)
+	local session, now, box = cx.session, os.time(), measure.set(cx.settings)
 	local all = chosen(session)
 	for pane in chats do
 		if not all[pane] then
@@ -225,7 +226,7 @@ local function look(session)
 		local chat = known(session, pane, now)
 		if chat then
 			local model = facts.view(chat.facts :: any, chat.input, now)
-			model.empty = chat.empty
+			model.empty, model.box = chat.empty, box
 			work(chat, model)
 			local key = all[pane] .. chat.round .. tern.json.encode(model)
 			if key ~= chat.key then
@@ -276,7 +277,7 @@ end
 
 local function tick(cx)
 	tern.timer(1000, tick)
-	pcall(look, cx.session)
+	pcall(look, cx)
 	tern.timer(20, dusk)
 end
 tern.css("litgravity-film", card.keyframes)
@@ -290,6 +291,6 @@ if panes.phone then
 end
 for _, name in { "focus", "split_resized" } do
 	tern.on(name, function(_, cx)
-		pcall(look, cx.session)
+		pcall(look, cx)
 	end)
 end

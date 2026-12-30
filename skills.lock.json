@@ -1404,6 +1404,7 @@
     "plugin/tern/glow.luau",
     "plugin/tern/host.luau",
     "plugin/tern/mark.luau",
+    "plugin/tern/measure.luau",
     "plugin/tern/panes.luau",
     "plugin/tern/phone.luau",
     "plugin/tern/plugin.toml",

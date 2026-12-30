@@ -107,6 +107,8 @@ test('each chat has its own card and status line, and one without a good file st
     const two = [drawn(8, 3), drawn(5, 3)];
     for (const name of ['two', 'from-the-first', 'from-the-shell']) assert.deepEqual(inputs(`${name}${theme}`), two, `${name}${theme}: the focus moves nothing`);
     assert.deepEqual(inputs(`low${theme}`), [drawn(1, 1), drawn(1, 1)], 'a low chat keeps one row above and one below');
+    const [usual, large] = ['usual', 'large'].map((name) => inputs(`${name}${theme}`));
+    assert.ok(usual.every((high, k) => Math.abs(large[k] - (high * 15) / 13) <= 2), `${theme}: the card grows with the font like the input, but ${usual} became ${large}`);
     assert.deepEqual(inputs(`column${theme}`, 'column'), [bare, bare, drawn(5, 3)], 'chats nothing tells apart have no card');
   }
 

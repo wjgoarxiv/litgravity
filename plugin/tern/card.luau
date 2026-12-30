@@ -5,10 +5,10 @@
 local evening = require("./evening")
 local glow = require("./glow")
 local mark = require("./mark")
+local measure = require("./measure")
 
 local CELL = 7.2 -- px, a cell of the 12 px mono face
 local ROW = 20
-local MOST = 720 -- px, as wide as the card gets
 local HALF = 380 -- px, the picture at the right end: the state and the frame
 local NARROW = 600 -- px; a narrower chat has no evening
 local PHONE = 43 -- cells; the words that fit in a row on a phone
@@ -312,14 +312,14 @@ end
 
 --- The line below the input, in the order of the terminal's, and under it the last request. An unknown number is `--%`
 -- and has no gauge, which would look like none used. Where one row is too narrow for all, the line goes on
--- in a second one after the context.
-local function status(m, tight: boolean): { any }
+-- in a second one after the context; `short` ones are as many as it takes.
+local function status(m, tight: boolean, short: boolean?): { any }
 	local line = row():chip("🔥LIT" .. (if m.release then " v" .. m.release else ""), "night", "url(#lit)")
 	local rows, turn = { line }, 0
-	-- On a phone a part that finds no place in its row begins the next one.
+	-- On a phone, as in short rows, a part that finds no place in its row begins the next one.
 	local function part(wide: number)
 		turn += 1
-		if tight and m.phone and line.at + 3 + wide > PHONE + 5 then
+		if tight and (m.phone or short) and line.at + 3 + wide > PHONE + 5 then
 			line = row(1)
 			table.insert(rows, line)
 		end
@@ -334,7 +334,7 @@ local function status(m, tight: boolean): { any }
 	end
 	if m.model then part(cells(cut(m.model, 28))):put(cut(m.model, 28), "violet") end
 	meter("ctx", m.percent, "violet", "url(#ctx)", m.size)
-	if tight and not m.phone then
+	if tight and not m.phone and not short then
 		line = row(1)
 		table.insert(rows, line)
 	end
@@ -361,10 +361,13 @@ end
 local BOX = 'content: ""; display: block; box-sizing: border-box; background-repeat: no-repeat;'
 local SOLID = "linear-gradient(#000, #000)"
 local FADE = "linear-gradient(90deg, #000 calc(100% - 24px), transparent)"
-local CORNER = string.format("position: absolute; z-index: 1; pointer-events: none; right: max(12px, calc(50%% - %dpx));", MOST / 2)
+local LOW = 460 -- px; a lower chat has one row above its input and one below
 
--- Tern zooms a chat's text by itself; the card keeps its size.
-local function px(size: number): string
+-- A length in the part of the chat that Tern zooms. A phone's card keeps its size there.
+local function zoomed(size: number): string
+	return string.format("%.1fpx", size)
+end
+local function fixed(size: number): string
 	return string.format("calc(%.1fpx / var(--sf-zoom, 1))", size)
 end
 
@@ -372,6 +375,15 @@ end
 --- in `fresh` open.
 local function sheet(where: string, m: { [string]: any }, name: string, fresh: { [string]: boolean }): (string, { string })
 	local look = LOOKS[m.look]
+	local box: measure.Measure = m.box or measure.PHONE
+	local px = if m.box then zoomed else fixed
+	-- A width or a height of the pane, for the rules that ask for one.
+	local function pane(size: number): string
+		return string.format("%.0fpx", size * box.zoom)
+	end
+	-- LOW holds for every font whose card and input, 300 px without the zoom, find place in it.
+	local lowest = string.format("%.0fpx", math.max(LOW, 300 * box.zoom))
+	local corner_at = string.format("position: absolute; zoom: %.4f; z-index: 1; pointer-events: none; right: calc((100%% - %s) / 2);", box.zoom, box.chat)
 	local moves, pace = look.moves and m.motion ~= "off", if m.motion == "subtle" then 3 else 1
 	local top = row(2):chip("🔥 LIT", "night", "url(#lit)", "brand"):gap():put("· ", "dim"):put(cut(m.title, 34), look.lead)
 	if m.club then top:gap():put("★ club", "gold") end
@@ -384,7 +396,7 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 	table.insert(rows, 1, top)
 	local foot = #rows * ROW
 	local high = foot + ROW
-	local lower, below, close = feet(m), status(m, m.phone == true), status(m, true)
+	local lower, below, close, closer = feet(m), status(m, m.phone == true), status(m, true), status(m, true, true)
 	local low = #below * ROW
 
 	-- The one row of a low chat: what waits, or how far it is.
@@ -403,10 +415,12 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		end
 		return most * CELL + 40
 	end
-	local left, under, brief = span(rows), math.max(span(below), span(close)), span({ short })
+	local left, under, brief = span(rows), math.max(span(below), span(close), span(closer)), span({ short })
 	-- The chat width under which the line takes two rows; one that never fits always does. Its last 24 px fade out.
 	local need = below[1].at * CELL + 24
-	local two = if need > MOST then 99999 else need + 24
+	local two = if need > box.most then 99999 else need - 20 + box.margin
+	-- Under this one two rows are too narrow too, so it takes what it needs, as it always does on a phone.
+	local few = if m.phone then 0 else math.max(close[1].at, close[2].at) * CELL + 4 + box.margin
 
 	local card, right = where .. " .sf-dock::before", where .. " .tv-dock::before"
 	local line, clock = where .. " .sf-dock::after", where .. " .tv-dock::after"
@@ -460,6 +474,7 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		return table.concat(table.move(after, 1, #after, #all + 1, all), ", ")
 	end
 
+	local rise = if m.box then "var(--litgravity-rise, 0px)" else "calc(var(--litgravity-rise, 0px) / var(--sf-zoom, 1))"
 	local function images(theme: string): string
 		by = theme
 		local palette, edge = INK[theme], look.edge[theme]
@@ -479,18 +494,23 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		for k, one in lower do
 			local rule = string.format("%s { background-image: %s; } %s .sf-dock { --litgravity-base: %s; }", card, layers({ side, "var(--litgravity-words)", own(one.at * CELL, ROW, draw({ one }, theme, look)) }, movers, { bar, bar }), where, px(if #lower == 1 and #one.pieces == 0 then 12 else one.at * CELL))
 			-- The one before needs its width, the corner and a piece of the edge.
-			table.insert(out, if k == 1 then rule else string.format("@container litgravity (width < %.0fpx) { %s }", lower[k - 1].at * CELL + 48, rule))
+			table.insert(out, if k == 1 then rule else string.format("@container litgravity (width < %s) { %s }", pane(lower[k - 1].at * CELL + 4 + box.margin), rule))
 		end
 		table.insert(out, string.format("%s { background-image: var(--litgravity-%s-%s); } %s { background-image: %s; }", right, theme, sky(m), line, own(under, low, draw(below, theme, look))))
-		table.insert(out, string.format("@container litgravity (width < %.0fpx) and (height >= 460px) { %s { background-image: %s; } }", two, line, own(under, #close * ROW, draw(close, theme, look))))
+		table.insert(out, string.format("@container litgravity (width < %s) and (height >= %s) { %s { background-image: %s; } }", pane(two), lowest, line, own(under, #close * ROW, draw(close, theme, look))))
+		if few > 0 then
+			table.insert(out, string.format("@container litgravity (width < %s) and (height >= %s) { %s { background-image: %s; } }", pane(few), lowest, line, own(under, #closer * ROW, draw(closer, theme, look))))
+		end
 		local shown, says = own(brief, ROW, draw({ short }, theme, look)), own(HALF, ROW, { word(1) })
-		table.insert(out, string.format("@container litgravity (height < 460px) { %s }",
+		table.insert(out, string.format("@container litgravity (height < %s) { %s }", lowest,
 			if m.phone then string.format("%s { background-image: %s, %s; }", card, shown, says) else string.format("%s { background-image: %s; } %s { background-image: %s; }", card, shown, right, says)))
 		-- The LIT picture stands in the room above the card, where its left end is.
 		if m.empty or m.began then
 			local across, tall, shapes = mark.draw(theme, palette.ink, m.release, if m.empty then nil else safe(m.began))
-			table.insert(out, string.format("@container litgravity (height >= %dpx) { %s .tv-dock { --litgravity-rise: %dpx; } %s .sf-dock { padding-top: calc(var(--litgravity-rise) / var(--sf-zoom, 1)) !important; background: %s max(12px, calc(50%% - %s)) 0 / %s %s no-repeat; } }",
-				mark.LEAST, where, tall + mark.GAP, where, own(across, tall, shapes), px((MOST - across) / 2), px(across), px(tall)))
+			-- `100%` of a picture's place leaves the picture out, so its width goes on top.
+			local left = string.gsub(string.format("calc((100%% - %s) / 2)", box.part), "100%%", { ["100%"] = string.format("(100%% + %s)", px(across)) })
+			table.insert(out, string.format("@container litgravity (height >= %s) { %s .tv-dock { --litgravity-rise: %dpx; } %s .sf-dock { padding-top: %s !important; background: %s %s calc(-1 * %s) / %s %s no-repeat content-box border-box; } }",
+				pane(mark.LEAST), where, tall + mark.GAP, where, rise, own(across, tall, shapes), left, rise, px(across), px(tall)))
 		end
 		return table.concat(out, "\n")
 	end
@@ -504,7 +524,7 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 			free ..= string.format(" + %.1fpx", (cells(m.tool) + 12) * CELL)
 		end
 		table.insert(masks, FADE)
-		table.insert(sizes, string.format("calc(100%% - (%s) / var(--sf-zoom, 1)) %s", free, px(ROW)))
+		table.insert(sizes, string.format(if m.box then "calc(100%% - (%s)) %s" else "calc(100%% - (%s) / var(--sf-zoom, 1)) %s", free, px(ROW)))
 		table.insert(spots, "0 " .. px(k * ROW))
 	end
 
@@ -512,7 +532,7 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 	local dusk, heights, tops = {}, {}, {}
 	for k = 1, 3 do
 		local n = #rows - 3 + k
-		local words = if n == 3 and m.tool then 2 * MOST else rows[n].at * CELL + 10
+		local words = if n == 3 and m.tool then 9999 else rows[n].at * CELL + 10
 		dusk[k] = string.format("linear-gradient(90deg, transparent min(%.0fpx, calc(100%% - %dpx)), #000 min(%.0fpx, calc(100%% - %dpx)))", words, evening.SIDE - 10, words + 14, evening.SIDE - 20)
 		heights[k] = "100% 20px"
 		tops[k] = string.format("0 %dpx", (k - 1) * ROW)
@@ -522,27 +542,28 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 	-- than the card, so there the card has both, and the words are cut.
 	local lone = if m.phone
 		then string.format("%s { height: %s; background-size: %s %s, %s %s; background-position: 0 0, 100%% 0; background-origin: border-box; background-clip: content-box, border-box; padding-right: %s; mask-image: none; }", card, px(ROW), px(brief), px(ROW), px(HALF), px(ROW), px(ends))
-		else string.format("%s { height: %s; background-size: %s %s; background-position: 0 0; mask-image: linear-gradient(90deg, #000 calc(100%% - %.1fpx), transparent calc(100%% - %.1fpx)); mask-size: 100%% 100%%; mask-position: 0 0; animation: none; } %s { display: block; top: 0; width: %dpx; height: %dpx; mask-image: none; animation: none; }",
-			card, px(ROW), px(brief), px(ROW), ends + 20, ends, right, HALF, ROW)
+		else string.format("%s { height: %s; background-size: %s %s; background-position: 0 0; mask-image: linear-gradient(90deg, #000 calc(100%% - %s), transparent calc(100%% - %s)); mask-size: 100%% 100%%; mask-position: 0 0; animation: none; } %s { display: block; top: 0; width: %dpx; height: %dpx; background-size: auto; mask-image: none; animation: none; }",
+			card, px(ROW), px(brief), px(ROW), px(ends + 20), px(ends), right, HALF, ROW)
 
 	local from = top.at * CELL
 	-- The state with the right side of the frame, the words and the lower edge's facts; what moves; the free piece of each edge.
 	local before, after = { "100% 0", "0 0", "0 " .. px(foot) }, { px(from) .. " " .. px(9.2), "var(--litgravity-base) " .. px(foot + 9.2) }
 	return table.concat({
 		-- Tern leaves 24 px above the input's part. The card stands there, so both its halves start at the same height.
-		string.format("%s .tn-body { container: litgravity / size; } %s .tv-dock { --litgravity-aside: %dpx; } %s .sf-dock { padding-top: calc(var(--litgravity-rise, 0px) / var(--sf-zoom, 1)); }", where, where, evening.SIDE, where),
-		string.format("%s { %s width: calc(100%% - 24px); max-width: %s; height: %s; margin: 0 auto %s;", card, BOX, px(MOST), px(high), px(14)),
+		string.format("%s .tn-body { container: litgravity / size; } %s .tv-dock { --litgravity-aside: %dpx; } %s .sf-dock { padding-top: %s; }", where, where, evening.SIDE, where, rise),
+		string.format("%s { %s width: %s; height: %s; margin: 0 auto %s;", card, BOX, box.part, px(high), px(14)),
 		string.format("background-size: %s;", layers({ px(HALF) .. " " .. px(high), px(left) .. " " .. px(high), "var(--litgravity-base) " .. px(ROW) }, long, { string.format("calc(100%% - %s) 1.5px", px(from + ends)), string.format("calc(100%% - var(--litgravity-base) - %s) 1.5px", px(12)) })),
 		string.format("background-position: %s; %s", layers(before, places, after), if moves then glow.play(name, opens, pace) else ""),
 		string.format("mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; }", table.concat(masks, ", "), table.concat(sizes, ", "), table.concat(spots, ", ")),
-		if moves then glow.keyframes(name, before, badges, lights, after, high, { from = from, ends = ends, base = lower[1].at * CELL, foot = foot }, px) else "",
-		string.format("%s { %s %s top: calc(%dpx + var(--litgravity-rise, 0px)); width: min(%dpx, calc(100%% - 24px)); height: %dpx; background-position: 100%% 0; mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; %s }", right, BOX, CORNER, foot - 60, MOST, evening.HIGH, table.concat(dusk, ", "), table.concat(heights, ", "), table.concat(tops, ", "), if moves then evening.play(pace) else ""),
+		if moves then glow.keyframes(name, before, badges, lights, after, high, { from = from, ends = ends, foot = foot }, px) else "",
+		string.format("%s { %s %s top: calc(%dpx + var(--litgravity-rise, 0px)); width: %s; height: %dpx; background-size: %dpx; background-position: 100%% 0; mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; %s }", right, BOX, corner_at, foot - 60, box.chat, evening.HIGH, evening.WIDE, table.concat(dusk, ", "), table.concat(heights, ", "), table.concat(tops, ", "), if moves then evening.play(pace) else ""),
 		string.format("@media (prefers-reduced-motion: reduce) { %s, %s { animation: none; } }", card, right),
-		string.format("%s { %s width: calc(100%% - 24px); max-width: %s; height: %s; margin: %s auto 0; background-size: %s %s; mask-image: %s; }", line, BOX, px(MOST), px(low), px(6), px(under), px(low), FADE),
-		string.format("@container litgravity (width < %.0fpx) and (height >= 460px) { %s { height: %s; background-size: %s %s; } }", two, line, px(#close * ROW), px(under), px(#close * ROW)),
+		string.format("%s { %s width: %s; height: %s; margin: %s auto 0; background-size: %s %s; mask-image: %s; }", line, BOX, box.part, px(low), px(6), px(under), px(low), FADE),
+		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(two), lowest, line, px(#close * ROW), px(under), px(#close * ROW)),
+		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(few), lowest, line, px(#closer * ROW), px(under), px(#closer * ROW)),
 		-- Little width: no evening. Little height: one row for the card and one for the status line.
-		string.format("@container litgravity (width < %dpx) { %s .tv-dock { --litgravity-aside: 16px; } %s { display: none; } }", NARROW, where, right),
-		string.format("@container litgravity (height < 460px) { %s %s { height: %s; } %s { display: none; } }", lone, line, px(ROW), clock),
+		string.format("@container litgravity (width < %s) { %s .tv-dock { --litgravity-aside: 16px; } %s { display: none; } }", pane(NARROW - 44 + box.margin), where, right),
+		string.format("@container litgravity (height < %s) { %s %s { height: %s; } %s { display: none; } }", lowest, lone, line, px(ROW), clock),
 		images("dark"),
 		string.format("@media (prefers-color-scheme: light) { %s }", images("light")),
 		string.format("%s .tv-dock { %s }", where, table.concat(named.dark, " ")),
@@ -562,9 +583,9 @@ local function clock(where: string, model: any, tool: { name: string, at: number
 		local p = INK[theme]
 		return string.format("background: linear-gradient(90deg, %s 0 2ch, %s 2ch %.2fch, %s %.2fch); background-clip: text;", p.cyan, p.ink, stop, p.dim, stop)
 	end
-	local at = where .. " .tv-dock::after"
-	return string.format('%s { content: "%s %s · %s"; position: absolute; z-index: 1; pointer-events: none; top: calc(%dpx + var(--litgravity-rise, 0px)); right: calc(max(12px, calc(50%% - %dpx)) + %s); white-space: pre; font: 500 12px/20px var(--mono); color: transparent; %s } @media (prefers-color-scheme: light) { %s { %s } }',
-		at, if tool.running then SPIN[now % #SPIN + 1] else "›", string.gsub(name, '[\\"]', "\\%0"), time, 2 * ROW, MOST / 2, if #model.helpers < 2 then "var(--litgravity-aside)" else "16px", ink("dark"), at, ink("light"))
+	local at, box = where .. " .tv-dock::after", (model.box or measure.PHONE) :: measure.Measure
+	return string.format('%s { content: "%s %s · %s"; position: absolute; zoom: %.4f; z-index: 1; pointer-events: none; top: calc(%dpx + var(--litgravity-rise, 0px)); right: calc((100%% - %s) / 2 + %s); white-space: pre; font: 500 12px/20px var(--mono); color: transparent; %s } @media (prefers-color-scheme: light) { %s { %s } }',
+		at, if tool.running then SPIN[now % #SPIN + 1] else "›", string.gsub(name, '[\\"]', "\\%0"), time, box.zoom, 2 * ROW, box.chat, if #model.helpers < 2 then "var(--litgravity-aside)" else "16px", ink("dark"), at, ink("light"))
 end
 
 return { sheet = sheet, clock = clock, sky = sky, night = night, keyframes = evening.keyframes }

@@ -124,6 +124,7 @@ local function play(pace: number): string
 end
 
 return {
+	WIDE = WIDE,
 	HIGH = HIGH,
 	SIDE = SIDE,
 	film = film,

@@ -33,3 +33,11 @@ focus right
 size 1500 440
 wait 1500
 shot low
+# With a larger font Tern zooms the input, and the card with it.
+size 1500 1000
+wait 1500
+shot usual
+font 15
+wait 1500
+shot large
+font 13
