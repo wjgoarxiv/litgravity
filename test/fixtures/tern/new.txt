@@ -3,6 +3,7 @@ size 1100 900
 ready
 agent-command "FAKE_CHAT Antigravity"
 block agent
+plugins expect "Ask"
 # Long enough for the sheet for phones too, which is looked at every 5 s.
 wait 6000
 shot new
@@ -25,5 +26,6 @@ run "sh BEGAN"
 focus right
 agent-command "FAKE_CHAT Another"
 block agent
+plugins expect "Ask"
 wait 2500
 shot other

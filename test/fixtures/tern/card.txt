@@ -6,6 +6,7 @@ palette "Forget every file"
 key Enter
 agent-command "FAKE_CHAT"
 block agent
+plugins expect "Ask"
 wait 2500
 shot empty
 STATES
@@ -14,6 +15,7 @@ key Enter
 wait 500
 # A second chat has no file yet, so it stays as Tern draws it, and the first keeps its card.
 block agent
+plugins expect "Ask"
 wait 2500
 shot second
 palette "Seed litgravity turn"

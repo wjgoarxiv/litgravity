@@ -3,9 +3,11 @@ size 1500 1000
 ready
 agent-command "FAKE_CHAT"
 block agent
+plugins expect "Ask"
 wait 2500
 shot first
 block agent
+plugins expect "Ask"
 wait 3000
 shot both
 wait 3000

@@ -5,14 +5,17 @@ palette "Forget every file"
 key Enter
 agent-command "FAKE_CHAT"
 block agent
+plugins expect "Ask"
 wait 2500
 palette "Seed litgravity work"
 key Enter
 block agent
+plugins expect "Ask"
 wait 2500
 palette "Seed litgravity work"
 key Enter
 block agent
+plugins expect "Ask"
 wait 2500
 palette "Seed litgravity work"
 key Enter

@@ -9,7 +9,6 @@ local card = require("./card")
 local DAY_MS = 24 * 60 * 60 * 1000
 local READ_MS = 150 -- the time Tern gets to read new pictures
 local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
-local AGAIN_S = 60 -- how often phone.luau hears them again
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
@@ -19,7 +18,6 @@ local wanted: { [string]: boolean } = {} -- the evenings of the cards on screen
 local nights: { [string]: boolean } = {} -- those Tern has, by theme
 local sheet, clock = "", ""
 local coming: string? = nil -- the sheet whose pictures Tern reads now
-local told: { [number]: { at: number, text: string } } = {} -- what phone.luau knows of each chat's input
 
 -- Tern names no pane on the page, but marks which edges of the window each touches. Two chats that touch the same edges
 -- cannot be told apart, so neither gets a card: better none than the card of the other.
@@ -135,18 +133,15 @@ local function wordless(session, pane: number): boolean
 end
 
 -- The cards for phones are drawn by the host half, which sees no chat. A phone may show any chat, also one that is not
--- in the tab in front here.
-local function tell(cx, now: number)
+-- in the tab in front here. It hears all of it each time, because it may have started anew and know nothing.
+local function tell(cx)
 	for _, info in cx.session:panes() do
 		local pane = info.pane
 		local empty = info.kind == "agent" and wordless(cx.session, pane)
 		if info.kind == "agent" and (empty or tern.fs.exists(panes.file(pane))) then
 			local ok, input = pcall(asked, cx.session, pane)
-			if ok then input.empty = empty end
-			local text = if ok then tern.json.encode(input) else ""
-			local known = told[pane]
-			if ok and next(input) and not (known and known.text == text and now - known.at < AGAIN_S) then
-				told[pane] = { at = now, text = text }
+			if ok then
+				input.empty = empty
 				pcall(function()
 					cx.hosts:send("local", { pane = pane, input = input })
 				end)
@@ -289,7 +284,7 @@ tern.timer(0, tick)
 if panes.phone then
 	local function again(cx)
 		tern.timer(INPUT_S * 1000, again)
-		pcall(tell, cx, os.time())
+		pcall(tell, cx)
 	end
 	tern.timer(1000, again)
 end

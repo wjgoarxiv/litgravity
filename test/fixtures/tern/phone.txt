@@ -6,6 +6,7 @@ size 402 874
 ready
 agent-command "FAKE_CHAT"
 block agent
+plugins expect "Ask"
 wait 2500
 shot phone
 size 402 480
@@ -13,8 +14,10 @@ wait 1000
 shot typing
 size 402 874
 block agent
+plugins expect "Ask"
 wait 2500
 shot second
 block agent
+plugins expect "Ask"
 wait 2500
 shot none
