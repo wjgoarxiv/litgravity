@@ -11,7 +11,7 @@ import { list } from '../lib/list.mjs';
 import { inbox } from '../lib/inbox.mjs';
 import { why } from '../lib/why.mjs';
 import { extensions, EXTENSION_HELP } from '../lib/extension-manager.mjs';
-import { ternBar } from '../lib/tern-bar.mjs';
+import { ternBar, ternFiles } from '../lib/tern-bar.mjs';
 import { packageVersion, destState } from '../lib/bundle.mjs';
 import { paths } from '../lib/paths.mjs';
 import { agyVersion } from '../lib/agy.mjs';
@@ -22,7 +22,8 @@ import { parse } from '../lib/args.mjs';
 import { AGENT_POINTER, COMMAND, agentGuide } from '../lib/agent-guide.mjs';
 import { printPath, runHost } from '../lib/host-run.mjs';
 
-const HELP = `LitGravity ${packageVersion()}: LitFamily workflows for Google's Antigravity CLI (agy)
+// The Tern line shows only where a file of Tern is.
+const help = (env) => `LitGravity ${packageVersion()}: LitFamily workflows for Google's Antigravity CLI (agy)
 
 Usage: litgravity <command> [options]
 
@@ -40,9 +41,9 @@ Commands
   extensions   extensions list|check|install|update|remove|prune-backups|prune-versions: manage the LitFamily extensions in agy's
                skill folders (check first, move an old copy aside, copy, write a receipt). In a terminal install, update and remove
                show their plan and ask y/N; without a terminal they are a dry run until --yes.
-               litgravity extensions help explains each verb
+               litgravity extensions help explains each verb${ternFiles(env).length ? `
   tern         tern install|remove|status: the LIT card and the status line inside agy's chats in the Tern app
-               (asks y/N; a dry run without a terminal until --yes)
+               (asks y/N; a dry run without a terminal until --yes)` : ''}
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
                motion, accent, appearance, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
                config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
@@ -118,7 +119,7 @@ async function main() {
   }
   if (flags.help || command === 'help') {
     if (command !== 'extensions') printMark(print, env);
-    print(command === 'extensions' ? EXTENSION_HELP : HELP);
+    print(command === 'extensions' ? EXTENSION_HELP : help(env));
     return 0;
   }
   switch (command) {
@@ -185,7 +186,7 @@ async function main() {
       return 0;
     }
     default:
-      print(`Unknown command: ${command}\n\n${HELP}`);
+      print(`Unknown command: ${command}\n\n${help(env)}`);
       return 2;
   }
 }

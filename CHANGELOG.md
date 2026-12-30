@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `install` and `update` now also find the Tern app in the folders it installs itself into on Linux and Windows, and in `~/Applications` on a Mac, and offer the LIT card there. Without Tern, `help` no longer names the `tern` command.
+- On Windows an account that may not make file links gets the LIT card in Tern without the phone's part. The installer says so, `tern status` no longer calls that card old, and `update` no longer renews it each time.
+
 ## 1.1.23 — 2026-12-30
 
 - agy's chat in the Tern app can have the LIT card and the status line you know from the terminal, inside the chat. The card stands above the input and shows the state, the stages, the plan with its count and next task, the last tool, helpers, skills, the branch and the model, and turns amber when something waits for you. While agy works it moves as in the terminal, with its badges, its comet, its stars and its sea. The status line stands below the input: version, model, context, the 5-hour and weekly limits, each with the time until it starts anew, the branch and your last request. Both move with the input and every chat has its own. In a low window each keeps one row. A status line too long for one row goes on in the next one. A new chat opens with the big LIT picture above the card, and a `lit` prompt brings it back for a moment. On a phone connected to this computer they show too, with nothing to install there. A number agy tells nobody reads `--%`. For your last request the hooks now keep its first 120 characters in the chat's small file on your computer, which only you can read. Add it with `npx @litfamily/litgravity tern install`, take it out with `tern remove`. `install` and `update` ask once when Tern is here, with No as the default, and `--yes` does not answer that question. `uninstall` takes it out again.

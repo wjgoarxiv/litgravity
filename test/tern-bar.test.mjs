@@ -7,7 +7,7 @@ import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
 import { install, update } from '../lib/install.mjs';
 import { bundleHashes } from '../lib/bundle.mjs';
 import { pluginVersion } from '../plugin/hooks/lib/common.mjs';
-import { ternBar } from '../lib/tern-bar.mjs';
+import { findTern, ternBar, ternFiles } from '../lib/tern-bar.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { PLUGIN, ROOT, collect, mkdirp, sandbox } from './helpers.mjs';
 
@@ -115,7 +115,7 @@ test('a plugin that is not ours, a linked one and an edited copy are never repla
 
 test('the phone\'s part reads its sheet through a link to a private file, and never stands in the way of the card', async () => {
   const d = desk();
-  await tern(d, ['install'], { yes: true });
+  assert.doesNotMatch((await tern(d, ['install'], { yes: true })).text, /on this computer only/);
   assert.equal(readlinkSync(join(d.phone, 'phone.css')), d.sheet);
   assert.equal(lstatSync(d.sheet).mode & 0o777, 0o600);
   writeFileSync(d.sheet, '.card {}');
@@ -141,6 +141,21 @@ test('the phone\'s part reads its sheet through a link to a private file, and ne
   assert.match((await tern(theirs, ['install'], { yes: true })).text, /already/);
   assert.equal((await tern(theirs, ['remove'], { yes: true })).code, 0);
   assert.ok(existsSync(theirs.phone) && !existsSync(theirs.ours));
+
+  // Windows gives an ordinary account no right to make a link: the card here is whole without the phone's part.
+  const noPhone = desk({ FAKE_TERN_FAIL: 'install litgravity-phone' });
+  const put = await tern(noPhone, ['install'], { yes: true });
+  assert.equal(put.code, 0);
+  assert.match(put.text, /on this computer only/);
+  assert.doesNotMatch((await tern(noPhone, ['status'])).text, /another release/);
+  const tried = changes(noPhone).length;
+  assert.doesNotMatch((await product(update, noPhone, null, { yes: true })).text, /renewed/);
+  assert.equal(changes(noPhone).length, tried, 'an update of the same release does not try again');
+  writeFileSync(join(noPhone.ours, 'config.json'), JSON.stringify({ dir: 'x' }));
+  writeFileSync(noPhone.record, JSON.stringify({ files: bundleHashes(noPhone.ours), phone: null }));
+  delete noPhone.env.FAKE_TERN_FAIL;
+  assert.match((await product(update, noPhone, null, { yes: true })).text, /renewed/);
+  assert.ok(existsSync(noPhone.phone), 'the next release does');
 
   const alone = desk({ FAKE_TERN_FAIL: 'install litgravity' });
   assert.equal((await tern(alone, ['install'], { yes: true })).code, 1);
@@ -204,6 +219,46 @@ test('remove asks, takes ours out and counts as a No; uninstall takes it out too
   assert.ok(existsSync(d.ours));
   await product(uninstall, d, null, { yes: true });
   assert.ok(!existsSync(d.ours) && !existsSync(d.phone) && !existsSync(d.record));
+});
+
+test('Tern is looked for on PATH and then where it installs itself on this system; the override alone counts when it is set', () => {
+  const all = (env, platform, ...files) => ternFiles(env, { platform, isFile: (file) => !files.length || files.includes(file) });
+  assert.deepEqual(all({ HOME: '/Users/me', PATH: '/bin' }, 'darwin'), ['/bin/tern', APP, '/Users/me/Applications/Tern.app/Contents/MacOS/tern']);
+  assert.deepEqual(all({ HOME: '/home/me', PATH: '/bin' }, 'linux'), ['/bin/tern', '/home/me/.local/bin/tern', '/home/me/.local/share/tern/build/tern']);
+  assert.deepEqual(all({ HOME: '/home/me', PATH: '/home/me/.local/bin' }, 'linux', '/home/me/.local/bin/tern'), ['/home/me/.local/bin/tern'], 'a file in both places is asked once');
+  const at = 'C:\\Users\\me\\AppData\\Local\\Programs\\Tern';
+  const windows = { USERPROFILE: 'C:\\Users\\me', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local', Path: `C:\\bin;${at}` };
+  assert.deepEqual(all(windows, 'win32', `${at}\\tern.com`, `${at}\\tern.exe`), [`${at}\\tern.com`, `${at}\\tern.exe`]);
+  assert.deepEqual(all(windows, 'win32', `${at}\\tern.exe`), [`${at}\\tern.exe`]);
+  assert.deepEqual(all({ USERPROFILE: 'C:\\Users\\me' }, 'win32', `${at}\\tern.exe`), [`${at}\\tern.exe`], 'without LOCALAPPDATA and off PATH');
+  assert.deepEqual(all(windows, 'win32', 'C:\\bin\\tern'), [], 'a plain tern is no program there');
+  assert.deepEqual(all({ HOME: '/home/me', PATH: '/mnt/c/Tern' }, 'linux', '/mnt/c/Tern/tern.exe'), [], "WSL leaves the Windows one alone");
+  assert.deepEqual(all({ HOME: '/Users/me', PATH: '/bin', LITGRAVITY_TERN_BIN: '/my/tern' }, 'darwin'), ['/my/tern']);
+});
+
+test('another program called tern on PATH does not hide the Tern in its own place', { skip: process.platform === 'win32' && 'needs a script that starts by its first line' }, () => {
+  const d = desk({ LITGRAVITY_TERN_BIN: '' });
+  const path = mkdirp(join(d.home, 'path'));
+  symlinkSync(process.execPath, join(path, 'node'));
+  writeFileSync(join(path, 'tern'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { ...d.env, PATH: path };
+  assert.equal(findTern(env, { platform: 'linux' }), null);
+  const own = join(mkdirp(join(d.home, '.local', 'bin')), 'tern');
+  symlinkSync(FAKE, own);
+  assert.deepEqual(findTern(env, { platform: 'linux' }), { bin: own, dir: d.dir });
+});
+
+test('without Tern nothing speaks of it but the tern command itself; with it the help names the command and starts no program', async () => {
+  const none = desk({ LITGRAVITY_TERN_BIN: '/no/such/tern' });
+  const cli = (d, ...args) => spawnSync(process.execPath, [join(ROOT, 'bin', 'litgravity.mjs'), ...args], { env: d.env, cwd: d.home, encoding: 'utf8' }).stdout;
+  assert.match(cli(none, 'help'), /\n  extensions .*\n(?: {15}.*\n)+  config /, 'no gap where the line was');
+  for (const args of [['help'], ['--help'], ['no-such-command'], ['install', '--yes'], ['update', '--yes'], ['doctor']]) assert.doesNotMatch(cli(none, ...args), /\btern\b/i, args.join(' '));
+  assert.doesNotMatch((await product(install, none, person(true))).text, /\btern\b/i);
+  assert.match(cli(none, 'tern', 'status'), /Tern was not found on PATH or in the folders it installs itself into/);
+
+  const here = desk();
+  for (const args of [['help'], ['no-such-command']]) assert.match(cli(here, ...args), /\n  tern  /);
+  assert.deepEqual(calls(here), []);
 });
 
 test('an unknown verb ends with 2', async () => {
