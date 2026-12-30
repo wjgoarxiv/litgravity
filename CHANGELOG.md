@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.24 — 2026-12-30
 
 - `install` and `update` now also find the Tern app in the folders it installs itself into on Linux and Windows, and in `~/Applications` on a Mac, and offer the LIT card there. Without Tern, `help` no longer names the `tern` command.
 - On Windows an account that may not make file links gets the LIT card in Tern without the phone's part. The installer says so, `tern status` no longer calls that card old, and `update` no longer renews it each time.
