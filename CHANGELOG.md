@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.25 — 2026-12-30
+
+- In the Tern app the LIT card and the status line now follow your font size and are as wide as agy's input, in every chat style and chat width of Tern. Until now they kept the size for a 13 px font and looked small beside a larger input.
+- In a narrow pane the status line uses as many rows as it needs, so nothing at its end is cut, and the moving light of the card's lower edge no longer crosses the words.
+
 ## 1.1.24 — 2026-12-30
 
 - `install` and `update` now also find the Tern app in the folders it installs itself into on Linux and Windows, and in `~/Applications` on a Mac, and offer the LIT card there. Without Tern, `help` no longer names the `tern` command.
