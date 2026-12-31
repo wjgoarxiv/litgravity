@@ -111,7 +111,7 @@ function inked(file, y, from, to) {
   return [first, last + 1];
 }
 
-const ROW = 20;
+const ROW = 16.5; // px: the rows touch, as in a terminal; Tern writes a height without its half px
 const GAPS = 14 + 6 - 16;
 
 test('each chat has its own card and status line, and one without a good file stays as Tern draws it', { skip, timeout: 180_000 }, () => {
@@ -144,7 +144,7 @@ test('each chat has its own card and status line, and one without a good file st
   for (const theme of ['', '-dark']) {
     const [bare] = inputs(`empty${theme}`);
     // The rows of the card and of the status line with the gaps around them, less the room Tern left above.
-    const drawn = (rows, below) => bare + (rows + below) * ROW + GAPS;
+    const drawn = (rows, below) => Math.floor(bare + (rows + below) * ROW + GAPS);
     for (const name of ['broken', 'old']) assert.deepEqual(inputs(`${name}${theme}`), [bare], `${name}${theme}: nothing drawn`);
     assert.deepEqual(inputs(`idle${theme}`), [drawn(5, 2)], `idle${theme}`);
     assert.deepEqual(inputs(`rest${theme}`), [drawn(5, 3)], `rest${theme}`);
@@ -167,7 +167,7 @@ test('each chat has its own card and status line, and one without a good file st
       const rect = (path) => elements.find((e) => e.visible && path.test(e.path)).rect;
       const [[x, y, wide], input] = [rect(/\.sf-dock[^>]*$/), rect(/\.sf-dock[^>]*>.*div\.sf\.sf-row[^>]*$/)];
       const by = readFileSync(picture).readUInt32BE(16) / viewport.width;
-      const card = inked(picture, Math.round((y + 50) * by), Math.round((x + 1) * by), Math.round((x + wide - 1) * by) - 1).map((edge) => edge / by);
+      const card = inked(picture, Math.round((y + 50) * by), Math.round((x + 1) * by), Math.round((x + wide + 2) * by)).map((edge) => edge / by);
       const want = [input[0], input[0] + input[2]];
       assert.ok(card.every((edge, k) => Math.abs(edge - want[k]) <= 3), `${name}${theme}: in Console the card runs from ${card} but the input from ${want}`);
     }
@@ -179,7 +179,7 @@ test('each chat has its own card and status line, and one without a good file st
   mkdirSync(panesNew);
   const asks = join(root, 'who-new');
   // It keeps the last sheet with a chat without a prompt in it.
-  writeFileSync(asks, `#!/bin/sh\ngrep -q 'LIT · antigravity' '${sheetNew}' && cp '${sheetNew}' '${sheetNew}.kept'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
+  writeFileSync(asks, `#!/bin/sh\ngrep -q '>litgravityv9.9.9<' '${sheetNew}' && cp '${sheetNew}' '${sheetNew}.kept'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
   chmodSync(asks, 0o755);
   writeFileSync(join(first, 'config.json'), JSON.stringify({ dir: panesNew, release: '9.9.9', phone: sheetNew, tern: asks }));
   const lit = JSON.parse(files.work);
@@ -191,10 +191,10 @@ test('each chat has its own card and status line, and one without a good file st
     show(dir, scene);
   };
   step(first, 'new');
-  const PICTURE = { start: 14 * 8 + 15 + 21 + 8, began: 12 * 8 + 15 + 5 + 8 }; // rows of pixels, the words under them, the gap
+  const PICTURE = { start: 14 * 8 + 2 * ROW + 8, began: 12 * 8 + Math.ceil(ROW) + 8 }; // rows of pixels, the words under them, the gap
   for (const theme of ['', '-dark']) {
     const [bare] = inputs(`empty${theme}`);
-    const drawn = (rows, below) => bare + (rows + below) * ROW + GAPS;
+    const drawn = (rows, below) => Math.floor(bare + (rows + below) * ROW + GAPS);
     const high = (name) => inputs(`${name}${theme}`, 'new').at(-1) - PICTURE.start;
     assert.deepEqual([high('new'), high('new-narrow'), high('new-low') + PICTURE.start], [drawn(5, 2), drawn(5, 2), drawn(5, 2)], `${theme}: a low window has no room for the picture`);
     assert.deepEqual([high('began') + PICTURE.start - PICTURE.began, high('after') + PICTURE.start], [drawn(5, 3), drawn(5, 3)], `${theme}: it stays for a moment`);
@@ -228,7 +228,7 @@ test('each chat has its own card and status line, and one without a good file st
   for (const theme of ['', '-dark']) {
     const [none] = inputs(`none${theme}`, 'phone');
     // The stages and the status line have a row more there, and Tern leaves 8 px that a wide window does not.
-    const drawn = (rows, below) => [none + (rows + below) * ROW + 14 + 6 + 8];
+    const drawn = (rows, below) => [Math.floor(none + (rows + below) * ROW + 14 + 6 + 8)];
     assert.deepEqual(inputs(`phone${theme}`, 'phone'), drawn(10, 4), `phone${theme}: the chat in front has its card, with a row for the time that is left`);
     assert.deepEqual(inputs(`typing${theme}`, 'phone'), drawn(1, 1), `typing${theme}: over the keyboard one row of each is left`);
     assert.deepEqual(inputs(`second${theme}`, 'phone'), drawn(6, 4), `second${theme}: the next chat has its own`);
@@ -236,11 +236,95 @@ test('each chat has its own card and status line, and one without a good file st
 
   cpSync(`${sheetNew}.kept`, join(phone, 'phone.css'));
   step(phone, 'phone-new');
-  assert.ok(inputs('new', 'phone-new')[0] > PICTURE.start + 200, 'a phone shows the picture of a new chat');
+  assert.ok(inputs('new', 'phone-new')[0] > PICTURE.start + 7 * ROW, 'a phone shows the picture of a new chat');
 
   const took = JSON.parse(readFileSync(join(state, 'measured.txt'), 'utf8'));
   if (process.env.TERN_CARD_OUT) writeFileSync(join(out, 'measured.json'), JSON.stringify(took));
   assert.ok(took.same.median > 0 && took.same.median < 5 && took.changed.median < 25, `one look stays below Tern's 50 ms: ${JSON.stringify(took)}`);
+});
+
+/** Every picture of a sheet as the SVG a browser reads. */
+const picturesOf = (sheet) => [...sheet.matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map(([, svg]) => decodeURIComponent(svg));
+/** Wrong when a tag is left open or a name of a font got out of its quotes. */
+function wellFormed(svg) {
+  const open = [];
+  const rest = svg.replace(/<(\/?)([a-zA-Z]+)((?:\s[\w:-]+='[^'<]*')*)(\/?)>/g, (_, end, name, __, alone) => {
+    if (end) assert.equal(open.pop(), name);
+    else if (!alone) open.push(name);
+    return '';
+  });
+  assert.deepEqual([open, /[<>]|&(?!(?:amp|lt|gt|quot);)/.test(rest)], [[], false], svg.slice(0, 300));
+}
+
+test('the card and the status line take the font of the user\'s terminal, and each letter stands on its cell in every font', { skip, timeout: 120_000 }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'lgf-'));
+  const [state, plugin, out] = ['state', 'plugin', 'out'].map((name) => join(root, name));
+  cpSync(join(PLUGIN, 'tern'), plugin, { recursive: true });
+  mkdirSync(state);
+  writeFileSync(join(plugin, 'config.json'), JSON.stringify({ dir: state, release: '9.9.9' }));
+  const words = '3. 각 칸 a->b ⚡🔥 오';
+  const at = Date.now();
+  writeFileSync(join(state, '4.json'), JSON.stringify({ version: 1, at, look: 'paused', state: 'PAUSED', title: 'signup-page', done: 1, total: 3, next: words, last: '오류 고치기', model: 'M', git: 'main', stages: [{ name: 'plan', state: 'done' }, { name: 'work 1/3', state: 'now' }, { name: 'done', state: 'todo' }], skills: ['start-work'] }));
+  // The sheets as Tern gets them, by the font that is set.
+  const ODD = 'No "such" <font> & \'x\' (1), \\) #%, Courier New';
+  const window = join(plugin, 'window.luau');
+  writeFileSync(window, `${readFileSync(window, 'utf8').replaceAll('tern.css(', 'kept(').replace('local tern = require("tern")\n', `local tern = require("tern")
+local now = "none"
+local function kept(name: string, css: string)
+	tern.fs.write(string.format("${state}/%s-%s.css", now, name), css)
+	tern.css(name, css)
+end
+`)}\n${Object.entries({ one: 'Menlo', two: 'Courier New', odd: ODD }).map(([id, font]) => `tern.command({ id = "font-${id}", title = "Font ${id}", run = function(cx)
+	now = "${id}"
+	cx.settings:set_many({ font_family = ${JSON.stringify(font)} })
+end })`).join('\n')}\n`);
+  const scene = join(root, 'font.txt');
+  writeFileSync(scene, readFileSync(join(FIXTURES, 'font.txt'), 'utf8').replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh')));
+  const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
+  const r = spawnSync(TERN, ['plugin', 'test', plugin, scene, '--out', out], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout + r.stderr, /style sheet has errors/);
+
+  const sheet = (font, name = 'litgravity-chats') => readFileSync(join(state, `${font}-${name}.css`), 'utf8');
+  const faces = { one: '&quot;Menlo&quot;, ', two: '&quot;Courier New&quot;, ', odd: '&quot;No such &lt;font&gt; &amp; x (1)&quot;, &quot;) #%&quot;, &quot;Courier New&quot;, ' };
+  for (const [font, face] of Object.entries(faces)) {
+    for (const name of ['chats', 'dark-warm-still', 'light-warm-still']) {
+      const pictures = picturesOf(sheet(font, `litgravity-${name}`));
+      assert.ok(pictures.length > 0 && pictures.every((svg) => svg.includes(` font-family='${face}Ioskeley Mono Term, `)), `${font} ${name}: every picture is in the font that is set`);
+      pictures.forEach(wellFormed);
+    }
+  }
+  // Live text over a chat has the terminal's font from Tern itself. The sidebar has no such font there, so it is told.
+  const text = (name) => readFileSync(join(PLUGIN, 'tern', name), 'utf8');
+  for (const name of readdirSync(join(PLUGIN, 'tern'))) assert.doesNotMatch(text(name).replace('--litgravity-font: "%s", var(--mono);', '').replaceAll(name === 'crew.css' ? 'var(--litgravity-font, var(--mono))' : 'var(--tv-font, var(--mono))', ''), /var\(--(mono|tv-font)\b/, name);
+  assert.deepEqual(['one', 'two', 'odd'].map((font) => sheet(font, 'litgravity-font')), ['"Menlo"', '"Courier New"', '"No such <font> & x (1)", ") #%", "Courier New"'].map((face) => `html { --litgravity-font: ${face}, var(--mono); }`));
+  const listed = (font) => JSON.parse(readFileSync(join(out, 'font', `${font}.layout.json`), 'utf8')).elements.find(({ path }) => /^aside#sidebar.*>span\.lit$/.test(path)).fontFamily;
+  assert.deepEqual(['one', 'two'].map((font) => listed(font).split(',')[0].replaceAll('"', '')), ['Menlo', 'Courier New'], 'the list in the sidebar is in that font too');
+  const png = (name) => readFileSync(join(out, 'font', `${name}.png`));
+  assert.equal(png('two').equals(png('one')), false, 'another font is another picture');
+  assert.ok(png('odd').equals(png('two')), 'of a list the first font that is there is taken, whatever stands before it');
+
+  // The words of the next task, letter by letter: Hangul and an emoji are two cells wide, and no two letters become one.
+  const [cells] = picturesOf(sheet('one')).flatMap((svg) => [...svg.matchAll(/<text y='[^']+' x='([\d ]+)' [^>]*>([^<]+)<\/text>/g)])
+    .map(([, x, letters]) => [x.split(' ').map(Number), [...letters.replaceAll('&gt;', '>')]]).filter(([, letters]) => letters.join('').startsWith('3.각'));
+  const from = cells[0][0];
+  const want = [];
+  let cell = 0;
+  for (const letter of words) {
+    if (letter !== ' ') want.push([letter, cell]);
+    cell += /[가-힣⚡🔥]/u.test(letter) ? 2 : 1;
+  }
+  assert.deepEqual(cells[1].map((letter, k) => [letter, cells[0][k] - from]), want);
+  for (const svg of picturesOf(sheet('one'))) {
+    assert.match(svg, / scale\(7\.8\)' font-size='1\.6667'>/, 'a cell is 7.8 px wide, and a letter 13 px high');
+    for (const [, x, letters] of svg.matchAll(/<text y='[^']+' x='([^']+)' [^>]*>([^<]+)<\/text>/g)) {
+      assert.equal(x.split(' ').length, [...letters.replace(/&\w+;/g, '&')].length, `each letter has its place: ${letters}`);
+      assert.ok(x.split(' ').every((one) => Number.isInteger(Number(one))), `and it is a whole cell: ${x}`);
+    }
+    // Two cells that only touch leave a line of one px between them at some sizes, so one reaches under the other.
+    const sides = [...svg.matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)h-\3z/g)].map(([, left, top, long, tall]) => ({ left: Number(left), right: Number(left) + Number(long), row: `${top} ${tall}` }));
+    for (const one of sides) assert.ok(!sides.some((next) => next.row === one.row && Math.abs(next.left - one.right) < 0.01), `a seam behind cell ${one.right} of row ${one.row}`);
+  }
 });
 
 test('the sidebar lists the agy chats of every tab with their helpers, folds, and leads to a chat', { skip, timeout: 120_000 }, () => {

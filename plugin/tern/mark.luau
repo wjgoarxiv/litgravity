@@ -1,9 +1,9 @@
 -- The LIT picture above the card: in a chat without a word yet, and for a moment after a `lit` prompt. It is the smallest
 -- of lib/mark.mjs with a square for each pixel.
+local grid = require("./grid")
 
 local SQUARE = 8 -- px
 local SKY = 12 -- rows above the ground; after a `lit` prompt only these are drawn
-local FACE = 7.8 -- px, a cell of the 13 px mono face
 
 local ART = {
 	"!!!!!!!%!!!!#!!!!!!!!!!!",
@@ -47,26 +47,33 @@ local function scene(rows: number): string
 	return table.concat(out) .. "</g>"
 end
 
-local function text(y: number, more: string, body: string): string
-	return string.format('<text y="%d" font-size="13"%s>%s</text>', y, more, body)
-end
-
 --- Its width, its height and its shapes. Under it stand the name and the `release`, or the workflow that just `began`.
 local function draw(theme: string, ink: string, release: string?, began: string?): (number, number, { string })
 	local rows, wide = if began then SKY else #ART, #ART[1] * SQUARE
 	local colours = (if began then FLASH else TITLE)[theme]
-	local glow = string.format('<linearGradient id="glow"><stop stop-color="%s"/><stop offset=".5" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>', colours[1], colours[2], colours[3])
-	local y = rows * SQUARE + 15
+	-- The words stand in cells, in the middle under the picture, or from its left end on.
+	local lines = {}
+	local function line(text: string, bold: boolean, inks: { string })
+		local all = grid.cells(text)
+		local from = if began then 0 else math.max(0, wide / grid.CELL - all) // 2
+		local one = grid.row(from)
+		for _, code in utf8.codes(text) do
+			one:put(utf8.char(code), grid.along(inks, (one.at - from) / math.max(1, all - 1)), bold)
+		end
+		table.insert(lines, one)
+	end
 	if began then
-		return math.max(wide, (#began + 21) * FACE), y + 5, { scene(rows), glow, text(y, "", '🔥 <tspan font-weight="700" fill="url(#glow)">LIT IGNITED · ' .. began .. "</tspan> 🔥") }
+		line("🔥 LIT IGNITED · " .. began .. " 🔥", true, colours)
+	else
+		line("LIT · antigravity", false, colours)
+		if release then line("litgravity v" .. release, false, { ink }) end
 	end
-	local middle = string.format(' x="%d" text-anchor="middle" fill=', wide / 2)
-	local out = { scene(rows), glow, text(y, middle .. '"url(#glow)"', "LIT · antigravity") }
-	if release then
-		y += 16
-		table.insert(out, text(y, middle .. '"' .. ink .. '"', "litgravity v" .. release))
+	for _, one in lines do
+		wide = math.max(wide, one.at * grid.CELL)
 	end
-	return wide, y + 5, out
+	return wide, rows * SQUARE + #lines * grid.ROW, {
+		string.format('<g transform="scale(%.5g)">%s</g><g transform="translate(0 %.5g)">%s</g>', 1 / grid.CELL, scene(rows), rows * SQUARE / grid.CELL, table.concat(grid.draw(lines, {}))),
+	}
 end
 
 return {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The LIT card and the status line in the Tern app now look like the ones on agy's own screen and use the font you set in Tern, also right after you change it. The LIT picture's words and the list below the side tabs use that font too.
 - With the chat style Console in the Tern app, the left end of the LIT card, the LIT picture and the status line now lines up with agy's input. It was 11 px too far left, and further with a larger font.
 - In the Tern app a list below the side tabs now shows every agy chat of the window and the helpers each one sent out: the task of each helper, its last tool and for how long it has worked. The chat that waits for you stands first, and a click goes to it. A click on the head folds the list. It shows while Tern has its tabs at the side.
 - The LIT card in Tern now also tells whose turn it is. While agy works it says how long that kind of work usually takes on your computer, or about how long the rest of the plan will take, once it has seen it five times. After the turn it names what still runs in the background, or says `nothing runs · nothing for you` when agy reports that nothing does.

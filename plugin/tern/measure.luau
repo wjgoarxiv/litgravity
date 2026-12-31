@@ -36,13 +36,14 @@ local function measure(look: any, width: any, font: any): Measure
 	return { zoom = zoom, most = most, margin = FREE + 32, chat = wide, part = wide }
 end
 
---- By Tern's settings, each of which an older Tern may not have.
-local function set(settings: any): Measure
+--- By Tern's settings, each of which an older Tern may not have; and the font of its terminal, or nil for its own.
+local function set(settings: any): (Measure, string?)
 	local function value(key: string): any
 		local good, found = pcall(settings.get, settings, key)
 		return if good then found else nil
 	end
-	return measure(value("surface_chat"), value("chat_width"), value("ui_font_size") or value("font_size"))
+	local font = value("font_family")
+	return measure(value("surface_chat"), value("chat_width"), value("ui_font_size") or value("font_size")), if type(font) == "string" and font ~= "" then font else nil
 end
 
 return { PHONE = PHONE, set = set }

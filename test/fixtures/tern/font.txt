@@ -1,0 +1,22 @@
+# One card at rest in three fonts, one after the other, as the user changes the setting; the last name is an odd one.
+size 1500 700
+ready
+agent-command "FAKE_CHAT"
+block agent
+plugins expect "Ask"
+palette "Font one"
+key Enter
+wait 4500
+shot one
+palette "Font two"
+key Enter
+wait 4500
+shot two
+palette "Font odd"
+key Enter
+wait 4500
+shot odd
+# Tern plays this once for each appearance.
+palette "Font one"
+key Enter
+wait 500

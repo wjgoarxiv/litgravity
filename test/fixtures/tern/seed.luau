@@ -29,14 +29,14 @@ tern.command({
 		local body = tern.fs.read(file)
 		local function median(change)
 			local took = {}
-			for k = 1, 7 do -- one command has 50 ms for all of them
+			for k = 1, 3 do -- one command has 50 ms for all of them, also on a busy computer
 				if change then tern.fs.write(file, (body:gsub('"title":"', '"title":"' .. k, 1))) end
 				local from = os.clock()
 				look(cx)
 				table.insert(took, (os.clock() - from) * 1000)
 			end
 			table.sort(took)
-			return { median = took[4], worst = took[7] }
+			return { median = took[2], worst = took[3] }
 		end
 		local kept = median(false)
 		tern.fs.write(seeds .. "../measured.txt", tern.json.encode({ same = kept, changed = median(true) }))

@@ -5,6 +5,7 @@
 local tern = require("tern")
 local panes = require("./panes")
 local facts = require("./facts")
+local grid = require("./grid")
 local card = require("./card")
 local measure = require("./measure")
 local roster = require("./roster")
@@ -16,10 +17,11 @@ local STATES_S = 15 -- how often Tern is asked for the state of every chat, in c
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
-type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, empty: boolean?, key: string?, css: string, pictures: { string }, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
+type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, empty: boolean?, key: string?, css: string, pictures: { string }, tool: number, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
 local chats: { [number]: Chat } = {}
 local wanted: { [string]: boolean } = {} -- the evenings of the cards on screen
-local nights: { [string]: boolean } = {} -- those Tern has, by theme
+local nights: { [string]: string } = {} -- those Tern has, by theme, each with the font it is in
+local face: string? = nil -- the font of the user's terminal
 local sheet, clock = "", ""
 local coming: string? = nil -- the sheet whose pictures Tern reads now
 
@@ -165,7 +167,7 @@ end
 local function known(session, pane: number, now: number): Chat?
 	local chat = chats[pane]
 	if not chat then
-		chat = { asked = 0, input = {}, css = "", pictures = {}, fresh = {}, round = 0 }
+		chat = { asked = 0, input = {}, css = "", pictures = {}, tool = 0, fresh = {}, round = 0 }
 		chats[pane] = chat
 	end
 	local raw = read(pane)
@@ -326,7 +328,7 @@ tern.on("agent_finished", function(ev, cx)
 end)
 
 local function look(cx)
-	local session, now, box = cx.session, os.time(), measure.set(cx.settings)
+	local session, now, box, font = cx.session, os.time(), measure.set(cx.settings)
 	local all = chosen(session)
 	for pane in chats do
 		if not all[pane] then
@@ -342,20 +344,24 @@ local function look(cx)
 		local chat = known(session, pane, now)
 		if chat then
 			local model = facts.view(chat.facts :: any, chat.input, now)
-			model.empty, model.box = chat.empty, box
+			model.empty, model.box, model.font = chat.empty, box, font
 			work(chat, model)
 			local key = all[pane] .. chat.round .. tern.json.encode(model)
 			if key ~= chat.key then
-				chat.css, chat.pictures = card.sheet(all[pane], model, string.format("litgravity-%d-%d", pane, chat.round), chat.fresh)
+				chat.css, chat.pictures, chat.tool = card.sheet(all[pane], model, string.format("litgravity-%d-%d", pane, chat.round), chat.fresh)
 				chat.key = key
 			end
 			skies[card.sky(model)] = true
 			table.insert(rules, chat.css)
-			table.insert(ticks, if model.tool then card.clock(all[pane], model, (chat.facts :: any).tool, now) else "")
+			table.insert(ticks, if model.tool then card.clock(all[pane], model, (chat.facts :: any).tool, now, chat.tool) else "")
 			table.move(chat.pictures, 1, #chat.pictures, #pictures + 1, pictures)
 		end
 	end
 	wanted = skies
+	if font ~= face then
+		face = font -- Tern tells it to the chats only, not to the sidebar
+		tern.css("litgravity-font", if font then string.format('html { --litgravity-font: "%s", var(--mono); }', table.concat(grid.faces(font), '", "')) else "")
+	end
 	local css = table.concat(rules, "\n")
 	-- Tern reads a picture on the side, so the card would blink with a new one. The sheet waits until its pictures are read.
 	if css == sheet then
@@ -382,9 +388,9 @@ local function dusk()
 	for name in wanted do
 		for _, theme in { "dark", "light" } do
 			local key = theme .. "-" .. name
-			if not nights[key] then
-				nights[key] = true
-				tern.css("litgravity-" .. key, card.night(name, theme))
+			if nights[key] ~= (face or "") then
+				nights[key] = face or ""
+				tern.css("litgravity-" .. key, card.night(name, theme, face))
 				return
 			end
 		end
