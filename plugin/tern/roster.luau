@@ -70,9 +70,10 @@ local function chat(info, from: { [string]: any }, tern: { [string]: any }, now:
 	local mood = if state == "waiting_input" or (from.waiting and not busy) then "ask" elseif busy or goes_on then "work" else ended or "rest"
 	local says, at = nil, if mark then mark.at else nil
 	if mood == "ask" then
-		-- What the user must type for a parked step goes before any question.
+		-- What the user must type for a parked step goes before any question. While the turn goes on the last answer is an old one.
 		local typed = from.waiting and string.find(from.waiting, "`lit ", 1, true)
-		says = string.gsub(if typed then from.waiting else question(tern.answer) or from.waiting or "it asks you something", "`", "")
+		local asked = if typed or from.live then nil else question(tern.answer)
+		says = string.gsub(asked or from.waiting or "it asks you something", "`", "")
 		at = if mark and mark.how == "ask" then mark.at elseif state == "waiting_input" then now else from.at // 1000
 	elseif mood == "failed" then
 		says = "its last turn failed"

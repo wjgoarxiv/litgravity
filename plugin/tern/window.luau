@@ -216,8 +216,14 @@ local function work(chat: Chat, model: { [string]: any })
 	end
 end
 
+-- What Tern keeps for this plugin over a reload. When it cannot, the marks and the folding are lost, never the card or the list.
+local function store(verb: string, ...): any
+	local good, found = pcall(tern.kv[verb], ...)
+	return if good then found else nil
+end
+
 -- The list in the sidebar. `off`: the user put it away, or it broke twice; then it stays away in this window.
-local crew = { mounted = false, off = false, broke = false, folded = tern.kv.get("crew-folded") == true, shown = "", asked = 0 }
+local crew = { mounted = false, off = false, broke = false, folded = store("get", "crew-folded") == true, shown = "", asked = 0 }
 local files: { [number]: { raw: string, facts: { [string]: any }? } } = {}
 local told: { [number]: { state: string, answer: string? } } = {} -- what Tern says of each chat
 local fill: { [number]: { at: number, percent: number? } } = {} -- how full the context of each chat was, and when that was read
@@ -225,7 +231,7 @@ local fill: { [number]: { at: number, percent: number? } } = {} -- how full the 
 -- How a turn ended while its tab was not in front, or since when a chat asks. It outlives a reload, and every window keeps
 -- its own here, so each change begins with what stands there now.
 local function marks(): { [string]: { how: string, at: number } }
-	local kept = tern.kv.get("crew-marks")
+	local kept = store("get", "crew-marks")
 	return if type(kept) == "table" then kept else {}
 end
 local function mark(pane: number, how: string?, at: number?)
@@ -236,7 +242,7 @@ local function mark(pane: number, how: string?, at: number?)
 			kept[key] = nil
 		end
 	end
-	tern.kv.set("crew-marks", kept)
+	store("set", "crew-marks", kept)
 end
 
 local function in_front(session, pane: number): boolean
@@ -354,7 +360,7 @@ local function list(cx)
 				later.layout:focus(pane)
 			elseif ev.ev == "fold" then
 				crew.folded = not crew.folded
-				tern.kv.set("crew-folded", crew.folded)
+				store("set", "crew-folded", crew.folded)
 				pcall(list, later)
 			end
 		end,
