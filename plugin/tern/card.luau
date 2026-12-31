@@ -508,7 +508,7 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		if m.empty or m.began then
 			local across, tall, shapes = mark.draw(theme, palette.ink, m.release, if m.empty then nil else safe(m.began))
 			-- `100%` of a picture's place leaves the picture out, so its width goes on top.
-			local left = string.gsub(string.format("calc((100%% - %s) / 2)", box.part), "100%%", { ["100%"] = string.format("(100%% + %s)", px(across)) })
+			local left = string.gsub(if box.rest then string.format("calc(100%% - %s - %s)", box.part, box.rest) else string.format("calc((100%% - %s) / 2)", box.part), "100%%", { ["100%"] = string.format("(100%% + %s)", px(across)) })
 			table.insert(out, string.format("@container litgravity (height >= %s) { %s .tv-dock { --litgravity-rise: %dpx; } %s .sf-dock { padding-top: %s !important; background: %s %s calc(-1 * %s) / %s %s no-repeat content-box border-box; } }",
 				pane(mark.LEAST), where, tall + mark.GAP, where, rise, own(across, tall, shapes), left, rise, px(across), px(tall)))
 		end
@@ -551,14 +551,14 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 	return table.concat({
 		-- Tern leaves 24 px above the input's part. The card stands there, so both its halves start at the same height.
 		string.format("%s .tn-body { container: litgravity / size; } %s .tv-dock { --litgravity-aside: %dpx; } %s .sf-dock { padding-top: %s; }", where, where, evening.SIDE, where, rise),
-		string.format("%s { %s width: %s; height: %s; margin: 0 auto %s;", card, BOX, box.part, px(high), px(14)),
+		string.format("%s { %s width: %s; height: %s; margin: 0 %s %s auto;", card, BOX, box.part, px(high), box.rest or "auto", px(14)),
 		string.format("background-size: %s;", layers({ px(HALF) .. " " .. px(high), px(left) .. " " .. px(high), "var(--litgravity-base) " .. px(ROW) }, long, { string.format("calc(100%% - %s) 1.5px", px(from + ends)), string.format("calc(100%% - var(--litgravity-base) - %s) 1.5px", px(12)) })),
 		string.format("background-position: %s; %s", layers(before, places, after), if moves then glow.play(name, opens, pace) else ""),
 		string.format("mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; }", table.concat(masks, ", "), table.concat(sizes, ", "), table.concat(spots, ", ")),
 		if moves then glow.keyframes(name, before, badges, lights, after, high, { from = from, ends = ends, foot = foot }, px) else "",
 		string.format("%s { %s %s top: calc(%dpx + var(--litgravity-rise, 0px)); width: %s; height: %dpx; background-size: %dpx; background-position: 100%% 0; mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; %s }", right, BOX, corner_at, foot - 60, box.chat, evening.HIGH, evening.WIDE, table.concat(dusk, ", "), table.concat(heights, ", "), table.concat(tops, ", "), if moves then evening.play(pace) else ""),
 		string.format("@media (prefers-reduced-motion: reduce) { %s, %s { animation: none; } }", card, right),
-		string.format("%s { %s width: %s; height: %s; margin: %s auto 0; background-size: %s %s; mask-image: %s; }", line, BOX, box.part, px(low), px(6), px(under), px(low), FADE),
+		string.format("%s { %s width: %s; height: %s; margin: %s %s 0 auto; background-size: %s %s; mask-image: %s; }", line, BOX, box.part, px(low), px(6), box.rest or "auto", px(under), px(low), FADE),
 		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(two), lowest, line, px(#close * ROW), px(under), px(#close * ROW)),
 		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(few), lowest, line, px(#closer * ROW), px(under), px(#closer * ROW)),
 		-- Little width: no evening. Little height: one row for the card and one for the status line.

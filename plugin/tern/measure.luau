@@ -9,6 +9,7 @@ export type Measure = {
 	margin: number, -- px of a pane beside its card
 	chat: string, -- how wide the card is, as seen from the chat
 	part: string, -- and from the zoomed part
+	rest: string?, -- in there, what stays free on the right; without it the card is centred
 }
 
 -- A phone tells no font, so a card there keeps this size.
@@ -19,8 +20,9 @@ local STEPS = { Standard = 1, Wide = 2, Full = 3 }
 local function measure(look: any, width: any, font: any): Measure
 	local zoom, step = (tonumber(font) or 13) / 13, STEPS[width] or 1
 	if look == "Console" then
-		local wide = "min(1040px, 100%)"
-		return { zoom = zoom, most = 1040, margin = FREE, chat = wide, part = wide }
+		-- The input gives up three letters of the terminal on the left (--cn-gut) and takes 12 px of them back.
+		local column = "min(1040px, 100%)"
+		return { zoom = zoom, most = 1028, margin = FREE + 12, chat = column, part = "calc(" .. column .. " - (var(--cn-gut, 12px) - 12px))", rest = "max(0px, (100% - 1040px) / 2)" }
 	elseif look == "Spine" then
 		local most = ({ 824, 1144, 9999 })[step]
 		local chat = string.format("min(%dpx, 100%% - 2 * max(16px, min(40px, 4%%)) - 16px)", most)

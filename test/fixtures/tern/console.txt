@@ -1,0 +1,25 @@
+# The Console style of Tern moves the input to the right of its column. A wide pane, a narrow one, and a larger font.
+size 1700 900
+ready
+palette "Forget every file"
+key Enter
+agent-command "FAKE_CHAT"
+block agent
+plugins expect "Ask"
+plugins run chat:console
+zoom
+wait 1000
+palette "Seed litgravity work"
+key Enter
+wait 2500
+shot wide
+size 700 900
+wait 1500
+shot narrow
+size 1700 900
+font 18
+wait 1500
+shot large
+font 13
+plugins run chat:reader
+zoom

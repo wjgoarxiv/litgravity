@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With the chat style Console in the Tern app, the left end of the LIT card, the LIT picture and the status line now lines up with agy's input. It was 11 px too far left, and further with a larger font.
+
 ## 1.1.25 — 2026-12-30
 
 - In the Tern app the LIT card and the status line now follow your font size and are as wide as agy's input, in every chat style and chat width of Tern. Until now they kept the size for a 13 px font and looked small beside a larger input.

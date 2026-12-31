@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
 import { PLUGIN, ROOT, basePayload, mkdirp, modelStep, runHook, sandbox, turn, workspace } from './helpers.mjs';
 
@@ -61,6 +62,36 @@ function hookFiles() {
   return out;
 }
 
+/** The columns of row `y` in a picture where something other than the plain ground is drawn: the first and the last. */
+function inked(file, y, from, to) {
+  const png = readFileSync(file);
+  const width = png.readUInt32BE(16);
+  const n = png[25] === 6 ? 4 : 3; // bytes a pixel
+  const chunks = [];
+  for (let at = 8, size; at < png.length; at += size + 12) {
+    size = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') chunks.push(png.subarray(at + 8, at + 8 + size));
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const span = width * n;
+  let row = new Uint8Array(span);
+  for (let k = 0; k <= y; k++) {
+    const [filter, up] = [raw[k * (span + 1)], row];
+    row = Uint8Array.from(raw.subarray(k * (span + 1) + 1, (k + 1) * (span + 1)));
+    for (let i = 0; i < span; i++) {
+      const [left, corner] = i < n ? [0, 0] : [row[i - n], up[i - n]];
+      const guess = left + up[i] - corner;
+      const [a, b, c] = [left, up[i], corner].map((v) => Math.abs(guess - v));
+      row[i] += [0, left, up[i], (left + up[i]) >> 1, a <= b && a <= c ? left : b <= c ? up[i] : corner][filter];
+    }
+  }
+  const drawn = (x) => [0, 1, 2].some((c) => Math.abs(row[x * n + c] - row[from * n + c]) > 12);
+  let [first, last] = [from, to];
+  while (first < to && !drawn(first)) first++;
+  while (last > first && !drawn(last)) last--;
+  return [first, last + 1];
+}
+
 const ROW = 20;
 const GAPS = 14 + 6 - 16;
 
@@ -76,8 +107,8 @@ test('each chat has its own card and status line, and one without a good file st
   const files = hookFiles();
   for (const [name, body] of Object.entries(files)) writeFileSync(join(state, 'seeds', `${name}.json`), body);
   const states = Object.keys(files).map((name) => `palette "Seed litgravity ${name}"\nkey Enter\nwait 2500\nshot ${name}\n${['work', 'quiet'].includes(name) ? `wait 1300\nshot ${name}-later\n` : ''}`).join('');
-  for (const name of ['card.txt', 'column.txt']) {
-    writeFileSync(join(scenes, name), readFileSync(join(FIXTURES, name), 'utf8').replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh'))
+  for (const name of ['card.txt', 'column.txt', 'console.txt']) {
+    writeFileSync(join(scenes, name), readFileSync(join(FIXTURES, name), 'utf8').replace('FAKE_CHAT', join(FIXTURES, name === 'console.txt' ? 'console-chat.sh' : 'fake-chat.sh'))
       .replace('STATES\n', `${states}palette "Seed litgravity helpers"\nkey Enter\nwait 2500\n`));
   }
   const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
@@ -110,6 +141,16 @@ test('each chat has its own card and status line, and one without a good file st
     const [usual, large] = ['usual', 'large'].map((name) => inputs(`${name}${theme}`));
     assert.ok(usual.every((high, k) => Math.abs(large[k] - (high * 15) / 13) <= 2), `${theme}: the card grows with the font like the input, but ${usual} became ${large}`);
     assert.deepEqual(inputs(`column${theme}`, 'column'), [bare, bare, drawn(5, 3)], 'chats nothing tells apart have no card');
+    for (const name of ['wide', 'narrow', 'large']) {
+      const picture = join(out, 'console', `${name}${theme}.png`);
+      const { elements, viewport } = JSON.parse(readFileSync(join(out, 'console', `${name}${theme}.layout.json`), 'utf8'));
+      const rect = (path) => elements.find((e) => e.visible && path.test(e.path)).rect;
+      const [[x, y, wide], input] = [rect(/\.sf-dock[^>]*$/), rect(/\.sf-dock[^>]*>.*div\.sf\.sf-row[^>]*$/)];
+      const by = readFileSync(picture).readUInt32BE(16) / viewport.width;
+      const card = inked(picture, Math.round((y + 50) * by), Math.round((x + 1) * by), Math.round((x + wide - 1) * by) - 1).map((edge) => edge / by);
+      const want = [input[0], input[0] + input[2]];
+      assert.ok(card.every((edge, k) => Math.abs(edge - want[k]) <= 3), `${name}${theme}: in Console the card runs from ${card} but the input from ${want}`);
+    }
   }
 
   // A chat without a prompt has the LIT picture above its card, before any hook ran; a lit prompt shows it for a moment.
