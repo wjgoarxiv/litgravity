@@ -16,6 +16,8 @@ export const SETTINGS = Object.freeze({
   motion: { values: ['full', 'subtle', 'off'], fallback: 'full', what: 'card sunset motion: full, subtle (slower), or off (still)' },
   accent: { values: ['flame', 'cyan', 'violet', 'green', 'gold'], fallback: 'flame', what: 'accent colour on the status line and card (flame, cyan, violet, green, gold)' },
   appearance: { values: ['auto', 'dark', 'light'], fallback: 'auto', what: 'terminal ground for the card: auto (from COLORFGBG), dark, or light (one row)' },
+  // The words of fire-words.mjs, on the status card and on the card in Tern.
+  spinner: { values: ['on', 'off'], fallback: 'on', what: 'while agy works: a fire word such as KINDLING on the card where it would say only ACTIVE or WORKING, and in Tern where it would say thinking' },
   // C05: the club look a recorded `invite` earns; off hides it and keeps the record.
   club: { values: ['on', 'off'], fallback: 'on', what: 'the club look on the card after litgravity invite' },
   // H07: output style injected at SessionStart when non-default.

@@ -864,6 +864,7 @@
     "plugin/hooks/lib/denylist.mjs",
     "plugin/hooks/lib/extensions.mjs",
     "plugin/hooks/lib/file-lock.mjs",
+    "plugin/hooks/lib/fire-words.mjs",
     "plugin/hooks/lib/font-start.mjs",
     "plugin/hooks/lib/glob-rules.mjs",
     "plugin/hooks/lib/goal-guide.mjs",

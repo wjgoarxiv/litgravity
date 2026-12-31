@@ -335,7 +335,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
   };
 
   const restart = model.restartVersion ? [bold(`restart to ${model.restartVersion}`, C.amber), s(' · ', C.dim)] : [];
-  const word = [...restart, bold(model.word.text, tone), s(' '), s(model.word.mark, tone)];
+  const wordWith = (text) => [...restart, bold(text, tone), s(' '), s(model.word.mark, tone)];
   // The version rides in the pill on the top edge, which it shares with the restart chip. It is the first thing to go: below
   // VERSION_MIN_WIDTH, and whenever it would take room from the crumb, the clock or the state word.
   const titleWith = (mark) => {
@@ -344,7 +344,11 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
     return parts;
   };
   const withVersion = model.version && width >= VERSION_MIN_WIDTH ? titleWith(`🔥 LIT v${model.version}`) : null;
-  const title = withVersion && size(withVersion) + size(word) + 10 <= width ? withVersion : titleWith('🔥 LIT');
+  const plain = wordWith(model.word.text);
+  const title = withVersion && size(withVersion) + size(plain) + 10 <= width ? withVersion : titleWith('🔥 LIT');
+  // A fire word takes the place of the plain one only where the title keeps its room.
+  const fire = model.word.fire ? wordWith(model.word.fire) : plain;
+  const word = size(title) + size(fire) + 10 <= width ? fire : plain;
   const top = edge('╭', '╮', title, word, null);
 
   // The bottom edge drops its parts from the end until they fit; context stays to the last.

@@ -11,7 +11,7 @@ import { renderStatus, hudForm } from '../plugin/hud/render.mjs';
 
 const CLI = join(ROOT, 'bin', 'litgravity.mjs');
 const run = (env, cwd, ...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, NO_COLOR: '1' }, cwd, encoding: 'utf8' });
-const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'autoHandoffDefault', 'permissionMode'];
+const KEYS = ['agentFile', 'autonomy', 'mark', 'look', 'motion', 'accent', 'appearance', 'spinner', 'club', 'style', 'autoUpdate', 'notice', 'attribution', 'receiptGate', 'verifyNudge', 'autoHandoff', 'autoHandoffDefault', 'permissionMode'];
 
 test('C15 bare config lists every key with its default and choices, and writes nothing', () => {
   const { env, home } = sandbox();
@@ -22,6 +22,7 @@ test('C15 bare config lists every key with its default and choices, and writes n
   assert.match(r.stdout, /^autonomy\s+zero-touch\s+\(zero-touch, ask\)/mu);
   assert.match(r.stdout, /^mark\s+on\s+\(on, meta, off\)/mu);
   assert.match(r.stdout, /^look\s+on\s+\(on, still, off\)/mu);
+  assert.match(r.stdout, /^spinner\s+on\s+\(on, off\)/mu);
   assert.doesNotMatch(r.stdout, /^glyphs /mu, 'auto is the only choice, so there is no setting for it');
   assert.match(r.stdout, /^notice\s+.*host-no: /mu);
   assert.match(r.stdout, /^permissionMode\s+safe\s+\(safe, balanced, yolo\)/mu);

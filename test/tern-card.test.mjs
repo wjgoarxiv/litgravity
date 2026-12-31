@@ -393,15 +393,17 @@ end })`).join('\n')}\n`);
 
 /**
  * Runs a scene about the list in the sidebar. `states`: pane file by pane; `chats`: what runs in place of each word of the scene.
+ * `change` may write to the test's folder, in which the copy of the plugin is `plugin`.
  * Answers with what stands in the sidebar at a shot: the last part of each path that `mark` fits. The scene itself checks the words.
  */
-function sidebar(scene, states, chats) {
+function sidebar(scene, states, chats, change = () => {}) {
   const root = mkdtempSync(join(tmpdir(), 'lgc-'));
   const [state, plugin, out] = ['state', 'plugin', 'out'].map((name) => join(root, name));
   cpSync(join(PLUGIN, 'tern'), plugin, { recursive: true });
   writeFileSync(join(plugin, 'config.json'), JSON.stringify({ dir: state }));
   mkdirSync(state);
   for (const [pane, body] of Object.entries(states)) writeFileSync(join(state, `${pane}.json`), body);
+  change(root);
   let text = readFileSync(join(FIXTURES, `${scene}.txt`), 'utf8');
   for (const [word, [name, line, ...args]] of Object.entries(chats)) {
     const file = join(root, name);
@@ -454,4 +456,18 @@ test('the list says what a chat asks, since when it waits or is finished and how
   assert.equal(where('reloaded', 'time'), 3);
   assert.deepEqual(seen('next', CHAT), ['chat.ask.here', 'chat.failed', 'chat.done', 'chat.rest']);
   assert.deepEqual(seen('after', CHAT), ['chat.ask', 'chat.done', 'chat.rest.here', 'chat.rest'], 'a failure that was seen is no longer in need');
+});
+
+test('a list that cannot be drawn leaves, and is tried once more after a minute', { skip, timeout: 120_000 }, () => {
+  const { work } = hookFiles();
+  const { seen } = sidebar('broken', { 4: work }, { WORKING_CHAT: ['works', "printf '\\033]9;4;3\\007'"] }, (root) => {
+    writeFileSync(join(root, 'whole.json'), work);
+    writeFileSync(join(root, 'broken.json'), JSON.stringify({ ...JSON.parse(work), title: 'broken' }));
+    const file = join(root, 'plugin', 'crew.luau');
+    const code = readFileSync(file, 'utf8');
+    const from = 'local function chat(parent, one)\n'; // so it breaks off in the middle of a drawing
+    assert.ok(code.includes(from));
+    writeFileSync(file, code.replace(from, `${from}\tif string.find(one.says or "", "broken") then\n\t\terror("no picture")\n\tend\n`));
+  });
+  assert.deepEqual(['whole', 'gone', 'back', 'away'].map((shot) => seen(shot, CHAT).length), [1, 0, 1, 0]);
 });

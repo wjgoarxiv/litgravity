@@ -6,6 +6,8 @@
 - New in Tern's command palette: `Next agy chat that needs me` goes to the chats that wait for you, failed or finished, one after the other.
 - The list keeps its marks for finished and failed chats when Tern reloads its plugins.
 - When the file in which Tern keeps the list's settings is damaged, the LIT card, the status line and the list still show. Before, all three were missing.
+- When the list cannot be drawn, it goes away and is tried once more after a minute. When it fails again within ten minutes, Tern shows the error with a `Reload` button in its place. Before, the first failure while it was on the screen ended it.
+- While agy works, the LIT card now shows a fire word such as `KINDLING` where it had only `ACTIVE` or `WORKING` to say, and the card in Tern shows one where it said `thinking`. Stages, tool names, YOUR TURN, DONE and errors stay as they are, and so does the size of the card. `litgravity config spinner off` brings the old words back.
 
 ## 1.1.27 — 2026-12-31
 

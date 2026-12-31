@@ -33,6 +33,7 @@ import { readLanes } from '../hooks/lib/lanes.mjs';
 import { listLive } from '../hooks/lib/liveness.mjs';
 import { autoHandoffState, readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
 import { readSetting } from '../hooks/lib/settings.mjs';
+import { fireWord } from '../hooks/lib/fire-words.mjs';
 import { readInvite } from '../hooks/lib/invite.mjs';
 import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf, shownRoute } from './looks.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame, toneInk } from './card.mjs';
@@ -1316,13 +1317,14 @@ function cardModel(input, ctx) {
 
   const ignited = route && route.state.lastKind === 'ignite' && num(route.state.activatedAt) !== null && now - route.state.activatedAt < IGNITION_MS;
   const since = num(route?.state.activatedAt);
+  const fire = readSetting('spinner', env) === 'on' ? fireWord(ctx.still ? 0 : now) : null;
   const word = waiting ? { text: 'YOUR TURN', tone: 'amber', mark: '●' }
     : done || finished ? { text: 'DONE', tone: 'green', mark: '✦' }
       : state === 'error' ? { text: 'ERROR', tone: 'red', mark: '●' }
         : look === 'rewind' ? { text: 'REWIND', tone: 'pink', mark: '«' }
           : map ? { text: (map.labels[map.current] ?? 'done').toUpperCase(), tone: 'accent', mark: '●' }
-            : r ? { text: 'ACTIVE', tone: 'accent', mark: '●' }
-              : state === 'live' ? { text: 'WORKING', tone: 'accent', mark: '●' } : { text: 'READY', tone: 'dim', mark: '●' };
+            : r ? { text: 'ACTIVE', fire, tone: 'accent', mark: '●' }
+              : state === 'live' ? { text: 'WORKING', fire, tone: 'accent', mark: '●' } : { text: 'READY', tone: 'dim', mark: '●' };
 
   const activated = ledger.find((e) => e.kind === 'route');
   const notes = [];
@@ -1420,7 +1422,7 @@ export function renderStatus(input, opts = {}) {
     const frame = still ? 0 : motion === 'subtle' ? Math.floor(now / 3) : now;
     const turn = Math.floor(frame / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
     const hue = look === 'rewind' ? (x, light) => hslToRgb((Math.floor(x / 2) * RAINBOW_STEP + turn) % 360, 0.8, light) : null;
-    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now: frame, depth: form.depth }).join('\n');
+    return drawCard(cardModel(data, { ...ctx, still }), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now: frame, depth: form.depth }).join('\n');
   }
   const rainbow = look === 'rewind' && depth !== 'plain' ? { now } : null;
   return paint(fit(segments(data, ctx), width ?? 120, g), depth, { rainbow, amber, sunset, round });

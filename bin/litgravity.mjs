@@ -45,7 +45,7 @@ Commands
   tern         tern install|remove|status: the LIT card and the status line inside agy's chats in the Tern app
                (asks y/N; a dry run without a terminal until --yes)` : ''}
   config       config: list every setting; config <key> <value>: change one (agentFile, autonomy, mark, look,
-               motion, accent, appearance, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
+               motion, accent, appearance, spinner, club, style, autoUpdate, receiptGate, verifyNudge, autoHandoff, autoHandoffDefault, permissionMode; notice and attribution are host-no)
                config agentFile on|off: keep or remove the LitGravity rule in agy's global rules folder
                config autonomy [zero-touch|ask]: show or set how start-work runs (zero-touch: nobody is asked)
   evidence     Read-only view of criteria & evidence, helper lanes (with quiet warnings) and gates (--session ID, --json)
