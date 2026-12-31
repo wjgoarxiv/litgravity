@@ -11,6 +11,7 @@ import { STATES, scene } from './hud-states.mjs';
 import { PILL_INK, PILL_STOPS, STAGE_STOPS, brandText, visibleWidth } from '../plugin/hud/render.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, contrast, drawCard, gaugeCells } from '../plugin/hud/card.mjs';
 import { FIRE_WORDS } from '../plugin/hooks/lib/fire-words.mjs';
+import { markLive } from '../plugin/hooks/lib/liveness.mjs';
 import { CAPS } from '../plugin/hud/glyphs.mjs';
 import { SCENE_STEP_MS, paintScene } from '../plugin/hud/sunset.mjs';
 
@@ -65,6 +66,21 @@ test('a fire word stands for ACTIVE and WORKING, another every ten seconds, and 
       assert.deepEqual(a.map((row) => row.replace(/─* [A-Z]+ ● ─╮$/, '')), b.map((row) => row.replace(/─* [A-Z]+ ● ─╮$/, '')), `${name} ${width}: only the word differs`);
     }
   }
+});
+
+test('a route without a stage has a fire word only while its turn goes on', () => {
+  const s = scene('team');
+  const word = () => stateWord(s.draw(100));
+  assert.ok(FIRE_WORDS.includes(word()));
+  s.payload.agent_state = 'idle';
+  assert.equal(word(), 'ACTIVE');
+  // An agy that does not tell its state: the record the hooks keep of each conversation does.
+  delete s.payload.agent_state;
+  assert.equal(word(), 'ACTIVE');
+  markLive(s.ws, s.payload.conversation_id, 'alive', { env: s.env, now: s.now });
+  assert.ok(FIRE_WORDS.includes(word()));
+  markLive(s.ws, s.payload.conversation_id, 'idle', { env: s.env, now: s.now });
+  assert.equal(word(), 'ACTIVE');
 });
 
 test('the old word stays where a fire word would push something off the top edge, and a card held still keeps one word', () => {

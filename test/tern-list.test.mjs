@@ -105,20 +105,21 @@ test('the card says the blocked rows beside the count, and first of all leaves t
   const at = Date.now();
   const root = play(t, 'size 1000 700\nready\nplugins run plugin.litgravity.try\nwait 500\n', Object.fromEntries(Object.entries(states).map(([name, over]) => [name, file({ at, ...over })])), { more: `
 tern.command({ id = "try", title = "Try", run = function()
-	local dir, out = string.gsub(panes.file(0), "[^/]+$", ""), {}
+	local dir = string.gsub(panes.file(0), "[^/]+$", "")
 	local usual = measure.set({ get = function() return nil end })
-	for _, name in tern.fs.list(dir) do
-		local from = facts.read(tern.fs.read(dir .. name))
+	-- One sheet at a time: Tern stops a function that draws for too long, which all of them together do on a busy computer.
+	for k, name in tern.fs.list(dir) do
 		for kind, box in { desk = usual, phone = false } do
-			local model = facts.view(from, {}, 0)
-			model.box, model.phone = box or nil, not box or nil
-			out[kind .. "-" .. string.gsub(name, "%.json$", "")] = (card.sheet(":scope", model, "x", {}))
+			tern.timer(k, function()
+				local model = facts.view(facts.read(tern.fs.read(dir .. name)), {}, 0)
+				model.box, model.phone = box or nil, not box or nil
+				tern.fs.write(dir .. kind .. "-" .. string.gsub(name, "%.json$", ".css"), (card.sheet(":scope", model, "x", {})))
+			end)
 		end
 	end
-	tern.fs.write(dir .. "sheets.txt", tern.json.encode(out))
 end })
 ` });
-  const sheets = JSON.parse(readFileSync(join(root, 'state', 'sheets.txt'), 'utf8'));
+  const sheets = Object.fromEntries(['desk', 'phone'].flatMap((kind) => Object.keys(states).map((name) => [`${kind}-${name}`, readFileSync(join(root, 'state', `${kind}-${name}.css`), 'utf8')])));
   // The letters of the card's left side: in a wide pane, and in one narrower than the width given with it.
   const said = (name) => {
     const css = sheets[name];

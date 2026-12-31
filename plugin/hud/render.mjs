@@ -30,7 +30,7 @@ import { activePlan, openGoal, planRows } from '../hooks/lib/continuation.mjs';
 import { ENTRY, GOAL_ROUTES, MAPS, goalRecordOf, list, num, obj, parkedOf, planOf, recordedWait, restedOf, startedAt } from '../hooks/lib/route-status.mjs';
 import { readStack } from '../hooks/lib/workflow-stack.mjs';
 import { readLanes } from '../hooks/lib/lanes.mjs';
-import { listLive } from '../hooks/lib/liveness.mjs';
+import { listLive, livePath, readLive } from '../hooks/lib/liveness.mjs';
 import { autoHandoffState, readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
 import { readSetting } from '../hooks/lib/settings.mjs';
 import { fireWord } from '../hooks/lib/fire-words.mjs';
@@ -1317,7 +1317,9 @@ function cardModel(input, ctx) {
 
   const ignited = route && route.state.lastKind === 'ignite' && num(route.state.activatedAt) !== null && now - route.state.activatedAt < IGNITION_MS;
   const since = num(route?.state.activatedAt);
-  const fire = readSetting('spinner', env) === 'on' ? fireWord(ctx.still ? 0 : now) : null;
+  // Only a turn that goes on has a fire word. An agy that does not tell its state is known by the hooks' own record.
+  const working = state === 'live' || (r && input.agent_state === undefined && readLive(livePath(route.dir, route.id, env), now)?.state === 'alive');
+  const fire = working && readSetting('spinner', env) === 'on' ? fireWord(ctx.still ? 0 : now) : null;
   const word = waiting ? { text: 'YOUR TURN', tone: 'amber', mark: '●' }
     : done || finished ? { text: 'DONE', tone: 'green', mark: '✦' }
       : state === 'error' ? { text: 'ERROR', tone: 'red', mark: '●' }
