@@ -96,6 +96,22 @@ test('a plan whose open rows are all blocked, with a step to approve, names the 
   assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', '`lit approve` runs 2 steps · `lit deny` drops them']);
 });
 
+test('the count comes with the number of open rows that are marked BLOCKED or IMPOSSIBLE, and no reason', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const tick = () => runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  plan(ws, 'a.md', ['- [x] 1. One', '  BLOCKED: it was', '- [ ] 2. Two', '- [ ] 3. Three', '  BLOCKED: needs the word from Mallory', '- [ ] 4. Four', '  IMPOSSIBLE: the board is gone']);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  assert.deepEqual([read(env).done, read(env).total, read(env).blocked], [1, 4, 2]);
+  assert.doesNotMatch(readFileSync(paneFile(env), 'utf8'), /Mallory|the board/);
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two']);
+  tick();
+  assert.deepEqual([read(env).done, read(env).total, read(env).blocked], [1, 2, null]);
+  plan(ws, 'a.md', ['Nothing to tick.']);
+  tick();
+  assert.deepEqual([read(env).total, read(env).blocked], [null, null]);
+});
+
 test('a tool that came back is named without working the rest out again', () => {
   const env = inPane(sandbox().env, 7);
   const ws = workspace();

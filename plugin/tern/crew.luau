@@ -35,11 +35,14 @@ local function chat(parent, one)
 		ui.send("list", "go", tostring(one.pane))
 	end } })
 	span(row, "mark", "mark", MARK[one.mood])
-	span(row, "name", "name", one.name)
+	span(row, "name", if one.blocked then "name whole" else "name", one.name)
 	if one.full then
 		kit.el(row, "full", "span", { class = "full", text = one.full, title = "The context is " .. one.full .. " full" })
 	end
 	span(row, "count", "count", one.count)
+	if one.blocked then
+		span(kit.el(row, "stuck", "span", { class = "stuck" }), "words", "words", "· " .. one.blocked)
+	end
 	span(row, "time", "time", one.time)
 	if one.says or one.usual then
 		local line = kit.el(box, "line", "div", { class = "line" })

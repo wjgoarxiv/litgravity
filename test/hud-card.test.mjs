@@ -127,6 +127,40 @@ test('the card says what was recorded, and nothing when nothing was', () => {
   for (const name of ['ready', 'signin', 'idle']) assert.doesNotMatch(said(name), /skills|next|›|undefined|NaN|null/);
 });
 
+test('the plan\'s count says how many open rows are marked BLOCKED or IMPOSSIBLE, where the next row keeps its title', () => {
+  const card = (rows, width, more = () => {}) => {
+    const s = scene('plan', { glyphs: 'basic', at: 1_700_000_000_000 });
+    s.file('plans/p.md', `# Plan\nStatus: approved\n\n${rows.join('\n')}\n`);
+    more(s);
+    const out = rowsOf(strip(s.draw(width)));
+    for (const row of out) assert.equal(visibleWidth(row), width);
+    return out;
+  };
+  const TITLE = 'Add the shout flag to the greeting';
+  const plain = ['- [x] 1. one', `- [ ] 2. ${TITLE}`, '- [ ] 3. three', '- [ ] 4. four', '- [ ] 5. five'];
+  const marked = [plain[0], '  BLOCKED: was waiting, then done', plain[1], plain[2], '  Tried it. BLOCKED: needs SECRET_WORD', plain[3], '  - IMPOSSIBLE: the board was retired', plain[4], '  If it fails, write BLOCKED: x'];
+  const task = (rows) => rows.find((row) => row.includes('└ '));
+  assert.match(task(card(marked, 120)), /└ plan 1\/5 .* · 2 blocked · next ▸ 2\. Add the shout flag/, 'a ticked row with its mark and a mention do not count');
+  assert.doesNotMatch(card(marked, 120).join('\n'), /SECRET_WORD|retired/);
+  assert.match(task(card([plain[0], '- [ ] 2. BLOCKED: needs the push', plain[2]], 160)), /plan 1\/3 .* · 1 blocked · next/, 'the mark in the title that the card already knows');
+  assert.doesNotMatch(card(['No rows yet.'], 120).join('\n'), /blocked|undefined|NaN/);
+  assert.doesNotMatch(card([...plain.map((row) => row.replace('[ ]', '[x]')), '  BLOCKED: old'], 120).join('\n'), /\d blocked/);
+
+  for (let width = 60; width <= 160; width += 1) {
+    const [without, with_] = [card(plain, width), card(marked, width)];
+    assert.equal(with_.length, without.length, `${width}: the same height`);
+    const said = / · 2 blocked · next ▸ (.*)/.exec(task(with_));
+    if (said) assert.ok(said[1].startsWith('2. Add the shou'), `${width}: ${said[1]}`);
+    else assert.deepEqual(with_, without, `${width}: without room for it the card is as before`);
+  }
+  assert.deepEqual([60, 80, 100].map((width) => /2 blocked/.test(task(card(marked, width)))), [false, true, true]);
+
+  const two = (s) => s.stack('lit-loop', 'start-work');
+  assert.match(card(marked, 120, two).join('\n'), /● start-work .* 1\/5 running · 2 blocked/);
+  const long = (s) => { two(s); s.lanes('a-helper-with-a-long-name'); };
+  assert.deepEqual(card(marked, 60, long), card(plain, 60, long), 'nor does it cut a thread row');
+});
+
 test('the frame stays in its column in every state, at every width, with hostile strings', () => {
   for (const name of NAMES) {
     for (const hostile of [false, true]) {

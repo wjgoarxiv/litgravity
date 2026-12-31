@@ -8,6 +8,7 @@
 - When the file in which Tern keeps the list's settings is damaged, the LIT card, the status line and the list still show. Before, all three were missing.
 - When the list cannot be drawn, it goes away and is tried once more after a minute. When it fails again within ten minutes, Tern shows the error with a `Reload` button in its place. Before, the first failure while it was on the screen ended it.
 - While agy works, the LIT card now shows a fire word such as `KINDLING` where it had only `ACTIVE` or `WORKING` to say, and the card in Tern shows one where it said `thinking`. Stages, tool names, YOUR TURN, DONE and errors stay as they are, and so does the size of the card. `litgravity config spinner off` brings the old words back.
+- When a running plan has open rows marked `BLOCKED` or `IMPOSSIBLE`, the LIT card now says how many beside the plan's count: `3/22 · 18 blocked`. Before, a run that had tried every row could look as if it had hardly begun. The card and the list in Tern say it too. A narrow card leaves it out, the sun gives way to it where both do not fit, and a plan without such rows looks as before.
 
 ## 1.1.27 — 2026-12-31
 

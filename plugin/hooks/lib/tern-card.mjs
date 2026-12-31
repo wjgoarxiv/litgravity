@@ -101,6 +101,7 @@ export function cardFacts(payload, state, { dir, id, env, now, live, asks = null
     stages,
     done: tally?.done ?? null,
     total: tally?.total ?? null,
+    blocked: plan?.blocked || null,
     next: waiting || finished ? null : plan?.next ? words(`${plan.next}. ${plan.title}`) : goal?.open ? words(`${goal.open.id ?? ''} ${goal.open.text ?? ''}`) : null,
     waiting,
     note: finished ? '`lit review work` looks it over' : null,

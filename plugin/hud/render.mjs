@@ -1286,7 +1286,7 @@ function cardModel(input, ctx) {
   const agents = route ? readLanes(route.dir, route.id, env, now).filter((l) => l.status === 'active') : [];
   const threadOf = (f, top) => ({
     name: tame(f.skill), stage: top && map ? map.labels[map.current] ?? 'done' : tame(f.stage ?? ''), state: f.status === 'paused' ? 'paused' : waiting ? 'waiting' : f.done || (top && finished) ? 'done' : 'running',
-    ...(top && goal ? { done: goal.pass, total: goal.total } : top && plan ? { done: plan.done, total: plan.total } : Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}),
+    ...(top && goal ? { done: goal.pass, total: goal.total } : top && plan ? { done: plan.done, total: plan.total, blocked: plan.blocked } : Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}),
   });
   const threads = frames.length > 1 || (frames.length && agents.length) ? frames.map((f, i) => threadOf(f, i === frames.length - 1)).reverse() : [];
   const lanes = review
@@ -1310,7 +1310,7 @@ function cardModel(input, ctx) {
   if (goal) task = { ...task, label: [task?.label, 'criterion'].filter(Boolean).join(' · '), plain: false, done: goal.pass, total: goal.total, next: tame(`${goal.open?.id ?? ''} ${goal.open?.text ?? ''}`) };
   else if (plan) {
     const parkedTag = !plan.allBlocked && parked.total > 0 ? `${parked.total} parked` : '';
-    task = { ...task, label: [task?.label, parkedTag, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
+    task = { ...task, label: [task?.label, parkedTag, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, blocked: plan.blocked, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
   }
   else if (review && !task) task = { label: 'review', done: review.filter((l) => l.verdict).length, total: review.length };
   else if (team && !task) task = { label: 'reported', done: team.filter((m) => m.status === 'reported').length, total: team.length };

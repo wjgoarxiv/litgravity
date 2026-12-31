@@ -74,6 +74,8 @@ local function read(raw: string): { [string]: any }?
 		last = text(file.last),
 		motion = text(file.motion),
 	})
+	local blocked = number(file.blocked)
+	out.blocked = if out.total and blocked and blocked > 0 then blocked else nil -- open rows of the plan that wait for something
 	if type(file.lit) == "table" and number(file.lit.at) then
 		out.lit = { name = text(file.lit.name), at = file.lit.at }
 	end
