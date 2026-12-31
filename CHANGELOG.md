@@ -4,7 +4,7 @@
 
 - In the Tern app the list below the side tabs now shows what a chat asks you, how long it has waited or since when it is finished or failed, and an amber percent once its context is 80% full. The chat that has waited longest stands first.
 - New in Tern's command palette: `Next agy chat that needs me` goes to the chats that wait for you, failed or finished, one after the other.
-- The list keeps its marks for finished and failed chats when Tern reloads its plugins. A list that could not be drawn once is tried again after a minute; before, it stayed away.
+- The list keeps its marks for finished and failed chats when Tern reloads its plugins.
 
 ## 1.1.27 — 2026-12-31
 
