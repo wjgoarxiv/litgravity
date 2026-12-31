@@ -45,6 +45,20 @@ A global `npm install -g @litfamily/litgravity` writes nothing for agy: no setti
 
 `litgravity path` prints the installed plugin folder. `litgravity run -- <agy args>` starts agy after that install; `--dry-run` prints the command and starts nothing.
 
+### Install questions
+
+In a terminal the installer asks these, one after the other. Enter takes the default.
+
+| Question | What Enter does |
+|---|---|
+| **Automatic handoff note.** How full may a chat get before agy writes a note for the next one? | Keeps the number shown: off at first, or what you saved before. 40 is a good start. The note comes at that point only while the [status line](#the-status-line) is on, because agy gives the number to nothing else |
+| **Install.** Copy LitGravity into agy's plugin folder? | **No.** The installer prints `Nothing installed.` and stops. Press `y` |
+| **Global rule.** Add the short LitGravity rule file to agy's rules folder? Asked when the file is missing or has to change | **No.** The No is saved, so later installs do not ask. `npx @litfamily/litgravity@latest config agentFile on` turns it on |
+| **Extensions.** Add the 17 LitFamily skills? | **No.** The No is remembered. [Extensions](#extensions) has the commands for later |
+| **Tern.** Put the LIT card into the Tern app? Asked when Tern is found | **No.** The No is remembered. `npx @litfamily/litgravity@latest tern install` adds the card later |
+
+The status line has no question. Add `--status-line` to the install line to turn it on. The [icon font](#every-part-of-it) comes without a question too, on macOS and Linux and only when no icon font is here.
+
 ### Install switches
 
 | Switch | What it does |

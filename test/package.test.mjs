@@ -103,6 +103,44 @@ test('READMEs: both languages, the eight-member cover, install line, no "X, not 
   for (const f of ['AGENTS.md', 'CHANGELOG.md', 'RELEASE_CHECKLIST.md', 'LICENSE']) assert.ok(statSync(join(ROOT, f)).size > 100, f);
 });
 
+// A stranger reads the top of the page and leaves. So the install line stands in the first section, with a look first, the
+// way out, the one question where Enter installs nothing, and the switch the card needs.
+test('READMEs: install comes first, with the look, the way out and the questions; tables have at most two columns', () => {
+  const pages = [
+    ['README.md', '## Install', /\*\*Press `y` at the question "Install"\.\*\* Enter means \*\*No\*\*/, 'docs/reference.md', '### Install questions', '#install-questions'],
+    ['README_ko-KR.md', '## 설치', /\*\*"Install"\(설치\) 질문에서 `y`를 누르세요\.\*\* 여기서 Enter는 \*\*아니요\*\*/, 'docs/reference_ko-KR.md', '### 설치 질문', '#설치-질문'],
+  ];
+  for (const [f, heading, press, ref, questions, anchor] of pages) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    const [head, first] = text.split(/^(?=## )/mu);
+    assert.ok(first.startsWith(`${heading}\n\n\`\`\`bash\nnpx @litfamily/litgravity@latest install\n\`\`\`\n`), `${f}: the install line opens the first section`);
+    assert.doesNotMatch(head, /demo-ignition|shields\.io/, `${f}: nothing long stands above the install line`);
+    for (const line of ['install --dry-run`', 'uninstall`', '`--status-line`', `${ref}${anchor}`]) assert.ok(first.includes(line), `${f}: ${line}`);
+    assert.match(first, press, `${f}: Enter installs nothing`);
+    for (const row of text.match(/^\|.*\|$/gmu)) assert.equal(row.split(/(?<!\\)\|/u).length, 4, `${f}: two columns: ${row}`);
+    // The reference lists every question the installer asks, in its order.
+    const section = readFileSync(join(ROOT, ref), 'utf8').split(questions)[1]?.split(/^### /mu)[0] ?? '';
+    assert.equal(section.match(/^\| \*\*/gmu)?.length, 5, `${ref}: five questions`);
+  }
+});
+
+// agy lets no plugin stop a command, so the page may never promise that a push is stopped. Google did not make this.
+test('READMEs: the guard is called an instruction, the copy keeps its conditions, and Google is named as independent', () => {
+  const rules = {
+    'README.md': [/The list of steps to leave out is an instruction/, /It cannot take back a push/, /cannot stop a command or a file write before it happens/, /The copy needs Git/, /not affiliated with or endorsed by\s+Google/],
+    'README_ko-KR.md': [/하지 말라고 한 단계는 지시일 뿐입니다/, /이미 나간 푸시는 되돌릴 수 없습니다/, /명령이나 파일 쓰기를 미리 막지 못합니다/, /사본을 저장하려면 Git이 필요합니다/, /Google과 제휴하거나 Google의 보증을 받은 프로젝트가 아닙니다/],
+  };
+  for (const [f, wanted] of Object.entries(rules)) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    for (const rule of wanted) assert.match(text, rule, `${f}: ${rule}`);
+    assert.doesNotMatch(text, /\b(stops|blocks|refuses|prevents) (agy from )?(a |every |any )?push|푸시를 막(아|습니다|는)/iu, `${f}: no promise that a push is stopped`);
+    // The film shows the card, and the card is off until --status-line: the words under the film say so.
+    const caption = text.split('<!-- demo-gif -->')[1].match(/<sub>(.*?)<\/sub>/su)?.[1] ?? '';
+    assert.match(caption, /--status-line/, `${f}: the film names the switch`);
+    assert.match(caption, /earlier release|이전 릴리스/, `${f}: the film names its age`);
+  }
+});
+
 // The README shows the first few pictures and the extension pack; the reference page shows the rest.
 test('READMEs: the showcase shows LitGravity own output, each image present, described and small, none orphaned', () => {
   const front = ['card-lanes', 'card-states', 'run-end-report'];
