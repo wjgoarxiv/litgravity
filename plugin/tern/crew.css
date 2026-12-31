@@ -25,6 +25,7 @@ button.head:focus-visible, button.row:focus-visible { outline: 1px solid var(--t
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t1); }
 .rest > .row .name { color: var(--t2); }
 .count { font: 11px/18px var(--litgravity-font, var(--mono)); color: var(--t3); }
+.full { flex: none; padding: 0 4px; border-radius: 4px; font: 10px/14px var(--litgravity-font, var(--mono)); color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .line { display: flex; gap: 8px; padding: 0 8px 0 27px; font-size: 11px; line-height: 15px; color: var(--t3); white-space: nowrap; }
 .ask > .line { color: var(--warn); }
 .failed > .line { color: var(--bad); }
@@ -37,7 +38,7 @@ button.head:focus-visible, button.row:focus-visible { outline: 1px solid var(--t
 .works .dot { width: 6px; height: 6px; margin: 0 3px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s ease-in-out infinite; }
 .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t2); }
 .back .what, .more { color: var(--t3); }
-.time { font: 10px/16px var(--litgravity-font, var(--mono)); color: var(--t3); }
+.time { flex: none; font: 10px/16px var(--litgravity-font, var(--mono)); color: var(--t3); }
 .who { grid-column: 2 / 4; margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px/14px var(--litgravity-font, var(--mono)); color: var(--t3); }
 .more { padding-left: 17px; font-size: 11px; line-height: 16px; }
 

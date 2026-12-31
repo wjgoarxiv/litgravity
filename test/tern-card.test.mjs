@@ -391,33 +391,67 @@ end })`).join('\n')}\n`);
   }
 });
 
-test('the sidebar lists the agy chats of every tab with their helpers, folds, and leads to a chat', { skip, timeout: 120_000 }, () => {
+/**
+ * Runs a scene about the list in the sidebar. `states`: pane file by pane; `chats`: what runs in place of each word of the scene.
+ * Answers with what stands in the sidebar at a shot: the last part of each path that `mark` fits. The scene itself checks the words.
+ */
+function sidebar(scene, states, chats) {
   const root = mkdtempSync(join(tmpdir(), 'lgc-'));
   const [state, plugin, out] = ['state', 'plugin', 'out'].map((name) => join(root, name));
   cpSync(join(PLUGIN, 'tern'), plugin, { recursive: true });
   writeFileSync(join(plugin, 'config.json'), JSON.stringify({ dir: state }));
   mkdirSync(state);
-  const files = hookFiles();
-  // A shell and a chat in each tab: the chats are the panes 4, 8, 12 and 16.
-  for (const [pane, name] of [[4, 'crew'], [8, 'asks'], [12, 'rest']]) writeFileSync(join(state, `${pane}.json`), files[name]);
-  const program = (name, line, ...args) => {
+  for (const [pane, body] of Object.entries(states)) writeFileSync(join(state, `${pane}.json`), body);
+  let text = readFileSync(join(FIXTURES, `${scene}.txt`), 'utf8');
+  for (const [word, [name, line, ...args]] of Object.entries(chats)) {
     const file = join(root, name);
     writeFileSync(file, `#!/bin/sh\n${line}\nexec '${join(FIXTURES, 'fake-chat.sh')}' ${args.join(' ')}\n`);
     chmodSync(file, 0o755);
-    return file;
-  };
-  const scene = join(root, 'crew.txt');
-  writeFileSync(scene, readFileSync(join(FIXTURES, 'crew.txt'), 'utf8').replace('WORKING_CHAT', program('works', "printf '\\033]9;4;3\\007'")).replace('FAKE_CHAT', join(FIXTURES, 'fake-chat.sh')).replace('NEW_CHAT', program('agy', '', 'Antigravity')));
+    text = text.replaceAll(word, file);
+  }
+  const file = join(root, `${scene}.txt`);
+  writeFileSync(file, text);
   const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
   const kept = process.env.TERN_CARD_OUT || out;
-  const r = spawnSync(TERN, ['plugin', 'test', plugin, scene, '--out', kept], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
+  const r = spawnSync(TERN, ['plugin', 'test', plugin, file, '--out', kept], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const seen = (shot, mark) => JSON.parse(readFileSync(join(kept, 'crew', `${shot}.layout.json`), 'utf8')).elements
-    .filter(({ path, visible }) => visible && path.startsWith('aside#sidebar') && mark.test(path)).map(({ path }) => path.split('>').at(-1).replace(/^.*?div\./, ''));
-  const CHAT = />div\.chat[^>]*$/;
+  const found = (shot, mark) => JSON.parse(readFileSync(join(kept, scene, `${shot}.layout.json`), 'utf8')).elements
+    .filter(({ path, visible }) => visible && path.startsWith('aside#sidebar') && mark.test(path));
+  return {
+    seen: (shot, mark) => found(shot, mark).map(({ path }) => path.split('>').at(-1).replace(/^.*?div\./, '')),
+  };
+}
+const CHAT = />div\.chat[^>]*$/;
+
+test('the sidebar lists the agy chats of every tab with their helpers, folds, and leads to a chat', { skip, timeout: 120_000 }, () => {
+  const files = hookFiles();
+  // A shell and a chat in each tab: the chats are the panes 4, 8, 12 and 16.
+  const { seen } = sidebar('crew', { 4: files.crew, 8: files.asks, 12: files.rest }, {
+    WORKING_CHAT: ['works', "printf '\\033]9;4;3\\007'"], FAKE_CHAT: ['plain', ''], NEW_CHAT: ['agy', '', 'Antigravity'],
+  });
   assert.deepEqual(seen('list', CHAT), ['chat.ask', 'chat.work', 'chat.rest', 'chat.rest.here'], 'who waits for you comes first, and a new chat is there too');
   assert.deepEqual([/>div\.helper\.works$/, />div\.helper\.back$/, />div\.more$/, />span\.who$/, />span\.usual$/].map((mark) => seen('list', mark).length), [6, 0, 1, 6, 1], 'who works comes first, and the rest is a number');
   assert.deepEqual(seen('jumped', CHAT), ['chat.ask.here', 'chat.work', 'chat.rest', 'chat.rest'], 'a click goes to the chat');
   assert.deepEqual([seen('folded', CHAT).length, seen('folded', />button\.head$/).length], [0, 1]);
   assert.equal(seen('open', CHAT).length, 4);
+});
+
+test('the list says what a chat asks, since when it waits or is finished and how full it is, leads to the next in need, and keeps its marks over a reload', { skip, timeout: 120_000 }, () => {
+  const files = hookFiles();
+  const past = (name, minutes) => JSON.stringify({ ...JSON.parse(files[name]), at: Date.now() - minutes * 60_000 });
+  const { seen } = sidebar('needs', { 4: files.rest, 8: files.rest, 12: past('asks', 12), 16: files.rest }, {
+    DONE_CHAT: ['done', 'export THEN=0'],
+    FAILED_CHAT: ['failed', 'export THEN=2'],
+    ASKING_CHAT: ['asking', "export SAID='The parser is ready. **Shall I use `CSV` for the export?** I wait.'"],
+    FULL_CHAT: ['full', 'export USED=91'],
+  });
+  const NEEDS = ['chat.ask', 'chat.failed', 'chat.done', 'chat.rest.here'];
+  assert.deepEqual(seen('needs', CHAT), NEEDS);
+  const where = (shot, part) => seen(shot, new RegExp(`>div\\.chat[^>]*>button\\.row>span\\.${part}$`)).length;
+  assert.equal(seen('needs', /\.ask>div\.line>span\.says$/).length, 1);
+  assert.deepEqual([where('needs', 'time'), where('needs', 'full')], [3, 1], 'a chat at rest has no time, and only a nearly full one says so');
+  assert.deepEqual(seen('reloaded', CHAT), NEEDS, 'the marks live on');
+  assert.equal(where('reloaded', 'time'), 3);
+  assert.deepEqual(seen('next', CHAT), ['chat.ask.here', 'chat.failed', 'chat.done', 'chat.rest']);
+  assert.deepEqual(seen('after', CHAT), ['chat.ask', 'chat.done', 'chat.rest.here', 'chat.rest'], 'a failure that was seen is no longer in need');
 });

@@ -1,0 +1,47 @@
+# Who needs the user, in four tabs: a chat that finished and one that failed while another tab was in front, one that asks,
+# and one whose context is nearly full. The shell's `sleep` lets the first two end: the scene's own waits take no real time. The command goes from one in need to the next. A reload keeps what the list knew.
+size 1200 860
+ready
+tabs vertical
+agent-command "DONE_CHAT"
+block agent
+plugins expect "Ask"
+tab new
+ready
+agent-command "FAILED_CHAT"
+block agent
+plugins expect "Ask"
+tab new
+ready
+agent-command "ASKING_CHAT"
+block agent
+plugins expect "Ask"
+tab new
+ready
+run "sleep 3"
+finished
+agent-command "FULL_CHAT"
+block agent
+plugins expect "Ask"
+wait 6000
+expect-node "span.says[title='Shall I use CSV for the export?']"
+expect-node "button.row[title*='waits for you · 1']"
+expect-node "button.row[title*='failed · <1m']"
+expect-node "button.row[title*='finished · <1m']"
+expect-node "span.full[title='The context is 91% full']"
+shot needs
+palette "Reload plugins"
+key Enter
+wait 4000
+expect-node "span.says[title='Shall I use CSV for the export?']"
+expect-node "button.row[title*='waits for you · 1']"
+shot reloaded
+plugins run plugin.litgravity.next
+wait 1500
+shot next
+plugins run plugin.litgravity.next
+wait 1500
+shot after
+appearance light
+wait 1500
+shot light

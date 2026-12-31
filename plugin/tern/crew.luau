@@ -29,15 +29,19 @@ end
 
 local function chat(parent, one)
 	local box = kit.el(parent, "c" .. one.pane, "div", { class = "chat " .. one.mood .. (if one.here then " here" else "") })
-	local row = kit.el(box, "go", "button", { class = "row", title = one.name .. " · " .. SAYS[one.mood], on = { click = function(ui)
+	local row = kit.el(box, "go", "button", { class = "row", title = one.name .. " · " .. SAYS[one.mood] .. (if one.time then " · " .. one.time else ""), on = { click = function(ui)
 		ui.send("list", "go", tostring(one.pane))
 	end } })
 	span(row, "mark", "mark", MARK[one.mood])
 	span(row, "name", "name", one.name)
+	if one.full then
+		kit.el(row, "full", "span", { class = "full", text = one.full, title = "The context is " .. one.full .. " full" })
+	end
 	span(row, "count", "count", one.count)
+	span(row, "time", "time", one.time)
 	if one.says or one.usual then
 		local line = kit.el(box, "line", "div", { class = "line" })
-		span(line, "says", "says", one.says or "")
+		kit.el(line, "says", "span", { class = "says", text = one.says or "", title = one.says })
 		span(line, "usual", "usual", one.usual)
 	end
 	if #one.helpers > 0 then
