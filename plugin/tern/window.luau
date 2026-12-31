@@ -61,7 +61,7 @@ local function chosen(session): { [number]: string }
 		end
 	end
 	for pane, where in out do
-		if seen[where] > 1 then
+		if seen[where] > 1 or not panes.near(session:pane(pane)) then
 			out[pane] = nil
 		end
 	end
@@ -228,6 +228,9 @@ end
 
 --- What the file of an agy chat tells, whichever tab it is in; nil for any other pane.
 local function stands(info, now: number): { [string]: any }?
+	if not panes.near(info) then
+		return nil
+	end
 	local raw = read(info.pane)
 	if raw == nil then
 		files[info.pane] = nil

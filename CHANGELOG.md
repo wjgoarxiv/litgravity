@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- In WSL the LIT card now also goes into Tern for Windows. When Tern is installed inside WSL too, `agy` in a WSL tab opens Tern's chat, but that window loads only the plugins of Windows, so the card was missing. `tern install` in WSL puts it into both, and an update does so if you already have the card. Open a new WSL tab to see it. `tern status`, `tern remove` and `uninstall` cover both.
+- Nothing changes outside WSL, and agy's own screen and status line in a terminal stay as they are.
+
 ## 1.1.26 — 2026-12-31
 
 - The LIT card and the status line in the Tern app now look like the ones on agy's own screen and use the font you set in Tern, also right after you change it. The LIT picture's words and the list below the side tabs use that font too.

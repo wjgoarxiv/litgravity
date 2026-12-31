@@ -7,7 +7,8 @@ import { resolveOnPath } from '../plugin/lib/host-exec.mjs';
 import { install, update } from '../lib/install.mjs';
 import { bundleHashes } from '../lib/bundle.mjs';
 import { pluginVersion } from '../plugin/hooks/lib/common.mjs';
-import { findTern, ternBar, ternFiles } from '../lib/tern-bar.mjs';
+import { findTern, offerTern, ternBar, ternFiles, ternLeft } from '../lib/tern-bar.mjs';
+import { ternForWindows } from '../lib/tern-windows.mjs';
 import { uninstall } from '../lib/uninstall.mjs';
 import { PLUGIN, ROOT, collect, mkdirp, sandbox } from './helpers.mjs';
 
@@ -280,4 +281,77 @@ test('the real tern installs and removes the card in a throwaway settings folder
   assert.match(list, /"ready"/);
   assert.equal(cli('remove', '--yes').status, 0);
   assert.deepEqual(readdirSync(plugins), []);
+});
+
+// In WSL the chats show in the window of Tern for Windows. Its tern.exe and wslpath are stand-ins here: they take and give
+// Windows paths only, as the real ones do.
+const wslSkip = process.platform === 'win32' ? 'the stand-ins are shell scripts' : false;
+function wslDesk() {
+  const d = desk();
+  const bin = join(d.home, 'win-bin');
+  const there = join(d.home, 'win-plugins');
+  mkdirSync(bin);
+  const script = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\necho used >> '${d.home}/windows.log'\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  script('wslpath', `case "$1" in -w) printf '%s\\n' "//wsl.localhost/Test$2" | tr / '\\\\' ;; -u) printf '%s\\n' "$2" ;; esac`);
+  script('tern.exe', `for x in "$@"; do case "$x" in //wsl.localhost/Test/*) x="\${x#//wsl.localhost/Test}" ;; /*) echo 'no such folder in Windows' >&2; exit 1 ;; esac; set -- "$@" "$x"; shift; done
+FAKE_TERN_DIR='${there}' exec '${process.execPath}' '${FAKE}' "$@"`);
+  const env = { ...d.env, PATH: `${bin}:${process.env.PATH}` };
+  const windows = { wsl: true };
+  const offer = async (extra = {}) => { const out = collect(); const code = await offerTern({ env, say: out.print, windows, ...extra }); return { code, text: out.text() }; };
+  return { ...d, env, windows, offer, there: join(there, 'litgravity'), touched: () => existsSync(join(d.home, 'windows.log')) };
+}
+const settings = (at) => JSON.parse(readFileSync(join(at, 'config.json'), 'utf8'));
+
+test('in WSL the card also goes into Tern for Windows, which reads the same folder over the network path', { skip: wslSkip }, async () => {
+  const d = wslDesk();
+  const { windows } = d;
+  assert.ok((await tern(d, ['install'], {}, { windows })).text.includes(d.there), 'the plan names both places');
+  assert.ok(!existsSync(d.there));
+  const yes = await tern(d, ['install'], { yes: true }, { windows });
+  assert.equal(yes.code, 0, yes.text);
+  assert.match(yes.text, /Tern for Windows: installed at/);
+  assert.deepEqual(settings(d.there), { dir: `//wsl.localhost/Test${join(d.env.XDG_STATE_HOME, 'litgravity', 'tern')}`, release: pluginVersion(), wsl: true });
+  assert.equal(settings(d.ours).wsl, undefined);
+  assert.match((await tern(d, ['status'], {}, { windows })).text, /Tern for Windows: installed/);
+  assert.deepEqual(await d.offer(), { code: 0, text: '' });
+  assert.match((await tern(d, ['remove'], { yes: true }, { windows })).text, /Tern for Windows: removed/);
+  assert.ok(!existsSync(d.there) && !existsSync(d.ours));
+});
+
+test('an update in WSL brings that copy to those who have the card, once', { skip: wslSkip }, async () => {
+  const d = wslDesk();
+  await d.offer();
+  assert.ok(!existsSync(d.there), 'nobody said yes yet');
+  await tern(d, ['install'], { yes: true }, { windows: { wsl: false } });
+  assert.match((await d.offer()).text, /Tern for Windows: installed/);
+  rmSync(d.there, { recursive: true });
+  assert.equal((await d.offer()).text, '');
+  assert.ok(!existsSync(d.there), 'taken out in Tern: it stays out');
+  await tern(d, ['install'], { yes: true }, { windows: d.windows });
+  assert.ok(existsSync(d.there));
+  const left = ternLeft(d.env, d.windows);
+  assert.ok(left.line.includes(d.there));
+  assert.equal(left.remove(), null);
+  assert.ok(!existsSync(d.there) && !existsSync(d.ours));
+});
+
+test('a plugin of that name in Tern for Windows that is not ours stays, and the card here goes in all the same', { skip: wslSkip }, async () => {
+  const d = wslDesk();
+  mkdirSync(d.there, { recursive: true });
+  writeFileSync(join(d.there, 'plugin.toml'), 'id = "litgravity"\n');
+  const { code, text } = await tern(d, ['install'], { yes: true }, { windows: d.windows });
+  assert.equal(code, 0, text);
+  assert.match(text, /Tern for Windows: a plugin named litgravity that LitGravity did not install/);
+  assert.deepEqual(readdirSync(d.there), ['plugin.toml']);
+  assert.ok(existsSync(d.ours));
+});
+
+test('outside WSL nothing of Windows is looked at, said or recorded', { skip: wslSkip }, async () => {
+  const d = wslDesk();
+  const windows = { wsl: false };
+  const text = (await tern(d, ['install'], { yes: true }, { windows })).text + (await tern(d, ['status'], {}, { windows })).text + (await d.offer({ windows })).text;
+  assert.doesNotMatch(text, /for Windows/);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(d.record, 'utf8'))), ['files', 'phone']);
+  if (process.platform !== 'linux') assert.equal(ternForWindows(d.env), null);
+  assert.ok(!d.touched());
 });

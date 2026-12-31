@@ -81,7 +81,7 @@ lit src/dates.js의 날짜 파싱 버그를 테스트와 함께 고쳐줘
 <tr><td valign="top"><img src="./docs/assets/litgravity/showcase/card-states.webp" width="860" alt="상태 카드 두 장을 위아래로 쌓은 그림. 위쪽은 호박색이고 모서리에 YOUR TURN이 있으며 기다리는 질문과 기준 1/2가 보입니다. 아래쪽은 PIN, RED, GREEN, VERIFY, REVIEW, RECORD가 모두 체크되어 있고 모서리에 DONE이 있습니다." /><br /><b>YOUR TURN과 DONE</b> · 답을 기다릴 때, 그리고 모든 단계가 끝났을 때</td></tr>
 </table>
 
-**Tern 앱을 쓴다면** 상태 카드를 채팅 안에서 볼 수 있습니다. Tern에서 `agy`를 실행하면 Tern의 채팅창이 열려서 원래 상태 카드가 나올 자리가 없습니다. 그래서 LitGravity가 입력칸 위에는 지금 단계와 계획, 답을 기다리는 일을, 아래에는 모델, 컨텍스트, 한도, 마지막에 한 말을 넣어 줍니다. Tern의 옆쪽 탭 아래에는 agy 채팅과 도우미가 모두 목록으로 나오고, 어느 채팅이 답을 기다리는지도 보입니다. macOS, Linux, Windows 모두 설치기가 Tern을 찾으면 카드를 넣을지 한 번 묻고, 기본값은 아니요입니다. Tern을 나중에 깔았다면 다음번 `install`이나 `update` 때 물어봅니다. 직접 넣으려면 `npx @litfamily/litgravity tern install`, 빼려면 `npx @litfamily/litgravity tern remove`를 실행하세요. Windows용 Tern에서 WSL을 열어 쓸 때는 agy가 보통의 터미널 프로그램으로 돌기 때문에, 켜 두었다면 원래 상태 카드가 나옵니다. [Tern 카드 자세히](./docs/reference_ko-KR.md#tern의-lit-카드)
+**Tern 앱을 쓴다면** 상태 카드를 채팅 안에서 볼 수 있습니다. Tern에서 `agy`를 실행하면 Tern의 채팅창이 열려서 원래 상태 카드가 나올 자리가 없습니다. 그래서 LitGravity가 입력칸 위에는 지금 단계와 계획, 답을 기다리는 일을, 아래에는 모델, 컨텍스트, 한도, 마지막에 한 말을 넣어 줍니다. Tern의 옆쪽 탭 아래에는 agy 채팅과 도우미가 모두 목록으로 나오고, 어느 채팅이 답을 기다리는지도 보입니다. macOS, Linux, Windows 모두 설치기가 Tern을 찾으면 카드를 넣을지 한 번 묻고, 기본값은 아니요입니다. Tern을 나중에 깔았다면 다음번 `install`이나 `update` 때 물어봅니다. 직접 넣으려면 `npx @litfamily/litgravity tern install`, 빼려면 `npx @litfamily/litgravity tern remove`를 실행하세요. Windows용 Tern에서 WSL을 쓰고 WSL 안에도 Tern을 설치했다면, 넣는 명령을 WSL에서 실행하세요. 두 Tern에 모두 카드가 들어갑니다. [Tern 카드 자세히](./docs/reference_ko-KR.md#tern의-lit-카드)
 
 **긴 작업이 끝나면** 보고서 하나가 나옵니다. 끝낸 것, 막힌 것과 그 이유, 건너뛴 것, 파일을 되돌리는 명령이 들어 있습니다. 훅이 이 글을 모델에게 건네고, 모델이 그대로 옮겨 보여 줍니다.
 

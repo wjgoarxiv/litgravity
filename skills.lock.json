@@ -834,6 +834,7 @@
     "lib/statusline.mjs",
     "lib/synthwave-data.mjs",
     "lib/tern-bar.mjs",
+    "lib/tern-windows.mjs",
     "lib/uninstall.mjs",
     "lib/update-check.mjs",
     "lib/why.mjs",
