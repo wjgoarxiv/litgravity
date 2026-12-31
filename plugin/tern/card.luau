@@ -335,6 +335,7 @@ local SOLID = "linear-gradient(#000, #000)"
 -- Where a row ends short of its place it was cut with `…` before; only a card narrower than it may get fades its words out.
 local FADE = "linear-gradient(90deg, #000 calc(100% - var(--litgravity-fade, 24px)), transparent)"
 local LOW = 460 -- px; a lower chat has one row above its input and one below
+local SIDE = 16 -- px that stay free between a wide status line and each end of its pane
 
 -- A length in the part of the chat that Tern zooms. A phone's card keeps its size there.
 local function zoomed(size: number): string
@@ -390,11 +391,24 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		return most * CELL + 40
 	end
 	local left, under, brief = span(rows), math.max(span(below), span(close), span(closer)), span({ short })
-	-- The chat width under which the line takes two rows; one that never fits always does. Its last 24 px fade out.
-	local need = below[1].at * CELL + 24
-	local two = if need > box.most then 99999 else need - 20 + box.margin
+	-- The chat width under which the line takes two rows. One row may be wider than the input: it grows to both sides, and in
+	-- Console the input's middle is up to 6 px right of the pane's. A phone's never does, and its last 24 px fade out.
+	local whole = below[1].at * CELL
+	local two = if not m.phone then whole + 2 * SIDE + (if box.rest then 12 else 0) elseif whole + 24 > box.most then 99999 else whole + 4 + box.margin
 	-- Under this one two rows are too narrow too, so it takes what it needs, as it always does on a phone.
-	local few = if m.phone then 0 else math.max(close[1].at, close[2].at) * CELL + 4 + box.margin
+	local few = if m.phone then 0 else math.min(two, math.max(close[1].at, close[2].at) * CELL + 4 + box.margin)
+
+	-- The facts and the last request fade out at the right end, each only where it is wider than the line.
+	local function ends_of(list: { any }): string
+		local facts, most = if m.last then #list - 1 else #list, 0
+		for k = 1, facts do
+			most = math.max(most, list[k].at)
+		end
+		local function fade(wide: number): string
+			return string.format("linear-gradient(90deg, #000 calc(100%% - clamp(0px, %s - 100%%, 24px)), transparent)", px(wide * CELL))
+		end
+		return string.format("mask-image: %s, %s; mask-size: 100%% %s, 100%% %s; mask-position: 0 0, 0 %s; mask-repeat: no-repeat;", fade(most), fade(list[#list].at), px(facts * ROW + 0.5), px(ROW), px(facts * ROW))
+	end
 
 	local card, right = where .. " .sf-dock::before", where .. " .tv-dock::before"
 	local line, clock = where .. " .sf-dock::after", where .. " .tv-dock::after"
@@ -573,9 +587,11 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		if moves then glow.keyframes(name, before, badges, lights, after, pitch, { from = from, ends = ends, top = 8, foot = foot + 8 }, px) else "",
 		string.format("%s { %s %s top: calc(%.1fpx + var(--litgravity-rise, 0px)); width: %s; height: %.1fpx; background-size: %.1fpx; background-position: var(--litgravity-sky) 0; mask-image: %s; mask-size: %s; mask-position: %s; mask-repeat: no-repeat; %s }", right, BOX, corner_at, foot - evening.HIGH, box.chat, evening.HIGH, evening.WIDE, table.concat(dusk, ", "), table.concat(heights, ", "), table.concat(tops, ", "), if moves then evening.play(pace) else ""),
 		string.format("@media (prefers-reduced-motion: reduce) { %s, %s { animation: none; } }", card, right),
-		string.format("%s { %s width: %s; height: %s; margin: %s %s 0 auto; background-size: %s %s; mask-image: %s; }", line, BOX, box.part, px(low), px(6), box.rest or "auto", px(under), px(low), "linear-gradient(90deg, #000 calc(100% - 24px), transparent)"),
-		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(two), lowest, line, px(#close * ROW), px(under), px(#close * ROW)),
-		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; } }", pane(few), lowest, line, px(#closer * ROW), px(under), px(#closer * ROW)),
+		-- Tern moves what stands behind a tray in the input's part to its end, so the line goes there too.
+		string.format("%s { %s order: 2; width: %s; height: %s; margin: %s %s 0 auto; background-size: %s %s; %s }", line, BOX, box.part, px(low), px(6), box.rest or "auto", px(under), px(low), if m.phone then "mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);" else ends_of(below)),
+		if m.phone then "" else string.format("@container litgravity (width >= %s) { %s { width: max(%s, %s); %s} }", pane(two), line, box.part, px(whole), if box.rest then string.format("margin-right: calc(%s - max(0px, (%s - %s) / 2)); ", box.rest, px(whole), box.part) else ""),
+		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; %s } }", pane(two), lowest, line, px(#close * ROW), px(under), px(#close * ROW), if m.phone then "" else ends_of(close)),
+		string.format("@container litgravity (width < %s) and (height >= %s) { %s { height: %s; background-size: %s %s; %s } }", pane(few), lowest, line, px(#closer * ROW), px(under), px(#closer * ROW), if m.phone then "" else ends_of(closer)),
 		-- Little width: no evening. Little height: one row for the card and one for the status line.
 		table.concat(nearer, "\n"),
 		narrower(nearest, string.format("%s .tv-dock { --litgravity-aside: 0px; } %s { display: none; }", where, right)),

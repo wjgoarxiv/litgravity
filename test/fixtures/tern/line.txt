@@ -1,0 +1,27 @@
+# The status line of one chat with more facts than its input is wide: in a wide pane, in a narrow one, in a low one, and in the
+# Console style, whose input stands to the right of the pane's middle.
+size 1700 900
+ready
+agent-command "FAKE_CHAT"
+block agent
+plugins expect "Ask"
+zoom
+wait 2500
+shot wide
+size 800 900
+wait 1500
+shot narrow
+size 1700 440
+wait 1500
+shot low
+size 1700 900
+plugins run chat:console
+wait 2000
+shot console
+font 18
+wait 1500
+shot large
+font 13
+plugins run chat:reader
+wait 500
+zoom

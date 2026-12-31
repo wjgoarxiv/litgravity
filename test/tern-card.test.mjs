@@ -243,6 +243,70 @@ test('each chat has its own card and status line, and one without a good file st
   assert.ok(took.same.median > 0 && took.same.median < 5 && took.changed.median < 25, `one look stays below Tern's 50 ms: ${JSON.stringify(took)}`);
 });
 
+test('the status line stands below the input, with a tray too, and is one row about the input\'s middle where the pane has room', { skip, timeout: 180_000 }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'lgl-'));
+  const [state, plugin] = ['state', 'plugin'].map((name) => join(root, name));
+  const out = process.env.TERN_CARD_OUT || join(root, 'out');
+  cpSync(join(PLUGIN, 'tern'), plugin, { recursive: true });
+  mkdirSync(state);
+  writeFileSync(join(plugin, 'config.json'), JSON.stringify({ dir: state, release: '9.9.9' }));
+  // The last fact ends with a wide letter, so the end of the ink is the end of the row.
+  writeFileSync(join(state, '4.json'), JSON.stringify({ version: 1, at: Date.now(), look: 'paused', state: 'PAUSED', title: 'signup-page', done: 1, total: 3, next: '3. Show an error', last: 'lit start plans/signup-page.md', model: 'Gemini 3.8 Flash thinking hi', git: 'feat/signup-page-with-a-form', release: '9.9.9', stages: [{ name: 'plan', state: 'done' }, { name: 'work 1/3', state: 'now' }], skills: ['start-work'] }));
+  const { TERN_PANE, TERN_PANE_SOCKET, TERN_WINDOW_KEY, ...env } = process.env;
+  const play = (name, from, words) => {
+    const scene = join(root, `${name}.txt`);
+    writeFileSync(scene, Object.entries(words).reduce((text, [word, value]) => text.replace(word, value), readFileSync(join(FIXTURES, from), 'utf8')));
+    const r = spawnSync(TERN, ['plugin', 'test', plugin, scene, '--out', out], { cwd: root, encoding: 'utf8', env: { ...env, HOME: root, TERN_CONFIG_DIR: join(root, 'c'), TERN_DAEMON_SOCKET: join(root, 'd.sock') } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  };
+  /** Where things stand in a shot: so many `rows` below the input, and the two ends of what is drawn in the `card`, the `facts` and the `last` request. */
+  const look = (scene, shot, zoom = 1) => {
+    const picture = join(out, scene, `${shot}.png`);
+    const { elements, viewport } = JSON.parse(readFileSync(join(out, scene, `${shot}.layout.json`), 'utf8'));
+    const rect = (path) => elements.find((e) => e.visible && path.test(e.path)).rect;
+    // In Console the input's box is the row inside of its part, which is as wide as the pane.
+    const [pane, dock, part, line] = [/>div\.tn-body$/, /\.sf-dock[^>]*$/, /\.sf-dock[^>]*>div\.sf\.sf-col[^>]*>div\.sf\.sf-col[^>]*$/, /\.sf-dock[^>]*>div\.sf\.sf-col[^>]*>div\.sf\.sf-col[^>]*>div\.sf\.sf-row[^>]*$/].map(rect);
+    const input = part[2] < dock[2] ? part : line;
+    const by = readFileSync(picture).readUInt32BE(16) / viewport.width;
+    const ends = (y) => inked(picture, Math.round(y * by), Math.round((pane[0] + 4) * by), Math.round((pane[0] + pane[2] - 4) * by)).map((x) => x / by);
+    // Under the rows Tern leaves up to 10 px, and over them there are 10 of gaps.
+    const rows = Math.max(0, Math.round(((dock[1] + dock[3] - input[1] - input[3]) / zoom - 16) / ROW));
+    const top = dock[1] + dock[3] - rows * ROW * zoom;
+    return { pane: [pane[0], pane[0] + pane[2]], middle: input[0] + input[2] / 2, rows, facts: () => ends(top + 9 * zoom), last: () => ends(top + ((rows - 1) * ROW + 8.5) * zoom), card: () => ends(dock[1] + 60 * zoom) };
+  };
+  const middle = ([from, to]) => (from + to) / 2;
+  const chat = join(FIXTURES, 'tray-chat.sh');
+  play('tray', 'line.txt', { FAKE_CHAT: chat });
+  play('bare', 'line.txt', { FAKE_CHAT: `${chat} bare` });
+  const all = ['tray', 'bare'].flatMap((scene) => ['', '-dark'].map((theme) => [scene, theme]));
+  const shots = [['wide', 2], ['narrow', 3], ['low', 1], ['console', 2], ['large', 2, 18 / 13]];
+  const rows = shots.flatMap(([shot, want, zoom]) => all.map(([scene, theme]) => [`${scene} ${shot}${theme}`, look(scene, `${shot}${theme}`, zoom).rows, want]));
+  assert.deepEqual(rows.map(([name, high]) => `${name} ${high}`), rows.map(([name, , want]) => `${name} ${want}`), 'so many rows stand below the input');
+  let long = 0;
+  for (const [shot, zoom] of [['wide', 1], ['console', 1], ['large', 18 / 13]]) {
+    for (const scene of ['tray', 'bare']) {
+      const [name, seen] = [`${scene} ${shot}`, look(scene, shot, zoom)];
+      const [{ pane, middle: input }, facts, last] = [seen, seen.facts(), seen.last()];
+      assert.ok(Math.abs(middle(facts) - input) <= 2, `${name}: the facts run from ${facts}, but the input's middle is ${input}`);
+      assert.ok(facts[0] - pane[0] >= 16 * zoom - 1 && pane[1] - facts[1] >= 16 * zoom - 1, `${name}: ${facts} in ${pane}`);
+      assert.ok(last[0] >= facts[0] - 1 && last[0] - facts[0] <= 8 * zoom, `${name}: the last request begins at ${last[0]}, the facts at ${facts[0]}`);
+      if (shot === 'wide') long = facts[1] - facts[0];
+    }
+  }
+  assert.ok(long > 1040, `they need more than any input is wide: ${long}`);
+  const narrow = look('tray', 'narrow');
+  const [card, facts] = [narrow.card(), narrow.facts()];
+  assert.ok(Math.abs(facts[0] - card[0]) <= 1, `two rows begin at ${facts[0]}, the card at ${card[0]}`);
+
+  // Beside the pane there are 2 px of the window.
+  const least = Math.ceil(long) + 2 * 16 + 2;
+  play('edge', 'line-edge.txt', { FAKE_CHAT: chat, ROOM: least + 2, LESS: least - 4 });
+  const [room, less] = ['room', 'less'].map((shot) => look('edge', shot));
+  assert.deepEqual([room.rows, less.rows], [2, 3], 'one row from the pane on that leaves 16 px free at both ends');
+  const [from, to] = room.facts();
+  assert.ok(Math.abs(to - from - long) <= 1, `and no letter of it is cut or faded: ${from} to ${to}`);
+});
+
 /** Every picture of a sheet as the SVG a browser reads. */
 const picturesOf = (sheet) => [...sheet.matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map(([, svg]) => decodeURIComponent(svg));
 /** Wrong when a tag is left open or a name of a font got out of its quotes. */
