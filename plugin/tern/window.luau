@@ -13,11 +13,12 @@ local roster = require("./roster")
 local DAY_MS = 24 * 60 * 60 * 1000
 local READ_MS = 150 -- the time Tern gets to read new pictures
 local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
+local DRAW_S = 0.02 -- a look draws one new card and more only within this time; Tern stops a plugin for a while after 0.05
 local STATES_S = 15 -- how often Tern is asked for the state of every chat, in case a change was missed
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
-type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, empty: boolean?, key: string?, css: string, pictures: { string }, tool: number, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
+type Chat = { raw: string?, facts: { [string]: any }?, asked: number, input: { [string]: any }, empty: boolean?, key: string?, where: string?, css: string, pictures: { string }, tool: number, badges: { [string]: boolean }?, fresh: { [string]: boolean }, round: number }
 local chats: { [number]: Chat } = {}
 local wanted: { [string]: boolean } = {} -- the evenings of the cards on screen
 local nights: { [string]: string } = {} -- those Tern has, by theme, each with the font it is in
@@ -340,6 +341,7 @@ local function look(cx)
 		table.insert(order, pane)
 	end
 	table.sort(order)
+	local began, late = os.clock(), false
 	for _, pane in order do
 		local chat = known(session, pane, now)
 		if chat then
@@ -347,14 +349,17 @@ local function look(cx)
 			model.empty, model.box, model.font = chat.empty, box, font
 			work(chat, model)
 			local key = all[pane] .. chat.round .. tern.json.encode(model)
-			if key ~= chat.key then
+			if key ~= chat.key and not late then
 				chat.css, chat.pictures, chat.tool = card.sheet(all[pane], model, string.format("litgravity-%d-%d", pane, chat.round), chat.fresh)
-				chat.key = key
+				chat.key, chat.where = key, all[pane]
+				late = os.clock() - began > DRAW_S
 			end
-			skies[card.sky(model)] = true
-			table.insert(rules, chat.css)
-			table.insert(ticks, if model.tool then card.clock(all[pane], model, (chat.facts :: any).tool, now, chat.tool) else "")
-			table.move(chat.pictures, 1, #chat.pictures, #pictures + 1, pictures)
+			if chat.where == all[pane] then -- or its card comes with the next look
+				skies[card.sky(model)] = true
+				table.insert(rules, chat.css)
+				table.insert(ticks, if model.tool then card.clock(all[pane], model, (chat.facts :: any).tool, now, chat.tool) else "")
+				table.move(chat.pictures, 1, #chat.pictures, #pictures + 1, pictures)
+			end
 		end
 	end
 	wanted = skies
