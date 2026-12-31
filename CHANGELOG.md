@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.26 — 2026-12-31
 
 - The LIT card and the status line in the Tern app now look like the ones on agy's own screen and use the font you set in Tern, also right after you change it. The LIT picture's words and the list below the side tabs use that font too.
 - With the chat style Console in the Tern app, the left end of the LIT card, the LIT picture and the status line now lines up with agy's input. It was 11 px too far left, and further with a larger font.
