@@ -35,7 +35,7 @@ You need Node.js 20 or newer, and the Antigravity CLI signed in once. Run this f
 npx @litfamily/litgravity@latest install
 ```
 
-The installer asks up to four short questions and shows every place it will write before it copies anything. They are: at what context percent to write a handoff note (a dial that starts at off; 40 is a good place to begin), whether to install, whether to add a short LitGravity rule file for agy, and whether to add the extension pack. The other three default to no, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
+The installer asks up to four short questions, five when the Tern terminal is on your computer, and shows every place it will write before it copies anything. They are: at what context percent to write a handoff note (a dial that starts at off; 40 is a good place to begin), whether to install, whether to add a short LitGravity rule file for agy, whether to add the extension pack, and whether to put the card into Tern. All but the first default to no, also the one that installs, so press `y` for the ones you want. Put `--status-line` at the end of the command to turn on the status card in the pictures below as well. If agy is open, quit it and start it again afterwards.
 
 Want to look first? Add `--dry-run`, and it shows the same plan and writes nothing. The reference has [every install option](./docs/reference.md#install-in-detail), including one that installs for a single project.
 
@@ -53,7 +53,7 @@ The reply opens with `🔥 LIT IGNITED · lit-loop`. agy writes a test that fail
 
 To pause a run, type `stop here`. When you are done for the day, type `lit handoff`, and agy saves what was decided and what comes next. The next conversation in that folder opens with the note. Next time, or whenever you lose the thread, type `lit now`, and agy tells you where things stand and what you have to do.
 
-A prompt without `lit` runs as plain agy. The one exception is a message that only asks where things stand, such as "What should I do now?": it gets the `lit now` answer.
+A prompt without `lit` runs as plain agy. There are two exceptions. A message that only asks where things stand, such as "What should I do now?", gets the `lit now` answer. And when a prompt fits a skill from an extension you installed, agy is told that the skill is there.
 
 ## What you can type
 
@@ -98,7 +98,7 @@ More screens: [the installer](./docs/reference.md#what-the-installer-looks-like)
 
 ## Let it run while you are away
 
-Write a plan with `lit plan <task>` and answer `yes`. LitGravity first saves a copy of your project files, then agy works through the plan without asking you anything. It is told to leave out pushes, tags, publishing, version bumps, secrets, and writes outside the project. Those steps are listed in the report, ready for you to run yourself.
+Write a plan with `lit plan <task>` and answer `yes`. LitGravity first saves a copy of your project files, then agy works through the plan without asking you anything. It is told to leave out pushes, tags, publishing, version bumps, secrets, writes outside the project, and commits on a branch the plan does not name. Those steps are listed in the report, ready for you to run yourself.
 
 If you don't like the result, run the restore line from the report. It brings the saved files back, so copy anything you changed after the run first. The copy leaves out `.env` files, keys, `node_modules` and files over 5 MB. Without git, or when no copy can be saved, the run says so once, and collects the risky steps for you to approve.
 
