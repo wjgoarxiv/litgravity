@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.27 — 2026-12-31
 
 - In WSL the LIT card now also goes into Tern for Windows. When Tern is installed inside WSL too, `agy` in a WSL tab opens Tern's chat, but that window loads only the plugins of Windows, so the card was missing. `tern install` in WSL puts it into both, and an update does so if you already have the card. Open a new WSL tab to see it. `tern status`, `tern remove` and `uninstall` cover both.
 - In the Tern app the status line now always stands below agy's input. In a chat with background jobs or helpers it had moved above it. It also takes one row whenever the chat has room for it: a row longer than the input grows to both sides, with the input in its middle. Before, it took two rows even in a wide window.
