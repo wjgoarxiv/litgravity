@@ -59,8 +59,9 @@ export function planOf(route, file = activePlan({ conversationId: route.id, work
     const rows = planRows(readFileSync(join(route.dir, file), 'utf8'));
     if (!rows.length) return null;
     const open = rows.filter((r) => !r.done);
-    const allBlocked = open.length > 0 && open.every((r) => /^BLOCKED:/iu.test(r.title));
-    return { file, done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
+    const workable = open.filter((r) => !/^BLOCKED:/iu.test(r.title)).length;
+    const allBlocked = open.length > 0 && workable === 0;
+    return { file, workable, done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
   } catch {
     return null;
   }

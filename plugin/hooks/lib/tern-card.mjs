@@ -5,7 +5,7 @@
 import { basename, dirname } from 'node:path';
 import { pluginVersion } from './common.mjs';
 import { readInvite } from './invite.mjs';
-import { readLanes } from './lanes.mjs';
+import { asksStatus } from './now-question.mjs';
 import { maskSecrets } from './redact.mjs';
 import { ENTRY, GOAL_ROUTES, MAPS, namedPlanOf, num, parkedOf, planOf, recordedWait, restedOf } from './route-status.mjs';
 import { readSetting } from './settings.mjs';
@@ -24,20 +24,13 @@ const VERDICTS = { PASS: 'pass', FAIL: 'fail', BLOCKED: 'fail' };
 const MEMBERS = { active: 'running', reported: 'back', blocked: 'blocked' };
 const FULL_PATH = /(?:~|\/(?:Users|home|root|private|tmp|var|etc|opt|mnt|Volumes)|[A-Za-z]:\\)[^\s"'`)]*[\\/]/g;
 
-const words = (text) => maskSecrets(tame(text)).text.replace(FULL_PATH, '…/').slice(0, 160);
+export const words = (text) => maskSecrets(tame(text)).text.replace(FULL_PATH, '…/').slice(0, 160);
 
-/** The first words of the user's last request, for the status line; null when there is none. */
+/** The user's last request: its first words for the status line, its step in the transcript, and whether it only asks how things stand. */
 export function lastRequest(payload) {
-  const text = lastUserRequest(payload.transcriptPath)?.text;
-  return text ? [...words(text.slice(0, 2000).replaceAll('`', ' '))].slice(0, 120).join('').trim() || null : null;
-}
-
-/** Helpers of this conversation: the running ones, then those that came back in this turn while others still run. */
-export function helpersOf(dir, id, env, now, turn) {
-  const lanes = readLanes(dir, id, env, now);
-  const running = lanes.filter((l) => l.status === 'active');
-  const back = running.length ? lanes.filter((l) => l.status !== 'active' && Date.parse(l.at) >= turn) : [];
-  return [...running, ...back].map((l) => ({ name: tame(l.name).slice(0, 40), state: l.status === 'active' ? 'running' : 'back', at: Math.floor(Date.parse(l.at) / 1000) }));
+  const found = lastUserRequest(payload.transcriptPath);
+  if (!found) return { text: null, step: null, status: false };
+  return { text: [...words(found.text.slice(0, 2000).replaceAll('`', ' '))].slice(0, 120).join('').trim() || null, step: found.stepIndex, status: asksStatus(found.raw) };
 }
 
 function stagesOf(entry, goal, count, finished) {
@@ -53,8 +46,8 @@ function motionOf(env) {
   return motion === 'full' ? null : motion;
 }
 
-/** `live`: the turn goes on. `turn`: when it began, in ms. */
-export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
+/** `live`: the turn goes on. `asks`: why the turn that ended waits for the user; a chat without a route has no record of it. */
+export function cardFacts(payload, state, { dir, id, env, now, live, asks = null }) {
   const known = state?.route && !state.corrupt ? state.route : null;
   const branch = currentBranch(dir)?.branch;
   const model = modelOf({ model: payload.modelName });
@@ -71,6 +64,7 @@ export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
     motion: motionOf(env),
   };
   if (!known) {
+    if (asks) return { look: 'turn', state: 'YOUR TURN', title: 'ready', waiting: WAITS[asks] ?? WAITS['waiting on you'], ...common };
     return { look: 'idle', state: live ? 'WORKING' : 'READY', title: 'ready', note: 'no skill yet · type `lit <task>` to start one', ...common };
   }
   const route = { state, dir, id };
@@ -116,7 +110,7 @@ export function cardFacts(payload, state, { dir, id, env, now, live, turn }) {
       ...frames.map((f) => ({ name: tame(f.skill), state: 'paused', ...(Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}) })),
       ...(team ?? []).map((m) => ({ name: m.name, state: MEMBERS[m.status] ?? 'waiting' })),
     ],
-    helpers: helpersOf(dir, id, env, now, turn),
+    plan: plan ? { id: tame(basename(plan.file, '.md')), done: plan.done, open: plan.workable } : null,
     ...common,
   };
 }

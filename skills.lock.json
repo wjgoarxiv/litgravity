@@ -905,7 +905,9 @@
     "plugin/hooks/lib/steps.mjs",
     "plugin/hooks/lib/suggest.mjs",
     "plugin/hooks/lib/tern-card.mjs",
+    "plugin/hooks/lib/tern-crew.mjs",
     "plugin/hooks/lib/tern-pane.mjs",
+    "plugin/hooks/lib/tern-times.mjs",
     "plugin/hooks/lib/transcript.mjs",
     "plugin/hooks/lib/windows-tree.mjs",
     "plugin/hooks/lib/workflow-stack.mjs",
@@ -1399,6 +1401,8 @@
     "plugin/tern-phone/phone.css",
     "plugin/tern-phone/plugin.toml",
     "plugin/tern/card.luau",
+    "plugin/tern/crew.css",
+    "plugin/tern/crew.luau",
     "plugin/tern/evening.luau",
     "plugin/tern/facts.luau",
     "plugin/tern/glow.luau",
@@ -1408,6 +1412,7 @@
     "plugin/tern/panes.luau",
     "plugin/tern/phone.luau",
     "plugin/tern/plugin.toml",
+    "plugin/tern/roster.luau",
     "plugin/tern/window.luau"
   ]
 }

@@ -274,7 +274,16 @@ local function body(m, lead: string): { any }
 		table.insert(rows, step(row(2), m, lead))
 	end
 	helpers(rows, m)
-	table.insert(rows, skills(row(2), m))
+	local last = skills(row(2), m)
+	if m.whose then
+		local says = if m.phone then cut(m.whose, PHONE) else m.whose
+		if m.phone and last.at > 2 and last.at + 3 + cells(says) > PHONE then
+			table.insert(rows, last)
+			last = row(2)
+		end
+		last:put((if last.at > 2 then " · " else "") .. says, "dim")
+	end
+	table.insert(rows, last)
 	if #rows == 2 then
 		table.insert(rows, row()) -- the evening is three rows high
 	end

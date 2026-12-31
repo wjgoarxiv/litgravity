@@ -1,15 +1,18 @@
--- Gives every agy chat of the tab in front its LIT card and its status line. The chat's hooks keep one small file per pane
--- (panes.luau); this looks at them once a second, and at once when the focus or a split moves, and hands Tern a style sheet.
+-- Gives every agy chat of the tab in front its LIT card and its status line, and lists the chats of all tabs in the sidebar.
+-- The chats' hooks keep one small file per pane (panes.luau); this looks at them once a second, and at once when the focus or
+-- a split moves, and hands Tern a style sheet and a list.
 -- With no file, a broken one or one older than a day a chat looks as Tern draws it.
 local tern = require("tern")
 local panes = require("./panes")
 local facts = require("./facts")
 local card = require("./card")
 local measure = require("./measure")
+local roster = require("./roster")
 
 local DAY_MS = 24 * 60 * 60 * 1000
 local READ_MS = 150 -- the time Tern gets to read new pictures
 local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
+local STATES_S = 15 -- how often Tern is asked for the state of every chat, in case a change was missed
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
@@ -209,6 +212,119 @@ local function work(chat: Chat, model: { [string]: any })
 	end
 end
 
+-- The list in the sidebar. `off`: the user put it away, or it broke; then it stays away in this window.
+local crew = { mounted = false, off = false, folded = tern.kv.get("crew-folded") == true, shown = "", asked = 0 }
+local files: { [number]: { raw: string, facts: { [string]: any }? } } = {}
+local states: { [number]: string } = {} -- Tern's word for each chat
+local ended: { [number]: string } = {} -- how a turn ended while its tab was not in front
+
+local function in_front(session, pane: number): boolean
+	local focused = session:focused()
+	return focused ~= nil and session:tab_of(focused) == session:tab_of(pane)
+end
+
+--- What the file of an agy chat tells, whichever tab it is in; nil for any other pane.
+local function stands(info, now: number): { [string]: any }?
+	local raw = read(info.pane)
+	if raw == nil then
+		files[info.pane] = nil
+		return if string.match(info.program or "", "([^/\\]+)$") == "agy" then facts.blank(now, nil) else nil
+	end
+	local file = files[info.pane]
+	if not file or file.raw ~= raw then
+		local good, found = pcall(facts.read, raw)
+		file = { raw = raw, facts = if good then found else nil }
+		files[info.pane] = file
+	end
+	return if file.facts and math.abs(now * 1000 - file.facts.at) <= DAY_MS then file.facts else nil
+end
+
+local function list(cx)
+	local session, now = cx.session, os.time()
+	if now - crew.asked >= STATES_S then
+		crew.asked = now
+		for _, agent in cx.agents:list() do
+			states[agent.pane] = agent.state
+		end
+	end
+	local all, asks, working, quiet, focused = {}, 0, 0, true, session:focused()
+	for _, info in session:panes() do
+		if info.kind == "agent" then
+			if ended[info.pane] and in_front(session, info.pane) then
+				ended[info.pane] = nil
+			end
+			local from = stands(info, now)
+			if from then
+				local one = roster.chat(info, from, states[info.pane], ended[info.pane], now)
+				one.here = info.pane == focused
+				asks += if one.mood == "ask" then 1 else 0
+				working += one.working + (if one.mood == "work" then 1 else 0)
+				quiet = quiet and one.quiet
+				table.insert(all, one)
+			else
+				quiet = false -- a chat of another program tells nothing here
+			end
+		elseif info.kind == "terminal" and info.busy then
+			quiet = false
+		end
+	end
+	if #all == 0 or crew.off then
+		if crew.mounted then
+			crew.mounted, crew.shown = false, ""
+			tern.ui.unmount("crew")
+		end
+		return
+	end
+	local model = {
+		chats = roster.sort(all),
+		folded = crew.folded,
+		asks = asks > 0,
+		sum = if asks > 0 then asks .. " for you" elseif working > 0 then working .. " at work" elseif quiet then "nothing runs" else "",
+		tip = if asks + working == 0 and quiet then "No chat, helper or command runs in this window. It is safe to close." else nil,
+	}
+	local text = tern.json.encode(model)
+	if text == crew.shown then
+		return
+	end
+	crew.shown = text
+	if crew.mounted then
+		tern.ui.update("crew", model)
+		return
+	end
+	crew.mounted = true
+	tern.ui.mount("crew", {
+		ui = "crew",
+		slot = "sidebar.panel",
+		model = model,
+		event = function(ev, later)
+			local pane = if ev.ev == "go" then tonumber(ev.value) else nil
+			if pane and later.session:pane(pane) then
+				later.layout:focus(pane)
+			elseif ev.ev == "fold" then
+				crew.folded = not crew.folded
+				tern.kv.set("crew-folded", crew.folded)
+				pcall(list, later)
+			end
+		end,
+		closed = function(why)
+			crew.mounted, crew.shown = false, ""
+			crew.off = why ~= "detached"
+		end,
+	})
+end
+
+tern.on("agent_state", function(ev)
+	states[ev.pane] = ev.new
+	if ev.new == "working" then
+		ended[ev.pane] = nil
+	end
+end)
+tern.on("agent_finished", function(ev, cx)
+	if (ev.result == "done" or ev.result == "failed") and not in_front(cx.session, ev.pane) then
+		ended[ev.pane] = ev.result
+	end
+end)
+
 local function look(cx)
 	local session, now, box = cx.session, os.time(), measure.set(cx.settings)
 	local all = chosen(session)
@@ -279,6 +395,9 @@ local function tick(cx)
 	tern.timer(1000, tick)
 	pcall(look, cx)
 	tern.timer(20, dusk)
+	tern.timer(40, function(later)
+		pcall(list, later)
+	end)
 end
 tern.css("litgravity-film", card.keyframes)
 tern.timer(0, tick)

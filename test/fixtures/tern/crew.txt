@@ -1,0 +1,33 @@
+# The list in the sidebar: four chats in four tabs, the one that waits for the user first; the last one is new and has no
+# file. A click on a chat goes to it, and one on the head folds the list.
+size 1200 860
+ready
+tabs vertical
+agent-command "WORKING_CHAT"
+block agent
+plugins expect "Ask"
+tab new
+ready
+agent-command "FAKE_CHAT"
+block agent
+plugins expect "Ask"
+tab new
+ready
+block agent
+plugins expect "Ask"
+tab new
+ready
+agent-command "NEW_CHAT"
+block agent
+plugins expect "Ask"
+wait 2500
+shot list
+click ".chat.ask button.row"
+wait 1500
+shot jumped
+click ".head"
+wait 1500
+shot folded
+click ".head"
+wait 1500
+shot open

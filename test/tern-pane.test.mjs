@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sandbox, workspace, turn, runHook, basePayload, modelStep, writeTranscript, mkdirp } from './helpers.mjs';
+import { PLUGIN, sandbox, workspace, turn, runHook, basePayload, modelStep, writeTranscript, mkdirp } from './helpers.mjs';
 
 // The pane file agy's chat in Tern gets its LIT card from: `<state>/tern/<TERN_PANE>.json`, written by the hook events a
 // chat fires. A pane file never changes a hook's answer.
@@ -73,7 +74,7 @@ test('a plan whose open rows are all blocked, with a step to approve, names the 
   assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', '`lit approve` runs 2 steps · `lit deny` drops them']);
 });
 
-test('a tool that came back is named without working the rest out again; a helper shows from its start to the end of the turn', () => {
+test('a tool that came back is named without working the rest out again', () => {
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
   const tool = (event, name, args = {}, extra = {}) => runHook(event, basePayload(ws, { toolCall: { name, args }, ...extra }), env);
@@ -88,12 +89,8 @@ test('a tool that came back is named without working the rest out again; a helpe
   assert.equal(read(env).tool.name, 'run_command', 'the last tool stays while the turn goes on');
 
   const answer = tool('pre-tool-use', 'invoke_subagent', { TypeName: 'lit-executor' });
-  tool('pre-tool-use', 'invoke_subagent', { TypeName: 'qa-runner' });
   assert.deepEqual(answer.json, { decision: 'allow' });
   assert.deepEqual([read(env).tool.name, read(env).tool.running], ['invoke_subagent', true]);
-  assert.deepEqual(read(env).helpers.map((h) => `${h.name} ${h.state}`), ['lit-executor running', 'qa-runner running']);
-  tool('post-tool-use', 'invoke_subagent', { TypeName: 'lit-executor' });
-  assert.deepEqual(read(env).helpers.map((h) => `${h.name} ${h.state}`), ['qa-runner running', 'lit-executor back']);
   tool('post-tool-use', 'run_command', {}, { conversationId: 'conv-other' });
   assert.equal(read(env).session, 'conv-test-0001', 'another conversation does not touch it');
 });
@@ -161,7 +158,7 @@ test('no file outside a Tern pane, for a pane that is no number, or for a helper
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
   turn(ws, env, 'lit loop x', 1, { rootConversationId: 'conv-parent' });
-  assert.ok(!existsSync(dirOf(env)), 'a helper writes nothing');
+  assert.ok(!existsSync(dirOf(env)), 'a helper starts no file');
   turn(ws, env, 'lit loop x', 3, { rootConversationId: 'conv-test-0001' });
   assert.ok(existsSync(paneFile(env)), 'the main conversation is its own root');
 });
@@ -219,4 +216,148 @@ test('a new conversation removes pane files older than a day and leaves the rest
   utimesSync(join(dirOf(env), 'notes.json'), old, old);
   start(ws, env);
   assert.deepEqual(readdirSync(dirOf(env)).sort(), ['2.json', '7.json', 'notes.json']);
+});
+
+// What agy 1.6 writes when it has started a helper, and when a command goes on without the chat.
+const started = (...ids) => ids.map((id) => `Created the following subagent:\n${JSON.stringify({ conversationId: id, logAbsoluteUri: `file:///Users/me/brain/${id}/transcript.jsonl` }, null, 2)}`).join('\n');
+const backgrounded = (task) => `Tool is running as a background task with task id: conv-test-0001/${task}\nTask Description: node secret-command.mjs\nTask logs are available at: file:///Users/me/${task}.log`;
+const told = (index, content, extra = {}) => JSON.stringify({ step_index: index, source: 'SYSTEM', type: 'SYSTEM_MESSAGE', status: 'DONE', content, ...extra });
+
+/** A chat in pane 7 with a running lit-loop, and its hooks; `helper` fires one of a helper's own hooks. */
+function chatAtWork() {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  turn(ws, env, 'lit loop fix it', 1);
+  const tool = (name, args = {}, extra = {}) => runHook('post-tool-use', basePayload(ws, { toolCall: { name, args }, ...extra }), env);
+  const helper = (id, event, extra = {}) => runHook(event, basePayload(ws, { conversationId: id, rootConversationId: 'conv-test-0001', ...extra }), env);
+  const helpers = () => read(env).helpers.map((h) => [h.name, h.task, h.state, h.tool].join(' | '));
+  return { env, ws, tool, helper, helpers };
+}
+
+test('a helper is named when agy started it, told by its own hooks, and back when its own turn ended', () => {
+  const { env, ws, tool, helper, helpers } = chatAtWork();
+  tool('invoke_subagent', { TypeName: 'qa-runner', Role: 'Check the form\non a phone', Prompt: 'secret-word' }, { result: started('h-1') });
+  assert.deepEqual(helpers(), ['qa-runner | Check the form on a phone | running | '], 'the call returns at once; the helper goes on');
+  helper('h-1', 'pre-invocation', { invocationNum: 0 });
+  helper('h-1', 'post-tool-use', { toolCall: { name: 'read_file', args: { Path: '/etc/hosts' } } });
+  assert.deepEqual(helpers(), ['qa-runner | Check the form on a phone | running | read_file']);
+  assert.equal(read(env).tool.name, 'invoke_subagent', 'the chat has its own tool');
+  assert.doesNotMatch(readFileSync(paneFile(env), 'utf8'), /secret-word|hosts|\/Users/);
+  helper('h-1', 'stop', { terminationReason: 'NO_TOOL_CALL', fullyIdle: false });
+  assert.match(helpers()[0], /running/, 'a command of its own still runs');
+  helper('h-1', 'stop', { terminationReason: 'NO_TOOL_CALL', fullyIdle: true });
+  assert.deepEqual(helpers(), ['qa-runner | Check the form on a phone | back | ']);
+  helper('h-1', 'pre-invocation', { invocationNum: 0 });
+  assert.match(helpers()[0], /running/, 'a message woke it');
+
+  tool('invoke_subagent', { Subagents: [{ TypeName: 'research', Role: 'Read the docs' }, { TypeName: 'self', Role: 'Try it' }] }, { result: started('h-2', 'h-3') });
+  helper('h-9', 'post-tool-use', { toolCall: { name: 'read_file', args: {} } });
+  assert.deepEqual(helpers().slice(1), ['research | Read the docs | running | ', 'self | Try it | running | ', 'helper |  | running | read_file'], 'one nobody named is only a helper');
+  tool('invoke_subagent', { TypeName: 'lit-executor' }, { error: 'no such agent' });
+  tool('invoke_subagent', { TypeName: 'lit-executor' });
+  assert.equal(helpers().length, 4, 'without an id nothing is claimed');
+  tool('manage_subagents', { Action: 'kill', ConversationIds: ['h-2'] });
+  helper('h-2', 'stop', { terminationReason: 'USER_CANCELED', fullyIdle: true });
+  assert.match(helpers()[1], /gone/, 'one that was ended is not back');
+  stop(ws, env, { fullyIdle: true });
+  assert.deepEqual(read(env).helpers.map((h) => h.state), ['back', 'gone', 'back', 'back'], 'agy says that nothing runs any more');
+  turn(ws, env, 'and now the mail', 5);
+  assert.deepEqual(read(env).helpers.map((h) => h.state), ['gone', 'gone', 'gone', 'gone'], 'a new request begins without them');
+  helper('h-1', 'pre-invocation', { invocationNum: 0 });
+  assert.equal(helpers()[0], 'qa-runner | Check the form on a phone | running | ', 'one that is woken keeps its name');
+});
+
+test('helpers that report at the same moment lose nothing', async () => {
+  const { env, ws, tool, helpers } = chatAtWork();
+  const ids = Array.from({ length: 8 }, (_, k) => `h-${k}`);
+  tool('invoke_subagent', { Subagents: ids.map((id) => ({ TypeName: id })) }, { result: started(...ids) });
+  await Promise.all(ids.map((id) => new Promise((done) => {
+    const hook = spawn(process.execPath, [join(PLUGIN, 'hooks', 'post-tool-use.mjs')], { cwd: PLUGIN, env, stdio: ['pipe', 'ignore', 'ignore'] });
+    hook.on('close', done);
+    hook.stdin.end(JSON.stringify(basePayload(ws, { conversationId: id, rootConversationId: 'conv-test-0001', toolCall: { name: `tool-${id}`, args: {} } })));
+  })));
+  assert.deepEqual(helpers(), ids.map((id) => `${id} |  | running | tool-${id}`));
+  assert.deepEqual(readdirSync(dirOf(env)), ['7.json'], 'no lock stays');
+});
+
+test('what still runs after a turn is told only as far as agy told it', () => {
+  const { env, ws, tool } = chatAtWork();
+  const rest = (extra) => { stop(ws, env, extra); const { idle, runs } = read(env); return { idle, runs }; };
+  assert.deepEqual([read(env).idle, read(env).runs], [null, []]);
+  assert.deepEqual(rest({}), { idle: null, runs: [] }, 'an older agy says nothing');
+  tool('run_command', { CommandLine: 'node old.mjs', toolSummary: 'An old one' }, { result: backgrounded('task-2') });
+  assert.deepEqual(rest({ fullyIdle: false }), { idle: false, runs: [] }, 'its start is too far back in the transcript to be read, so it may be over');
+  tool('run_command', { CommandLine: 'node secret-command.mjs', toolSummary: 'Run the release gate' }, { result: backgrounded('task-4') });
+  tool('run_command', { CommandLine: 'node secret-command.mjs' }, { result: backgrounded('task-6') });
+  tool('run_command', { CommandLine: 'cat log', toolSummary: 'Look at the log' }, { result: `Command output:\n${backgrounded('task-8')}` });
+  for (const [k, task] of ['task-4', 'task-6'].entries()) reply(ws, JSON.stringify({ step_index: 2 + k, source: 'MODEL', type: 'GENERIC', content: `Created At: now\n${backgrounded(task)}` }));
+  assert.deepEqual(rest({ fullyIdle: false }), { idle: false, runs: ['Run the release gate'] }, 'a command without a short name has none');
+  assert.doesNotMatch(readFileSync(paneFile(env), 'utf8'), /secret-command|log|task-8/);
+  reply(ws, told(6, '[Message] sender=conv-test-0001/task-4 content=Task id "conv-test-0001/task-4" finished with result: ok'));
+  assert.deepEqual(rest({ fullyIdle: false }), { idle: false, runs: [] });
+  assert.deepEqual(rest({ fullyIdle: true }), { idle: true, runs: [] });
+  assert.deepEqual(read(env).tasks, []);
+});
+
+test('a plain chat that ends on a question waits for the user too', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  turn(ws, env, 'which format is best?', 1);
+  reply(ws, modelStep(2, 'CSV is simple, JSON keeps the types. Shall I use CSV?'));
+  stop(ws, env, { fullyIdle: true });
+  assert.deepEqual([read(env).look, read(env).state, read(env).waiting], ['turn', 'YOUR TURN', 'it asked you a question']);
+  turn(ws, env, 'yes', 3);
+  assert.deepEqual([read(env).look, read(env).waiting ?? null], ['idle', null]);
+});
+
+test('the usual time of a workflow is learned from the fifth time on, from work that came to its end', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const times = join(dirOf(env), 'times.json');
+  let step = -1;
+  const ask = (prompt, seconds, extra = {}) => {
+    turn(ws, env, prompt, step += 2);
+    const { usual } = read(env);
+    const record = read(env);
+    writeFileSync(paneFile(env), JSON.stringify({ ...record, asked: { ...record.asked, at: record.asked.at - seconds } }));
+    stop(ws, env, { fullyIdle: true, ...extra });
+    return usual;
+  };
+  assert.equal(ask('lit loop fix it', 3), null);
+  ask('lit loop fix it', 7 * 60 * 60);
+  ask('lit loop fix it', 300, { terminationReason: 'USER_CANCELED' });
+  ask('lit loop fix it', 300, { fullyIdle: undefined });
+  assert.ok(!existsSync(times), 'too short, too long, broken off, or nobody knows whether it is over');
+  ask('lit loop fix it', 300, { fullyIdle: false });
+  assert.ok(!existsSync(times), 'it goes on in the background');
+  turn(ws, env, 'x', step); // the same request again: a helper's answer woke the chat
+  assert.ok(read(env).asked.at < Date.now() / 1000 - 290, 'the time goes on from the request');
+  stop(ws, env, { fullyIdle: true });
+  for (const minutes of [2, 4, 8, 30]) assert.equal(ask('lit loop fix it', minutes * 60), null);
+  assert.deepEqual(ask('lit loop fix it', 60).map((s) => Math.round(s / 60)), [4, 8], 'the middle half');
+  assert.equal(ask('lit research the market', 60), null, 'each workflow has its own');
+  assert.equal(ask('lit now', 60), null);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(times, 'utf8')).kinds), ['lit-loop', 'litresearch', 'lit-now']);
+  assert.equal(statSync(times).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(times, 'utf8'), /market|fix/);
+  writeFileSync(times, '{ broken');
+  assert.equal(ask('lit loop fix it', 60), null, 'a broken file is an empty one');
+});
+
+test('a plan tells how long its open rows may take', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const rows = (done) => plan(ws, 'a.md', Array.from({ length: 10 }, (_, k) => `- [${k < done ? 'x' : ' '}] ${k + 1}. ${k === 9 ? 'BLOCKED: needs the push' : 'Do it'}`));
+  rows(0);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  for (let done = 1; done <= 5; done += 1) {
+    assert.equal(read(env).left, null);
+    const record = read(env);
+    writeFileSync(paneFile(env), JSON.stringify({ ...record, row: { ...record.row, at: record.row.at - done * 60 } }));
+    rows(done);
+    runHook('post-invocation', basePayload(ws, { invocationNum: done }), env);
+  }
+  const { left, usual } = read(env);
+  assert.equal(usual, null, 'the rest of the plan says more than the workflow');
+  assert.deepEqual(left.map((s) => Math.round(s / 60)), [8, 16], 'four rows of 2 to 4 minutes; the blocked one is not agy\'s');
 });
