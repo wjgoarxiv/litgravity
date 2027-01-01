@@ -96,6 +96,21 @@ test('a plan whose open rows are all blocked, with a step to approve, names the 
   assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', '`lit approve` runs 2 steps · `lit deny` drops them']);
 });
 
+test('a plan whose open rows all carry their mark on the line below is YOUR TURN; one row to work on keeps it at work', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const tick = () => runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two', '  BLOCKED: needs the push', '- [ ] 3. Three']);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  assert.deepEqual([read(env).state, read(env).look, read(env).waiting, read(env).blocked], ['WORK', 'work', null, 1]);
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two', '  BLOCKED: needs the push', '- [ ] 3. Three', '  - IMPOSSIBLE: the board is gone']);
+  tick();
+  assert.deepEqual([read(env).state, read(env).look, read(env).waiting, read(env).blocked, read(env).next], ['YOUR TURN', 'turn', 'it waits for your reply', 2, null]);
+  plan(ws, 'a.md', ['- [x] 1. One', '- [x] 2. Two', '  BLOCKED: needed the push', '- [x] 3. Three']);
+  tick();
+  assert.deepEqual([read(env).state, read(env).look, read(env).waiting], ['DONE', 'done', null]);
+});
+
 test('the count comes with the number of open rows that are marked BLOCKED or IMPOSSIBLE, and no reason', () => {
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
@@ -385,7 +400,7 @@ test('the usual time of a workflow is learned from the fifth time on, from work 
 test('a plan tells how long its open rows may take', () => {
   const env = inPane(sandbox().env, 7);
   const ws = workspace();
-  const rows = (done) => plan(ws, 'a.md', Array.from({ length: 10 }, (_, k) => `- [${k < done ? 'x' : ' '}] ${k + 1}. ${k === 9 ? 'BLOCKED: needs the push' : 'Do it'}`));
+  const rows = (done) => plan(ws, 'a.md', Array.from({ length: 10 }, (_, k) => `- [${k < done ? 'x' : ' '}] ${k + 1}. ${k === 9 ? 'BLOCKED: needs the push' : k === 8 ? 'Do it\n  BLOCKED: needs the key' : 'Do it'}`));
   rows(0);
   turn(ws, env, 'lit start plans/a.md', 1);
   for (let done = 1; done <= 5; done += 1) {
@@ -397,5 +412,5 @@ test('a plan tells how long its open rows may take', () => {
   }
   const { left, usual } = read(env);
   assert.equal(usual, null, 'the rest of the plan says more than the workflow');
-  assert.deepEqual(left.map((s) => Math.round(s / 60)), [8, 16], 'four rows of 2 to 4 minutes; the blocked one is not agy\'s');
+  assert.deepEqual(left.map((s) => Math.round(s / 60)), [6, 12], 'three rows of 2 to 4 minutes; the two blocked ones are not agy\'s');
 });

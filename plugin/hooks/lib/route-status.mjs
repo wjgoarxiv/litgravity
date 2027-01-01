@@ -61,8 +61,8 @@ export function planOf(route, file = activePlan({ conversationId: route.id, work
     if (!rows.length) return null;
     const open = rows.filter((r) => !r.done);
     const named = (r) => /^BLOCKED:/iu.test(r.title);
-    const workable = open.filter((r) => !named(r)).length;
     const blocked = open.filter((r) => r.blocked || r.impossible || named(r)).length;
+    const workable = open.length - blocked;
     const allBlocked = open.length > 0 && workable === 0;
     return { file, workable, blocked, done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
   } catch {

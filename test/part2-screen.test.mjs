@@ -199,6 +199,12 @@ test('H08 parked steps with open row show "<n> parked" without YOUR TURN; all bl
   assert.match(c3, /paused · waiting on you/u);
   assert.match(c3, /YOUR TURN/u);
 
+  // 3b. The mark on the line below its row, as start-work writes it, says the same; one open row without it does not
+  writeFileSync(join(s1.ws, 'plans', 'demo.md'), '# Demo\n\n- [x] 1. Done\n- [ ] 2. Ship it\n  BLOCKED: needs deploy\n- [ ] 3. Tell them\n  BLOCKED: needs row 2\n');
+  assert.match(strip(s1.draw(120)), /YOUR TURN.*paused · waiting on you/su);
+  writeFileSync(join(s1.ws, 'plans', 'demo.md'), '# Demo\n\n- [x] 1. Done\n- [ ] 2. Ship it\n  BLOCKED: needs deploy\n- [ ] 3. Tell them\n');
+  assert.doesNotMatch(strip(s1.draw(120)), /YOUR TURN|waiting on you/u);
+
   // 4. Reply opening WAITING-ON-USER: is read as waiting
   const reason = waitingReason([{ type: 'PLANNER_RESPONSE', content: 'WAITING-ON-USER: pick the database engine' }]);
   assert.ok(reason, 'WAITING-ON-USER triggers waitingReason');
