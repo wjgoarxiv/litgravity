@@ -231,6 +231,7 @@ Google Antigravity CLI용 LitFamily 플러그인인 LitGravity를 설치해 줘.
 - `lit workflow <작업>`과 `lit ultracode <작업>`은 기본 루프를 돌리면서 모델에게 `run_workflow` 팬아웃을 제안하고 `yes`를 기다리게 합니다. 기다리는 것은 모델에게 주는 지시이고, `run_workflow` 호출을 미리 보는 훅은 없습니다. "the CI workflow is broken, lit" 같은 문장은 평범한 수정 요청입니다.
 - `lit lane-finalize <이름>`은 결과를 잃은 이 대화의 해당 이름 레인 중 가장 오래된 활성 레인을 닫습니다. 레인이 30분 동안 조용하다는 메모가 이 말을 알려 줍니다.
 - `lit-handoff auto on <퍼센트>`, `lit-handoff auto off`, `lit-handoff auto status`(또는 `config autoHandoff <1-99|off>`): 컨텍스트가 그 퍼센트 이상인 첫 턴 끝에서 한 번 멈추고 모델이 인계 문서를 쓰게 합니다. agy는 플러그인이 대화를 압축하게 두지 않으므로, 새 대화로 가져가는 것은 이 인계 문서입니다. 카드는 기준보다 5포인트 낮은 곳부터 경고합니다. 폴더에 친 설정이 없으면 설치 때 저장한 퍼센트가 적용됩니다.
+- `lit start order-page`처럼 폴더와 `.md`, 앞의 날짜를 빼고 이름만 적어도 그 이름의 열린 계획을 시작합니다.
 - 계획 이름 없는 `lit start`는 열린 계획이 하나뿐이면 그 계획을 시작합니다. 여럿이면 최신 순으로 나열하고 아무것도 시작하지 않습니다.
 - `lit ui <작업>`은 말에서 모드(build, polish, audit, harden)를 읽습니다. audit 턴에서는 파일을 바꾸지 말고 고치기 전에 물어보라고 모델에게 알립니다. 쓰기를 미리 막는 훅은 없습니다.
 

@@ -66,6 +66,22 @@ const typedPlan = (decision, hit) => {
   return PLAN_WORD.test(first) ? first : null;
 };
 
+// A start whose only word is the name of a plan means plans/<word>.md, else the open plans with that name once the date in
+// front is left out. A word that fits none is a task.
+function plansNamed(hit, workspace) {
+  const words = hit?.route === 'start-work' ? String(hit.task ?? '').trim().split(/\s+/u) : [];
+  const name = words.length === 1 ? words[0].replace(/^[`'"(]+|[`'".,;:!?)]+$/gu, '').replace(/^plans\//u, '').replace(/\.md$/u, '') : '';
+  if (!runPlanPath(`plans/${name}.md`) || name.includes('/')) return [];
+  if (existsSync(join(workspace, 'plans', `${name}.md`))) return [`plans/${name}.md`];
+  return openPlans(workspace).filter((plan) => plan.slice('plans/'.length, -'.md'.length).replace(/^\d{4}-\d{2}-\d{2}-/u, '') === name);
+}
+
+// A start that starts nothing leaves the route as it was, but marks this turn held, so the plan gate orders no work after
+// "start no work"; a carried skill plan is kept and skipped for this turn only (`skipTurn`).
+function holdTurn(payload, previous, turnId) {
+  if (previous && !previous.corrupt && (previous.route === 'lit-plan' || previous.skillPlan)) writeSession(payload, { ...previous, stopHeldFor: turnId, ...(previous.skillPlan ? { skillPlan: { ...previous.skillPlan, skipTurn: turnId } } : {}) });
+}
+
 // A run route's first activation asks the goal question (see lib/goal.mjs): the offer when the project has a test
 // command and no goal is owned or pending, otherwise the note that points the model at goal-propose --loop. A repeated
 // call for the same turn finds its own question on disk and repeats it.
@@ -538,7 +554,9 @@ function route(payload) {
     }
   }
 
-  const hit = detectRoute(request.text);
+  const asked = detectRoute(request.text);
+  const byName = plansNamed(asked, workspace);
+  const hit = byName.length === 1 ? { ...asked, task: byName[0] } : asked;
   const previous = readSession(payload);
 
   // `lit approve` / `lit deny`: record the decision and inject the note.
@@ -624,9 +642,12 @@ function route(payload) {
   // A start that names a plan that does not exist is refused before anything is touched: the run this conversation holds stays.
   const typed = decision.kind !== 'continue' ? typedPlan(decision, hit) : null;
   if (typed && !existsSync(join(workspace, typed))) {
-    // The route stays as it was, but this turn is marked held, so the plan gate orders no work after "start no work"; a carried skill plan is kept and skipped for this turn only (`skipTurn`).
-    if (previous && !previous.corrupt && (previous.route === 'lit-plan' || previous.skillPlan)) writeSession(payload, { ...previous, stopHeldFor: turnId, ...(previous.skillPlan ? { skillPlan: { ...previous.skillPlan, skipTurn: turnId } } : {}) });
+    holdTurn(payload, previous, turnId);
     return inject(`LitGravity: tell the user this one line, verbatim, and start no work:\nLitGravity start-work: \`${typed}\` was not found, so nothing was started and no run was changed.`);
+  }
+  if (byName.length > 1) {
+    holdTurn(payload, previous, turnId);
+    return inject(`LitGravity: more than one open plan is named \`${hit.task}\`: ${byName.map((p) => `\`${p}\``).join(', ')}. Tell the user this list and ask which to run, as \`lit start plans/<slug>.md\`; start no work and write nothing this turn.`);
   }
   // A live run of another conversation here refuses this start; a stale one of the same plan is taken over.
   let closedNote = '';

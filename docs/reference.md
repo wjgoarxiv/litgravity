@@ -230,6 +230,7 @@ Prompt words that are not skills:
 - `lit workflow <task>` and `lit ultracode <task>` run the base loop and ask the model to propose a `run_workflow` fan-out and wait for `yes`. Waiting is an instruction to the model: no hook sees a `run_workflow` call before it runs. A sentence such as "the CI workflow is broken, lit" is an ordinary fix.
 - `lit lane-finalize <name>` closes the oldest active lane of that name in this conversation when its result was lost. The note that says a lane has been quiet for 30 minutes names it.
 - `lit-handoff auto on <percent>`, `lit-handoff auto off` and `lit-handoff auto status` (or `config autoHandoff <1-99|off>`): the first turn end at or above that context percent stops once so the model writes the handoff. agy lets no plugin compact a conversation, so the handoff is what you carry into a new one. The card warns from 5 points under the threshold. Without a typed setting in the folder, the percent saved at install applies.
+- `lit start order-page` starts the open plan of that name, without the folder, the `.md` or the date in front.
 - `lit start` with no plan named starts the only open plan. With several it lists them, newest first, and starts nothing.
 - `lit ui <task>` reads a mode from the words (build, polish, audit, harden). An audit turn is told to change no file and to ask you before any fix; no hook stops a write first.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox, workspace, runHook, basePayload, turn, injected } from './helpers.mjs';
 import { sessionPath } from '../plugin/hooks/lib/common.mjs';
@@ -105,4 +105,31 @@ test('X23 session start names the newest valid plan, also from a nested folder; 
   turn(ws, env, 'lit start plans/a.md', 0);
   const running = runHook('session-start', basePayload(ws), env);
   assert.doesNotMatch(running.json?.injectSteps?.map((s) => s.systemMessage?.systemMessage ?? '').join('\n') ?? '', /newest plan here/u, 'none while this conversation runs a plan');
+});
+
+// 9.427: `lit start order-page` names the open plan plans/<date>-order-page.md, as its path would.
+test('a start that names an open plan by its name alone starts that plan; other words start as before', () => {
+  const two = { 'a.md': OPEN('alpha'), '2027-01-01-order-page.md': OPEN('beta') };
+  const start = (plans, prompt) => {
+    const { env, ws } = project(plans);
+    const text = injected(turn(ws, env, prompt, 0));
+    const file = sessionPath(ws.dir, CONV, env);
+    const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+    return { text, run: state?.planPath ?? null, approved: state?.planApproved ?? null, state: state !== null };
+  };
+  for (const prompt of ['lit start plans/2027-01-01-order-page.md', 'lit start order-page', 'lit start order-page.md', 'lit start `2027-01-01-order-page`', 'lit start plans/2027-01-01-order-page']) {
+    const { text, run, approved } = start(two, prompt);
+    assert.match(text, /that typed start is the user's approval of plans\/2027-01-01-order-page\.md/u, prompt);
+    assert.deepEqual([run, approved], ['plans/2027-01-01-order-page.md', 'plans/2027-01-01-order-page.md'], prompt);
+  }
+  assert.equal(start({ ...two, 'order-page.md': OPEN('gamma') }, 'lit start order-page').run, 'plans/order-page.md', 'the full name wins');
+  const both = start({ ...two, '2027-01-02-order-page.md': OPEN('gamma') }, 'lit start order-page');
+  assert.match(both.text, /more than one open plan is named `order-page`: `plans\/2027-01-02-order-page\.md`, `plans\/2027-01-01-order-page\.md`/u);
+  assert.deepEqual([both.run, both.state], [null, false], 'nothing was started or written');
+  // A task in words, or a word no open plan has for a name, is a task as before.
+  for (const prompt of ['lit start order-page tests first', 'lit start checkout']) {
+    const { text, run } = start(two, prompt);
+    assert.doesNotMatch(text, /that typed start is the user's approval|more than one/u, prompt);
+    assert.equal(run, null, prompt);
+  }
 });
