@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.30 — 2027-01-01
 
 - The card, the status line and the list in Tern now say that it is your turn when every open row of the plan has its `BLOCKED:` or `IMPOSSIBLE:` mark on the line below it, which is where start-work writes it. Before, they looked only in the row itself and said that the work went on.
 - `about 8–13 min left` on the card in Tern no longer counts those rows.
