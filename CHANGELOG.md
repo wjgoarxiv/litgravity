@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The card, the status line and the list in Tern now say that it is your turn when every open row of the plan has its `BLOCKED:` or `IMPOSSIBLE:` mark on the line below it, which is where start-work writes it. Before, they looked only in the row itself and said that the work went on.
+- `about 8–13 min left` on the card in Tern no longer counts those rows.
+
 ## 1.1.29 — 2027-01-01
 
 - `lit start order-page` now starts the open plan with that name, such as `plans/order-page.md` or `plans/2027-01-01-order-page.md`, as its path does. Before, LitGravity took the word for a task. When two open plans have the name, nothing starts and the reply lists them.
