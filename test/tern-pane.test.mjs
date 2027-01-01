@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { paths } from '../lib/paths.mjs';
+import { FIRE_WORDS } from '../plugin/hooks/lib/fire-words.mjs';
+import { writeTernPane } from '../plugin/hooks/lib/tern-pane.mjs';
 import { PLUGIN, sandbox, workspace, turn, runHook, basePayload, modelStep, writeTranscript, mkdirp } from './helpers.mjs';
 
 // The pane file agy's chat in Tern gets its LIT card from: `<state>/tern/<TERN_PANE>.json`, written by the hook events a
@@ -38,7 +41,7 @@ test('a chat is READY, then shows its running plan with the count, then its end'
   const work = read(env);
   assert.deepEqual([work.state, work.title, work.done, work.total, work.skills, work.waiting, work.next], ['WORK', 'csv-export', 1, 2, ['start-work'], null, '2. Test it']);
   assert.deepEqual(work.stages.map((s) => `${s.name} ${s.state}`), ['interview done', 'plan done', 'work 1/2 now', 'review todo', 'done todo']);
-  assert.equal(work.tool.name, 'thinking');
+  assert.ok(FIRE_WORDS.includes(work.tool.name), 'a fire word until the first tool');
   assert.equal(work.lit.name, 'start-work');
   assert.ok(Math.abs(Date.now() / 1000 - work.lit.at) < 60, 'the workflow a prompt started, and when');
   assert.ok(!readFileSync(paneFile(env), 'utf8').includes(ws.dir), 'no full path');
@@ -47,6 +50,25 @@ test('a chat is READY, then shows its running plan with the count, then its end'
   runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
   assert.deepEqual([read(env).state, read(env).look, read(env).done, read(env).total], ['DONE', 'done', 2, 2]);
   assert.deepEqual(readdirSync(dirOf(env)), ['7.json'], 'no temp file stays');
+});
+
+test('one fire word goes through a turn, the chat beside has another, and `config spinner off` says thinking', async () => {
+  const { env } = sandbox();
+  const ws = workspace();
+  writeTranscript(ws, []);
+  const now = Date.now();
+  const word = async (pane, at, invocationNum = 1) => {
+    await writeTernPane(basePayload(ws, { invocationNum }), { live: true, env: inPane(env, pane), now: at });
+    return read(env, pane).tool.name;
+  };
+  const first = await word(7, now, 0);
+  assert.ok(FIRE_WORDS.includes(first), first);
+  assert.equal(await word(7, now + 25_000), first, 'the same through the turn');
+  assert.notEqual(await word(7, now + 30_000, 0), first, 'the next turn, half a minute later, has another');
+  assert.notEqual(await word(8, now, 0), first);
+  mkdirp(dirname(paths(env).litgravityConfig));
+  writeFileSync(paths(env).litgravityConfig, '{"spinner":"off"}');
+  assert.equal(await word(7, now + 60_000), 'thinking');
 });
 
 test('a turn that ends on a question is YOUR TURN and says what waits; the next prompt clears it', () => {
@@ -72,6 +94,22 @@ test('a plan whose open rows are all blocked, with a step to approve, names the 
   writeFileSync(run, JSON.stringify({ plan: 'plans/a.md', parked: [{ tier: 'B' }, { tier: 'X' }, { tier: 'X', held: 'a secret' }] }));
   runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
   assert.deepEqual([read(env).state, read(env).waiting], ['YOUR TURN', '`lit approve` runs 2 steps · `lit deny` drops them']);
+});
+
+test('the count comes with the number of open rows that are marked BLOCKED or IMPOSSIBLE, and no reason', () => {
+  const env = inPane(sandbox().env, 7);
+  const ws = workspace();
+  const tick = () => runHook('post-invocation', basePayload(ws, { invocationNum: 1 }), env);
+  plan(ws, 'a.md', ['- [x] 1. One', '  BLOCKED: it was', '- [ ] 2. Two', '- [ ] 3. Three', '  BLOCKED: needs the word from Mallory', '- [ ] 4. Four', '  IMPOSSIBLE: the board is gone']);
+  turn(ws, env, 'lit start plans/a.md', 1);
+  assert.deepEqual([read(env).done, read(env).total, read(env).blocked], [1, 4, 2]);
+  assert.doesNotMatch(readFileSync(paneFile(env), 'utf8'), /Mallory|the board/);
+  plan(ws, 'a.md', ['- [x] 1. One', '- [ ] 2. Two']);
+  tick();
+  assert.deepEqual([read(env).done, read(env).total, read(env).blocked], [1, 2, null]);
+  plan(ws, 'a.md', ['Nothing to tick.']);
+  tick();
+  assert.deepEqual([read(env).total, read(env).blocked], [null, null]);
 });
 
 test('a tool that came back is named without working the rest out again', () => {

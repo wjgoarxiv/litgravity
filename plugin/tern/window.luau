@@ -15,7 +15,9 @@ local READ_MS = 150 -- the time Tern gets to read new pictures
 local INPUT_S = 5 -- how often the numbers in a chat's own input are looked up
 local DRAW_S = 0.02 -- a look draws one new card and more only within this time; Tern stops a plugin for a while after 0.05
 local STATES_S = 15 -- how often Tern is asked for the state of every chat, in case a change was missed
-local AGAIN_MS = 60 * 1000 -- a list that broke is tried once more after this long
+-- crew.luau tries a drawing that fails once more by itself. These are for a list that Tern itself gives up as it opens.
+local AGAIN_MS = 60 * 1000 -- it is opened once more after this long
+local FORGET_MS = 10 * 60 * 1000 -- a failure so long ago no longer counts
 -- A corner nobody sees, where Tern reads the pictures. It is ours alone: with one for two products the last sheet would win.
 local CORNER = '#panel::after { content: ""; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; background-image: %s; }'
 
@@ -371,6 +373,9 @@ local function list(cx)
 				crew.broke = true
 				tern.timer(AGAIN_MS, function()
 					crew.off = false
+				end)
+				tern.timer(FORGET_MS, function()
+					crew.broke = false
 				end)
 			end
 		end,

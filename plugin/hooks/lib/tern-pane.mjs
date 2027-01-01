@@ -10,6 +10,8 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs
 import { dirname, join } from 'node:path';
 import { readSession, safeId, stateRoot, toolName, workspaceOf } from './common.mjs';
 import { withFileLock } from './file-lock.mjs';
+import { fireWord } from './fire-words.mjs';
+import { readSetting } from './settings.mjs';
 import { assertWritableTarget, writeFileAtomic } from '../../lib/safe-write.mjs';
 
 // The pane's number as Tern writes it, since the card looks for exactly that name.
@@ -20,6 +22,7 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 const REFRESH_MS = 60 * 60 * 1000;
 // The last tool is shown this long, as on the status line.
 const TOOL_FRESH_MS = 10 * 60 * 1000;
+// What stands there before a turn's first tool, with `config spinner off`; else a fire word, one for the whole turn.
 const THINKING = 'thinking';
 const REST_READ_BYTES = 512 * 1024;
 
@@ -103,6 +106,7 @@ export async function writeTernPane(payload, { live = false, clean = false, env 
   const request = payload.invocationNum === 0 ? lastRequest(payload) : null;
   const at = Math.floor(now / 1000);
   const took = [];
+  const spinner = readSetting('spinner', env) === 'on';
 
   change(file, (old) => {
     const mine = old?.session === id ? old : null;
@@ -111,7 +115,7 @@ export async function writeTernPane(payload, { live = false, clean = false, env 
     const anew = !mine || (request && (request.step === null || request.step !== mine.step));
     const last = mine?.tool;
     const kept = last && !last.running && last.at * 1000 >= turn - 1000 && now - last.at * 1000 <= TOOL_FRESH_MS;
-    const tool = !live ? null : kept ? last : { name: THINKING, at: Math.floor(turn / 1000), running: true };
+    const tool = !live ? null : kept ? last : { name: spinner ? fireWord(turn + env.TERN_PANE * 10_000) : THINKING, at: Math.floor(turn / 1000), running: true };
 
     let helpers = mine?.helpers ?? [];
     if (anew) helpers = helpers.map((h) => (h.state === 'back' ? { ...h, state: 'gone' } : h));

@@ -3,9 +3,11 @@
 
 local MARK = { ask = "?", failed = "!", done = "✓", work = "", rest = "" }
 local SAYS = { ask = "waits for you", failed = "failed", done = "finished", work = "works", rest = "rests" }
+local AGAIN_MS = 60 * 1000 -- a list that cannot be drawn is tried once more after this long
+local FORGET_MS = 10 * 60 * 1000 -- a failure so long ago no longer counts
 
 local kit = tern.kit
-local view = kit.view()
+local view, place, places = nil, nil, 0 -- the view, the element it draws in, and how many of those there were
 
 local function span(parent, key: string, class: string, text: string?)
 	if text then
@@ -33,11 +35,14 @@ local function chat(parent, one)
 		ui.send("list", "go", tostring(one.pane))
 	end } })
 	span(row, "mark", "mark", MARK[one.mood])
-	span(row, "name", "name", one.name)
+	span(row, "name", if one.blocked then "name whole" else "name", one.name)
 	if one.full then
 		kit.el(row, "full", "span", { class = "full", text = one.full, title = "The context is " .. one.full .. " full" })
 	end
 	span(row, "count", "count", one.count)
+	if one.blocked then
+		span(kit.el(row, "stuck", "span", { class = "stuck" }), "words", "words", "· " .. one.blocked)
+	end
 	span(row, "time", "time", one.time)
 	if one.says or one.usual then
 		local line = kit.el(box, "line", "div", { class = "line" })
@@ -56,7 +61,7 @@ local function chat(parent, one)
 end
 
 local function draw(ui, model)
-	view.render(ui, "", nil, function(root)
+	view.render(ui, place, nil, function(root)
 		local head = kit.el(root, "head", "button", { class = "head", ["aria-expanded"] = if model.folded then "false" else "true", on = { click = function(ui)
 			ui.send("head", "fold", "")
 		end } })
@@ -73,9 +78,42 @@ local function draw(ui, model)
 	end)
 end
 
+local newest = nil -- the facts of the last look, also of one that came while nothing is drawn
+local waits, broke = false, false
+
+--- Draws the list, or takes it away for a minute when that fails. When it fails again soon after, Tern gets the error and shows
+--- it with a button to reload. A view that broke off draws nothing any more, so the next try has a new one in a new element.
+local function show(ui, model)
+	newest = model
+	if waits then
+		return
+	end
+	if not place then
+		places += 1
+		view, place = kit.view(), "place" .. places
+		ui.el(place, "", "div")
+	end
+	local good, why = pcall(draw, ui, model)
+	if good then
+		return
+	elseif broke then
+		error(why, 0)
+	end
+	waits, broke = true, true
+	ui.remove(place)
+	place = nil
+	ui.after(AGAIN_MS, function(later)
+		waits = false
+		show(later, newest)
+	end)
+	ui.after(FORGET_MS, function()
+		broke = false
+	end)
+end
+
 return {
-	mount = draw,
-	update = draw,
+	mount = show,
+	update = show,
 	event = function(ui, ev)
 		view.event(ui, ev)
 	end,

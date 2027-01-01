@@ -204,14 +204,25 @@ function rosterRows(model, limit, { round }) {
 }
 
 const NEXT_MIN = 12; // cells the next step's words keep when they make room for the sun
-function taskSpans(task, room, { round, amber }) {
+const NEXT_BESIDE = 16; // and when they make room for the number of blocked rows
+const blockedSpans = (n) => [s(' · ', C.dim), s(`${n} blocked`)];
+// `beside`: the room next to the sun, which gives way where the blocked rows need more.
+function taskSpans(task, room, beside, { round, amber }) {
   const out = [s('└ ', C.dim)];
   if (task.alert) out.push(bold(task.alert, task.tone === 'red' ? C.red : task.tone === 'green' ? C.green : C.amber));
   if (task.label) out.push(s(task.alert ? ' · ' : '', C.dim), s(`${task.label}${task.total ? ' ' : ''}`, task.plain ? C.text : C.dim));
   if (task.total) out.push(...count(task.done, task.total), s(' '), ...eighthCells(task.done / task.total, 8, amber ? C.amber : ACCENT, round));
+  const next = task.next ? [s(' · next ', C.dim), s('▸ ', amber ? C.amber : ACCENT)] : [];
+  let free = beside;
+  if (task.blocked) {
+    const said = blockedSpans(task.blocked);
+    const need = size([...out, ...said, ...next]) + Math.min(NEXT_BESIDE, cellsOf(task.next ?? ''));
+    if (need <= room) out.push(...said);
+    if (need <= room && need > beside) free = room;
+  }
   if (!task.next) return out;
-  out.push(s(' · next ', C.dim), s('▸ ', amber ? C.amber : ACCENT));
-  const left = room - size(out);
+  out.push(...next);
+  const left = free - size(out);
   return [...out, s(left >= NEXT_MIN ? clip(task.next, left) : task.next)];
 }
 
@@ -291,7 +302,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
   ].filter((r) => r.length);
   const head = [];
   if (model.map) head.push((room) => mapSpans(model.map, room, opts));
-  if (model.task) head.push((room) => taskSpans(model.task, sunRow ? Math.min(room, inner - SUN_W - 4) : room, opts));
+  if (model.task) head.push((room) => taskSpans(model.task, room, sunRow ? Math.min(room, inner - SUN_W - 4) : room, opts));
   for (const note of model.notes) head.push(() => [s(note, C.dim)]);
   const skills = model.skills.length ? [s('skills ', C.dim), ...model.skills.flatMap((name, i) => [s(i ? ' ' : ''), ...pill(name, amber ? [C.amber] : STAGE, round)])] : null;
   // In a short window the lanes come before the skills, and before a single thread that only repeats the title.
@@ -300,7 +311,11 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
   const threads = model.lanes.length && model.threads.length === 1 && 1 + lanesNeed > free ? [] : model.threads;
   const withSkills = skills && threads.length + lanesNeed + 1 <= free;
   const roster = rosterRows({ ...model, threads }, free, opts);
-  const lefts = [...head, ...roster.map((r) => () => r), ...(withSkills ? [() => skills] : [])].slice(0, bodyRows);
+  const rosterRow = (r, i) => (room) => {
+    const said = threads[i]?.blocked ? blockedSpans(threads[i].blocked) : [];
+    return size(r) + size(said) <= room ? [...r, ...said] : r;
+  };
+  const lefts = [...head, ...roster.map(rosterRow), ...(withSkills ? [() => skills] : [])].slice(0, bodyRows);
   // A card with a map keeps one free row more where the window has it, so the tool beside the map leaves the sun its dome.
   const sunRow = model.map && !roster.length && bodyRows >= TALL_BODY;
   while (lefts.length < Math.min(sunRow ? 4 : 3, bodyRows)) lefts.push(() => []);
@@ -335,7 +350,7 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
   };
 
   const restart = model.restartVersion ? [bold(`restart to ${model.restartVersion}`, C.amber), s(' · ', C.dim)] : [];
-  const word = [...restart, bold(model.word.text, tone), s(' '), s(model.word.mark, tone)];
+  const wordWith = (text) => [...restart, bold(text, tone), s(' '), s(model.word.mark, tone)];
   // The version rides in the pill on the top edge, which it shares with the restart chip. It is the first thing to go: below
   // VERSION_MIN_WIDTH, and whenever it would take room from the crumb, the clock or the state word.
   const titleWith = (mark) => {
@@ -344,7 +359,11 @@ export function drawCard(model, { width, bodyRows, round, hue = null, now = Date
     return parts;
   };
   const withVersion = model.version && width >= VERSION_MIN_WIDTH ? titleWith(`🔥 LIT v${model.version}`) : null;
-  const title = withVersion && size(withVersion) + size(word) + 10 <= width ? withVersion : titleWith('🔥 LIT');
+  const plain = wordWith(model.word.text);
+  const title = withVersion && size(withVersion) + size(plain) + 10 <= width ? withVersion : titleWith('🔥 LIT');
+  // A fire word takes the place of the plain one only where the title keeps its room.
+  const fire = model.word.fire ? wordWith(model.word.fire) : plain;
+  const word = size(title) + size(fire) + 10 <= width ? fire : plain;
   const top = edge('╭', '╮', title, word, null);
 
   // The bottom edge drops its parts from the end until they fit; context stays to the last.

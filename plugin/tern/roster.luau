@@ -89,6 +89,7 @@ local function chat(info, from: { [string]: any }, tern: { [string]: any }, now:
 		says = says,
 		usual = if busy and mood == "work" then whose else nil,
 		count = if from.total then string.format("%d/%d", from.done, from.total) else nil,
+		blocked = if from.blocked then from.blocked .. " blocked" else nil,
 		at = if FIRST[mood] <= NEEDS then at else nil,
 		time = if FIRST[mood] <= NEEDS and at then facts.minutes(at, now) or "<1m" else nil,
 		full = if tern.percent and tern.percent >= FULL then tern.percent .. "%" else nil,

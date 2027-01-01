@@ -1,0 +1,22 @@
+# The list cannot be drawn while the plan of the chat is called `broken`. It is tried once more after a minute, and only once.
+size 1200 780
+ready
+tabs vertical
+agent-command "WORKING_CHAT"
+block agent
+plugins expect "Ask"
+wait 2500
+shot whole
+focus left
+run "cp broken.json state/4.json" done
+wait 2500
+run "cp whole.json state/4.json" done
+wait 30000
+shot gone
+wait 35000
+shot back
+run "cp broken.json state/4.json" done
+wait 2500
+run "cp whole.json state/4.json" done
+wait 70000
+shot away

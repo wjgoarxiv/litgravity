@@ -9,7 +9,9 @@ import { PLUGIN } from './helpers.mjs';
 import { pluginVersion } from '../plugin/hooks/lib/common.mjs';
 import { STATES, scene } from './hud-states.mjs';
 import { PILL_INK, PILL_STOPS, STAGE_STOPS, brandText, visibleWidth } from '../plugin/hud/render.mjs';
-import { ACCENT, BRAND, CARD_MIN_HEIGHT, contrast, gaugeCells } from '../plugin/hud/card.mjs';
+import { ACCENT, BRAND, CARD_MIN_HEIGHT, contrast, drawCard, gaugeCells } from '../plugin/hud/card.mjs';
+import { FIRE_WORDS } from '../plugin/hooks/lib/fire-words.mjs';
+import { markLive } from '../plugin/hooks/lib/liveness.mjs';
 import { CAPS } from '../plugin/hud/glyphs.mjs';
 import { SCENE_STEP_MS, paintScene } from '../plugin/hud/sunset.mjs';
 
@@ -24,7 +26,7 @@ const ART = /[▁▂▃▄▅▆▇█~]/;
 const noTmux = process.platform === 'win32' || spawnSync('tmux', ['-V']).status !== 0;
 
 test('every state is one card: a rounded frame, the mark, the state word, context on the bottom edge, and the version in the pill where there is room', () => {
-  const words = { ready: 'READY', idle: 'READY', signin: 'READY', ignited: 'GREEN', working: 'GREEN', lanes: 'GREEN', turn: 'YOUR TURN', done: 'DONE', plan: 'WORK', side: 'INTERVIEW', review: 'REVIEW', team: 'ACTIVE', rewind: 'REWIND', warning: 'GREEN', error: 'ERROR' };
+  const words = { ready: 'READY', idle: 'READY', signin: 'READY', ignited: 'GREEN', working: 'GREEN', lanes: 'GREEN', turn: 'YOUR TURN', done: 'DONE', plan: 'WORK', side: 'INTERVIEW', review: 'REVIEW', team: `(${FIRE_WORDS.join('|')})`, rewind: 'REWIND', warning: 'GREEN', error: 'ERROR' };
   for (const name of NAMES) {
     for (const width of [60, 80, 100, 160]) {
       const rows = rowsOf(strip(scene(name).draw(width)));
@@ -35,6 +37,68 @@ test('every state is one card: a rounded frame, the mark, the state word, contex
       assert.doesNotMatch(rows.slice(1).join('\n'), /\bv\d+\.\d+\.\d+/, `${name} ${width}: the version is on the top edge only`);
       for (const row of rows.slice(1, -1)) assert.match(row, /^│ .* │$/, `${name} ${width}`);
     }
+  }
+});
+
+const set = (s, config) => {
+  const file = paths(s.env).litgravityConfig;
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, JSON.stringify(config));
+};
+// A turn that works with no `lit` route.
+const plainWork = () => { const s = scene('ready'); s.payload.agent_state = 'running'; return s; };
+const stateWord = (out) => /([A-Z][A-Z ]*) [●✦«] ─╮$/.exec(rowsOf(strip(out))[0])[1];
+
+test('a fire word stands for ACTIVE and WORKING, another every ten seconds, and nothing else on the card moves', () => {
+  assert.ok(FIRE_WORDS.length >= 8 && new Set(FIRE_WORDS).size === FIRE_WORDS.length);
+  for (const word of FIRE_WORDS) assert.match(word, /^[A-Z]{8}$/, 'all as long as `thinking`, which one replaces in Tern');
+  const at = Math.ceil(Date.now() / 10_000) * 10_000;
+  for (const [name, make, old] of [['team', () => scene('team'), 'ACTIVE'], ['plain', plainWork, 'WORKING']]) {
+    const [on, off] = [make(), make()];
+    set(off, { spinner: 'off' });
+    for (const width of [60, 80, 100, 160]) {
+      const words = FIRE_WORDS.map((_, k) => stateWord(on.draw(width, { now: at + k * 10_000 })));
+      assert.deepEqual([...words].sort(), [...FIRE_WORDS].sort(), `${name} ${width}: each has its turn`);
+      assert.equal(stateWord(on.draw(width, { now: at + 9_999 })), words[0], 'for ten seconds');
+      assert.equal(stateWord(off.draw(width, { now: at })), old, `${name} ${width}: spinner off`);
+      const [a, b] = [on, off].map((s) => rowsOf(strip(s.draw(width, { now: at }))));
+      assert.deepEqual([a.length, visibleWidth(a[0])], [b.length, visibleWidth(b[0])], `${name} ${width}`);
+      assert.deepEqual(a.map((row) => row.replace(/─* [A-Z]+ ● ─╮$/, '')), b.map((row) => row.replace(/─* [A-Z]+ ● ─╮$/, '')), `${name} ${width}: only the word differs`);
+    }
+  }
+});
+
+test('a route without a stage has a fire word only while its turn goes on', () => {
+  const s = scene('team');
+  const word = () => stateWord(s.draw(100));
+  assert.ok(FIRE_WORDS.includes(word()));
+  s.payload.agent_state = 'idle';
+  assert.equal(word(), 'ACTIVE');
+  // An agy that does not tell its state: the record the hooks keep of each conversation does.
+  delete s.payload.agent_state;
+  assert.equal(word(), 'ACTIVE');
+  markLive(s.ws, s.payload.conversation_id, 'alive', { env: s.env, now: s.now });
+  assert.ok(FIRE_WORDS.includes(word()));
+  markLive(s.ws, s.payload.conversation_id, 'idle', { env: s.env, now: s.now });
+  assert.equal(word(), 'ACTIVE');
+});
+
+test('the old word stays where a fire word would push something off the top edge, and a card held still keeps one word', () => {
+  const model = (crumb) => ({ look: 'work', word: { text: 'ACTIVE', fire: 'KINDLING', tone: 'accent', mark: '●' }, crumb, crumbTail: [], route: 'lit-team', map: null, task: null, threads: [], lanes: [], notes: [], edge: [], skills: [], tool: null, version: '1.2.3' });
+  const top = (crumb) => strip(drawCard(model(crumb), { width: 80, bodyRows: 3, round: false })[0]);
+  const seen = [];
+  for (let n = 1; n <= 72; n += 1) {
+    const row = top('x'.repeat(n));
+    seen.push(`${/ v1\.2\.3/.test(row) ? 'version ' : ''}${/KINDLING|ACTIVE/.exec(row)[0]}`);
+    assert.equal(visibleWidth(row), 80);
+  }
+  assert.deepEqual(seen.filter((one, k) => one !== seen[k - 1]), ['version KINDLING', 'version ACTIVE', 'KINDLING', 'ACTIVE'], 'the version goes as late as before');
+
+  for (const config of [{ look: 'still' }, { motion: 'off' }]) {
+    const s = plainWork();
+    set(s, config);
+    const words = FIRE_WORDS.map((_, k) => stateWord(s.draw(100, { now: s.now + k * 10_000 })));
+    assert.deepEqual(new Set(words), new Set([FIRE_WORDS[0]]), JSON.stringify(config));
   }
 });
 
@@ -77,6 +141,40 @@ test('the card says what was recorded, and nothing when nothing was', () => {
   assert.match(said('error'), /✗ error · agy reported an error/);
   assert.match(said('ready'), /no lit route in this conversation yet/);
   for (const name of ['ready', 'signin', 'idle']) assert.doesNotMatch(said(name), /skills|next|›|undefined|NaN|null/);
+});
+
+test('the plan\'s count says how many open rows are marked BLOCKED or IMPOSSIBLE, where the next row keeps its title', () => {
+  const card = (rows, width, more = () => {}) => {
+    const s = scene('plan', { glyphs: 'basic', at: 1_700_000_000_000 });
+    s.file('plans/p.md', `# Plan\nStatus: approved\n\n${rows.join('\n')}\n`);
+    more(s);
+    const out = rowsOf(strip(s.draw(width)));
+    for (const row of out) assert.equal(visibleWidth(row), width);
+    return out;
+  };
+  const TITLE = 'Add the shout flag to the greeting';
+  const plain = ['- [x] 1. one', `- [ ] 2. ${TITLE}`, '- [ ] 3. three', '- [ ] 4. four', '- [ ] 5. five'];
+  const marked = [plain[0], '  BLOCKED: was waiting, then done', plain[1], plain[2], '  Tried it. BLOCKED: needs SECRET_WORD', plain[3], '  - IMPOSSIBLE: the board was retired', plain[4], '  If it fails, write BLOCKED: x'];
+  const task = (rows) => rows.find((row) => row.includes('└ '));
+  assert.match(task(card(marked, 120)), /└ plan 1\/5 .* · 2 blocked · next ▸ 2\. Add the shout flag/, 'a ticked row with its mark and a mention do not count');
+  assert.doesNotMatch(card(marked, 120).join('\n'), /SECRET_WORD|retired/);
+  assert.match(task(card([plain[0], '- [ ] 2. BLOCKED: needs the push', plain[2]], 160)), /plan 1\/3 .* · 1 blocked · next/, 'the mark in the title that the card already knows');
+  assert.doesNotMatch(card(['No rows yet.'], 120).join('\n'), /blocked|undefined|NaN/);
+  assert.doesNotMatch(card([...plain.map((row) => row.replace('[ ]', '[x]')), '  BLOCKED: old'], 120).join('\n'), /\d blocked/);
+
+  for (let width = 60; width <= 160; width += 1) {
+    const [without, with_] = [card(plain, width), card(marked, width)];
+    assert.equal(with_.length, without.length, `${width}: the same height`);
+    const said = / · 2 blocked · next ▸ (.*)/.exec(task(with_));
+    if (said) assert.ok(said[1].startsWith('2. Add the shou'), `${width}: ${said[1]}`);
+    else assert.deepEqual(with_, without, `${width}: without room for it the card is as before`);
+  }
+  assert.deepEqual([60, 80, 100].map((width) => /2 blocked/.test(task(card(marked, width)))), [false, true, true]);
+
+  const two = (s) => s.stack('lit-loop', 'start-work');
+  assert.match(card(marked, 120, two).join('\n'), /● start-work .* 1\/5 running · 2 blocked/);
+  const long = (s) => { two(s); s.lanes('a-helper-with-a-long-name'); };
+  assert.deepEqual(card(marked, 60, long), card(plain, 60, long), 'nor does it cut a thread row');
 });
 
 test('the frame stays in its column in every state, at every width, with hostile strings', () => {

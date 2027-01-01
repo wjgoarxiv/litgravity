@@ -30,9 +30,10 @@ import { activePlan, openGoal, planRows } from '../hooks/lib/continuation.mjs';
 import { ENTRY, GOAL_ROUTES, MAPS, goalRecordOf, list, num, obj, parkedOf, planOf, recordedWait, restedOf, startedAt } from '../hooks/lib/route-status.mjs';
 import { readStack } from '../hooks/lib/workflow-stack.mjs';
 import { readLanes } from '../hooks/lib/lanes.mjs';
-import { listLive } from '../hooks/lib/liveness.mjs';
+import { listLive, livePath, readLive } from '../hooks/lib/liveness.mjs';
 import { autoHandoffState, readAutoHandoff, recordContext } from '../hooks/lib/context-pressure.mjs';
 import { readSetting } from '../hooks/lib/settings.mjs';
+import { fireWord } from '../hooks/lib/fire-words.mjs';
 import { readInvite } from '../hooks/lib/invite.mjs';
 import { DONE_MS, REVIEW_LANES, ROUTE_LOOKS, lookOf, shownRoute } from './looks.mjs';
 import { ACCENT, BRAND, CARD_MIN_HEIGHT, CARD_MIN_WIDTH, NEON, STAGE, drawCard, tame, toneInk } from './card.mjs';
@@ -1285,7 +1286,7 @@ function cardModel(input, ctx) {
   const agents = route ? readLanes(route.dir, route.id, env, now).filter((l) => l.status === 'active') : [];
   const threadOf = (f, top) => ({
     name: tame(f.skill), stage: top && map ? map.labels[map.current] ?? 'done' : tame(f.stage ?? ''), state: f.status === 'paused' ? 'paused' : waiting ? 'waiting' : f.done || (top && finished) ? 'done' : 'running',
-    ...(top && goal ? { done: goal.pass, total: goal.total } : top && plan ? { done: plan.done, total: plan.total } : Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}),
+    ...(top && goal ? { done: goal.pass, total: goal.total } : top && plan ? { done: plan.done, total: plan.total, blocked: plan.blocked } : Number.isInteger(f.n) && Number.isInteger(f.total) ? { done: f.n, total: f.total } : {}),
   });
   const threads = frames.length > 1 || (frames.length && agents.length) ? frames.map((f, i) => threadOf(f, i === frames.length - 1)).reverse() : [];
   const lanes = review
@@ -1309,20 +1310,23 @@ function cardModel(input, ctx) {
   if (goal) task = { ...task, label: [task?.label, 'criterion'].filter(Boolean).join(' · '), plain: false, done: goal.pass, total: goal.total, next: tame(`${goal.open?.id ?? ''} ${goal.open?.text ?? ''}`) };
   else if (plan) {
     const parkedTag = !plan.allBlocked && parked.total > 0 ? `${parked.total} parked` : '';
-    task = { ...task, label: [task?.label, parkedTag, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
+    task = { ...task, label: [task?.label, parkedTag, 'plan'].filter(Boolean).join(' · '), plain: false, done: plan.done, total: plan.total, blocked: plan.blocked, next: plan.next ? tame(`${plan.next}. ${plan.title}`) : '' };
   }
   else if (review && !task) task = { label: 'review', done: review.filter((l) => l.verdict).length, total: review.length };
   else if (team && !task) task = { label: 'reported', done: team.filter((m) => m.status === 'reported').length, total: team.length };
 
   const ignited = route && route.state.lastKind === 'ignite' && num(route.state.activatedAt) !== null && now - route.state.activatedAt < IGNITION_MS;
   const since = num(route?.state.activatedAt);
+  // Only a turn that goes on has a fire word. An agy that does not tell its state is known by the hooks' own record.
+  const working = state === 'live' || (r && input.agent_state === undefined && readLive(livePath(route.dir, route.id, env), now)?.state === 'alive');
+  const fire = working && readSetting('spinner', env) === 'on' ? fireWord(ctx.still ? 0 : now) : null;
   const word = waiting ? { text: 'YOUR TURN', tone: 'amber', mark: '●' }
     : done || finished ? { text: 'DONE', tone: 'green', mark: '✦' }
       : state === 'error' ? { text: 'ERROR', tone: 'red', mark: '●' }
         : look === 'rewind' ? { text: 'REWIND', tone: 'pink', mark: '«' }
           : map ? { text: (map.labels[map.current] ?? 'done').toUpperCase(), tone: 'accent', mark: '●' }
-            : r ? { text: 'ACTIVE', tone: 'accent', mark: '●' }
-              : state === 'live' ? { text: 'WORKING', tone: 'accent', mark: '●' } : { text: 'READY', tone: 'dim', mark: '●' };
+            : r ? { text: 'ACTIVE', fire, tone: 'accent', mark: '●' }
+              : state === 'live' ? { text: 'WORKING', fire, tone: 'accent', mark: '●' } : { text: 'READY', tone: 'dim', mark: '●' };
 
   const activated = ledger.find((e) => e.kind === 'route');
   const notes = [];
@@ -1420,7 +1424,7 @@ export function renderStatus(input, opts = {}) {
     const frame = still ? 0 : motion === 'subtle' ? Math.floor(now / 3) : now;
     const turn = Math.floor(frame / RAINBOW_BUCKET_MS) * RAINBOW_STEP * 2;
     const hue = look === 'rewind' ? (x, light) => hslToRgb((Math.floor(x / 2) * RAINBOW_STEP + turn) % 360, 0.8, light) : null;
-    return drawCard(cardModel(data, ctx), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now: frame, depth: form.depth }).join('\n');
+    return drawCard(cardModel(data, { ...ctx, still }), { width, bodyRows: bodyRowsFor(height), round: roundGlyphs(env, glyphOpts), hue, now: frame, depth: form.depth }).join('\n');
   }
   const rainbow = look === 'rewind' && depth !== 'plain' ? { now } : null;
   return paint(fit(segments(data, ctx), width ?? 120, g), depth, { rainbow, amber, sunset, round });

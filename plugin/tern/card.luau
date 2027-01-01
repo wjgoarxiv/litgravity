@@ -16,6 +16,7 @@ local HALF = 46 -- cells, the picture at the right end: the state and the frame
 local PHONE = 43 -- cells; the words that fit in a row on a phone
 local TOOL = 18 -- cells for the tool beside the sun, at the least
 local MOST = 30 -- and at the most
+local TITLE = 16 -- cells the next row's title keeps beside the number of blocked ones
 
 local INK = {
 	dark = {
@@ -148,11 +149,24 @@ local function words(line, text: string, limit: number, ink: string, bright: str
 	return line:words(cut(text, math.max(2, limit - line.at + ticks)), ink, bright)
 end
 
-local function step(line, m, lead: string, limit: number)
+-- `wide` is how far the row may go when the evening gives way to the blocked rows. Answers too how many cells it takes to say
+-- them and what comes next, or nil when it does not say them.
+local function step(line, m, lead: string, limit: number, wide: number): (any, number?)
+	local needs, aside = nil, false
 	if m.total or m.waiting or m.next or (m.note and m.skills) then line:put("└ ", "dim") end
 	if m.total then
 		line:put("task ", "dim"):put(tostring(m.done), "ink", true):put("/" .. m.total, "dim"):gap()
 		line:gauge(100 * m.done / m.total, 8, if m.look == "done" then { "green" } elseif LOOKS[m.look].warm then { "#ff6337", "#ffaf3c" } else { "#ff2d95", "#5fd7ff" })
+		if m.blocked then
+			local said = m.blocked .. " blocked"
+			local after = if m.waiting then 3 + cells((string.gsub(m.waiting, "`", ""))) elseif m.next then (if m.phone then 5 else 10) + math.min(TITLE, cells(m.next)) else 0
+			local all = line.at + 3 + cells(said) + after
+			if all <= math.max(limit, wide) then
+				line:put(" · ", "dim"):put(said, "ink")
+				needs, aside = all, all > limit
+				limit = if aside then wide else limit
+			end
+		end
 	end
 	local more = if m.total then " · " else ""
 	if m.waiting then
@@ -162,7 +176,8 @@ local function step(line, m, lead: string, limit: number)
 	elseif m.note and m.skills then
 		words(line:put(more, "dim"), m.note, limit, "dim", lead)
 	end
-	return line
+	if needs then line.least = if aside then line.at else needs end
+	return line, needs
 end
 
 local function helpers(rows: { any }, m)
@@ -201,8 +216,8 @@ local function spot(m, stages: { any }): Spot
 	return { across = across, sun = sun, tool = if m.tool then math.clamp(across - 2 - evening.SUN - sun, 12, MOST) else 0 }
 end
 
--- The rows between the two edges, and where things stand in them.
-local function body(m, lead: string): ({ any }, Spot)
+-- The rows between the two edges, where things stand in them, and the cells the task's row needs for its blocked rows.
+local function body(m, lead: string): ({ any }, Spot, number?)
 	local rows = path(m, 2, if m.phone then PHONE else nil)
 	local at = spot(m, rows)
 	if #m.helpers == 0 and not m.phone and rows[1].at - 1 > at.across - 2 - evening.SUN - (if m.tool then TOOL else 1) then
@@ -210,8 +225,12 @@ local function body(m, lead: string): ({ any }, Spot)
 		at = spot(m, rows)
 	end
 	local free = if m.phone then PHONE + 2 else at.sun - 1
+	local wide = if m.phone then free else at.across - at.tool - 4
+	local needs = nil
 	if m.total or m.waiting or m.next or m.tool or (m.note and m.skills) then
-		table.insert(rows, step(row(2), m, lead, if #m.helpers < 2 or m.phone then free else at.across - at.tool - 4))
+		local line
+		line, needs = step(row(2), m, lead, if #m.helpers < 2 then free else wide, wide)
+		table.insert(rows, line)
 	end
 	helpers(rows, m)
 	local last = skills(row(2), m, free)
@@ -227,7 +246,7 @@ local function body(m, lead: string): ({ any }, Spot)
 		table.insert(rows, row()) -- the evening is three rows high
 	end
 	table.insert(rows, last)
-	return rows, at
+	return rows, at, needs
 end
 
 -- What stands in the lower edge, in its order. Where it is too narrow for all, whole parts go, the first of GOES first.
@@ -367,8 +386,18 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		local own = LANE[(k - 1) % #LANE + 1]
 		top:put("━━", if lane == "fail" then "red" elseif lane == "todo" then "rail" else own):gap()
 	end
-	local rows, at = body(m, look.lead)
+	local rows, at, needs = body(m, look.lead)
 	table.insert(rows, 1, top)
+	-- The rows for a pane too narrow for the blocked ones, and that width. A phone's is known, so `step` has decided there.
+	local slim, thin = nil, ""
+	if needs and not m.phone then
+		local bare = table.clone(m)
+		bare.blocked = nil
+		slim = body(bare, look.lead)
+		table.insert(slim, 1, top)
+		-- With the cells in which words fade out, and those of the tool or the frame behind them.
+		thin = pane(math.min((needs + 3 + (if m.tool then at.tool + 3 else 1.5)) * CELL + HEAD - TAIL, box.most, at.across * CELL) + box.margin)
+	end
 	local foot = #rows * ROW
 	local high = foot + ROW
 	local lower, below, close, closer = feet(m, at.across), status(m, m.phone == true), status(m, true), status(m, true, true)
@@ -498,6 +527,9 @@ local function sheet(where: string, m: { [string]: any }, name: string, fresh: {
 		local side = own(HALF * CELL, high, { frame(edge[3], -1), word(3) }, TAIL)
 		local bar = string.format("linear-gradient(90deg, %s, %s 45%%, %s)", edge[1], edge[2], edge[3])
 		local out = { string.format("%s .sf-dock { --litgravity-words: %s; }", where, said(rows)) }
+		if slim then
+			table.insert(out, string.format("@container litgravity (width < %s) { %s .sf-dock { --litgravity-words: %s; } }", thin, where, said(slim)))
+		end
 		for k, one in lower do
 			local rule = string.format("%s { background-image: %s; } %s .sf-dock { --litgravity-base: %s; }", card, layers({ side, "var(--litgravity-words)", own(one.at * CELL + HEAD, ROW, grid.draw({ one }, palette), HEAD) }, movers, { bar, bar }), where, px(one.at * CELL + HEAD))
 			-- The one before needs its width, the corner and a piece of the edge.

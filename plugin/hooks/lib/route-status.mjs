@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { sessionPath } from './common.mjs';
+import { parseRows } from './autopilot.mjs';
 import { activePlan, planRows } from './continuation.mjs';
 import { readStack } from './workflow-stack.mjs';
 
@@ -56,12 +57,14 @@ export function namedPlanOf(route) {
 export function planOf(route, file = activePlan({ conversationId: route.id, workspacePaths: [route.dir] }, route.dir)) {
   if (!file) return null;
   try {
-    const rows = planRows(readFileSync(join(route.dir, file), 'utf8'));
+    const rows = parseRows(readFileSync(join(route.dir, file), 'utf8'));
     if (!rows.length) return null;
     const open = rows.filter((r) => !r.done);
-    const workable = open.filter((r) => !/^BLOCKED:/iu.test(r.title)).length;
+    const named = (r) => /^BLOCKED:/iu.test(r.title);
+    const workable = open.filter((r) => !named(r)).length;
+    const blocked = open.filter((r) => r.blocked || r.impossible || named(r)).length;
     const allBlocked = open.length > 0 && workable === 0;
-    return { file, workable, done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
+    return { file, workable, blocked, done: rows.filter((r) => r.done).length, total: rows.length, next: open[0]?.id ?? null, title: open[0]?.title ?? '', allBlocked };
   } catch {
     return null;
   }

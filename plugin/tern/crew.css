@@ -25,6 +25,11 @@ button.head:focus-visible, button.row:focus-visible { outline: 1px solid var(--t
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t1); }
 .rest > .row .name { color: var(--t2); }
 .count { font: 11px/18px var(--litgravity-font, var(--mono)); color: var(--t3); }
+/* The blocked rows go first where the row is too narrow: then their words stand on a second line, out of sight. */
+.name.whole { flex: 1 1 auto; }
+.stuck { flex: 0 99999 auto; min-width: 0; height: 18px; margin-left: -7px; overflow: hidden; font: 11px/18px var(--litgravity-font, var(--mono)); color: var(--t3); }
+.stuck::before { content: ""; display: inline-block; height: 18px; vertical-align: top; }
+.words { display: inline-block; vertical-align: top; padding-left: 7px; white-space: nowrap; }
 .full { flex: none; padding: 0 4px; border-radius: 4px; font: 10px/14px var(--litgravity-font, var(--mono)); color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
 .line { display: flex; gap: 8px; padding: 0 8px 0 27px; font-size: 11px; line-height: 15px; color: var(--t3); white-space: nowrap; }
 .ask > .line { color: var(--warn); }
