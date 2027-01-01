@@ -181,6 +181,7 @@ test('each chat has its own card and status line, and one without a good file st
   // It keeps the last sheet with a chat without a prompt in it.
   writeFileSync(asks, `#!/bin/sh\ngrep -q '>litgravityv9.9.9<' '${sheetNew}' && cp '${sheetNew}' '${sheetNew}.kept'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
   chmodSync(asks, 0o755);
+  spawnSync(asks); // macOS checks a new program for up to a second when it first starts, and a scene's clock runs faster than that
   writeFileSync(join(first, 'config.json'), JSON.stringify({ dir: panesNew, release: '9.9.9', phone: sheetNew, tern: asks }));
   const lit = JSON.parse(files.work);
   writeFileSync(join(root, 'began.json'), JSON.stringify({ ...lit, at: 'NOW000', lit: { ...lit.lit, at: 'NOW' } }).replaceAll(/"(NOW0*)"/g, '$1'));
@@ -209,6 +210,7 @@ test('each chat has its own card and status line, and one without a good file st
   for (const [pane, name] of [[4, 'helpers'], [6, 'work'], [8, 'broken']]) writeFileSync(join(panes, `${pane}.json`), files[name]);
   writeFileSync(who, `#!/bin/sh\necho "$@" >> '${who}.log'\necho '{"clients":[{"kind":"remote","identity":{"hops":[{"method":"local"}]}}]}'\n`);
   chmodSync(who, 0o755);
+  spawnSync(who);
   writeFileSync(join(desk, 'config.json'), JSON.stringify({ dir: panes, phone: sheet, tern: who }));
   const play = (dir, name) => {
     const scene = join(root, `${name}.txt`);
