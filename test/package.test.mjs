@@ -146,8 +146,6 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
   const front = ['card-lanes', 'card-states', 'run-end-report'];
   const back = ['card-work', 'install-plan', 'install-done', 'run-park', 'run-end', 'adhd-verdict-en', 'adhd-verdict-ko'];
   const moved = ['deck-themes', 'pid-reactor-feed', '3d-lab-rig', 'motion-film'];
-  // The npm page of 1.1.27 loads these two from main. Remove both once a newer release is on npm.
-  const published = ['pid-dosing-skid.webp', 'schematics.webp'];
   const pages = [['README.md', 'docs/reference.md', '#what-you-can-see'], ['README_ko-KR.md', 'docs/reference_ko-KR.md', '#볼-수-있는-것']];
   for (const [f, ref, anchor] of pages) {
     const text = readFileSync(join(ROOT, f), 'utf8');
@@ -160,7 +158,7 @@ test('READMEs: the showcase shows LitGravity own output, each image present, des
       assert.ok(statSync(join(ROOT, rel)).size < 100_000, `${rel} stays under 100 KB`);
     }
     assert.ok(text.indexOf(`showcase/${moved[0]}.webp`) > text.lastIndexOf(`showcase/${front.at(-1)}.webp`), `${f}: the extension-pack row comes last`);
-    for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase')).filter((name) => !published.includes(name))) {
+    for (const file of readdirSync(join(ROOT, 'docs/assets/litgravity/showcase'))) {
       assert.ok(text.includes(`showcase/${file}`) || detail.includes(`showcase/${file}`), `${f} or ${ref}: showcase/${file} is shown`);
     }
   }
